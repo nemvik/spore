@@ -98,13 +98,15 @@ try {
   assert.equal(await page.locator('.species-actions button:disabled').count(),4,'Accepted response immediately disables every action during cooldown');
  }
  assert.equal((await read()).creatureStage.nests[0].outcome,'friend');checks.push('Native requested responses earn the first friendship; each accepted action immediately displays cooldown and cancellation cannot count as success.');
- for(const [width,height] of [[1280,800],[1024,640]]) {
+ for(const [width,height,scale] of [[1280,800,1],[1024,640,1],[1024,640,1.3]]) {
+  await action('pause');await page.locator('#interface-text-size').selectOption(String(scale));await action('close');
   await page.setViewportSize({width,height});await page.waitForTimeout(220);
   await inViewport('.species-controls button, .species-target, .vitals, .objective, .compass',width,height);
   const box=await page.locator('.species-controls').boundingBox();assert.ok(box.y>=height*.63);
-  await page.screenshot({path:path.join(out,`creature-social-${width}.png`)});
+  await page.screenshot({path:path.join(out,`creature-social-${width}-${scale}.png`)});
  }
- checks.push('Creature HUD stays in bounds at 1280×800 and 1024×640; tray stays in bottom 37%.');
+ checks.push('Creature HUD stays in bounds at 1280×800 and 1024×640, including 130% text; tray stays in bottom 37%.');
+ await action('pause');await page.locator('#interface-text-size').selectOption('1');await action('close');
  await page.setViewportSize({width:1280,height:800});await importScene('founding');
  assert.match(await page.locator('.species-guide').innerText(),/G/);await key('g');
  const found=page.locator('[data-action="found-tribe"]:visible'),cont=page.locator('[data-action="continue-era"]:visible');

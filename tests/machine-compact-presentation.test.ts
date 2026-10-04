@@ -79,11 +79,11 @@ describe('shared fleet action quotes', () => {
 });
 
 describe('compact machine presentation', () => {
-  it('keeps all three region summaries and selected health/roster outside optional details', () => {
+  it('keeps all three region summaries and selected health/roster outside the equipment drawer', () => {
     const s = machineGame(), a = build(s), b = build(s, 'air'); a.health *= .4;
     const before = JSON.stringify(s), html = machineHudMarkup(s, [a.id, b.id]);
     for (const r of s.machines.regions) expect(html).toContain(`id="machine-region-${r.id}" class="machine-region" name="machine-region" data-preserve-open><summary>`);
-    const selection = html.slice(html.indexOf('<aside class="tribe-selection'), html.indexOf('<nav class="tribe-orders'));
+    const selection = html.slice(html.indexOf('class="tribe-selection'), html.indexOf('<nav class="tribe-orders'));
     expect(selection).toContain('Nejnižší odolnost <b>40 %');
     expect(selection.indexOf('Nejnižší odolnost')).toBeLessThan(selection.indexOf('id="machine-equipment"'));
     expect(selection.indexOf('aria-label="Stroje tvé flotily"')).toBeLessThan(selection.indexOf('id="machine-equipment"'));

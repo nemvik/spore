@@ -14,7 +14,7 @@ describe('compact tribe command surface', () => {
       expect(html).toContain(`id="tribe-neighbour-${n.id}" class="tribe-neighbour" data-preserve-open name="tribe-neighbour"><summary`);
       expect(html).toContain(`data-action="tribe-focus:${n.id}"`);
     }
-    const selection = html.slice(html.indexOf('<aside class="tribe-selection'), html.indexOf('<nav class="tribe-orders'));
+    const selection = html.slice(html.indexOf('class="tribe-selection'), html.indexOf('<nav class="tribe-orders'));
     expect(selection.indexOf('Zdraví výběru 42')).toBeLessThan(selection.indexOf('id="tribe-equipment"'));
     expect(selection.indexOf('aria-label="Členové tvého kmene"')).toBeLessThan(selection.indexOf('id="tribe-equipment"'));
     for (const id of ['tribe-camp-menu', 'tribe-map-details', 'tribe-equipment', 'tribe-workshops']) {

@@ -18,7 +18,7 @@ export function spaceCombatPanel(s: GameState): string {
     return `<section id="space-combat" class="space-combat" aria-label="Lodní boj"><h3>${battle.kind === 'warden' ? 'Tichý val · hraniční hlídka' : battle.kind === 'pirate' ? 'Pirátský střep' : `${battle.kind === 'invasion' ? 'Invaze' : 'Obrana'} · ${esc(EMPIRE_PROFILES[battle.war!.empireId].name)}`}</h3>
       <p><b>Odolnost ${battle.enemy.health}/${enemy.health}</b><br>Cíl ${distance.toFixed(1)} kroků · tvůj dosah24</p>
       ${button('space-pulse', 'Obranný pulz · 3 energie · ␣', !q.ok)}<p class="tiny">${esc(q.reason || 'Zásah12 · další pulz po0,65s. Mezerník vystřelí jednou.')}</p>
-      <p class="tiny">${battle.kind === 'pirate' ? 'Pirát' : battle.kind === 'warden' ? 'Tichý val' : 'Říšská hlídka'} střílí za${enemy.damage} po${enemy.interval.toFixed(1).replace('.', ',')}s do${enemy.range} kroků. WASD manévruje. R ustoupí do soustavy za4 energie; V sestoupí zdarma u majáku do16.</p></section>`;
+      <details id="space-combat-help" data-preserve-open><summary>Protivník a ústup</summary><p class="tiny">${battle.kind === 'pirate' ? 'Pirát' : battle.kind === 'warden' ? 'Tichý val' : 'Říšská hlídka'} střílí za${enemy.damage} po${enemy.interval.toFixed(1).replace('.', ',')}s do${enemy.range} kroků. WASD manévruje. R ustoupí do soustavy za4 energie; V sestoupí zdarma u majáku do16.</p></details></section>`;
   }
   const serial = c.archive.battles + c.battles.length + 1, q = pirateQuote(s, serial);
   return `<details id="space-combat" class="space-combat" data-preserve-open><summary>Obrana lodi · ${totals.victories} vítězství</summary>

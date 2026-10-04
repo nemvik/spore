@@ -2,28 +2,28 @@
 #ui:has(.species-tray) { --hud-edge: 18px; }
 #ui:has(.species-tray) .topbar { top: 16px; left: var(--hud-edge); right: var(--hud-edge); }
 #ui:has(.species-tray) .biome-title { top: 85px; left: var(--hud-edge); max-width: 225px; }
-#ui:has(.species-tray) .biome-title h3 { font-size: 22px; }
+#ui:has(.species-tray) .biome-title h3 { font-size: calc(22px * var(--ui-text-scale, 1)); }
 #ui:has(.species-tray) .biome-title .sub { max-width: 200px; line-height: 1.5; }
 #ui:has(.species-tray) .objective { right: var(--hud-edge); top: 84px; width: 244px; padding: 13px 14px; max-height: calc(100vh - 280px); overflow-y: auto; overscroll-behavior: contain; }
 #ui:has(.species-tray) .objective-title { margin-bottom: 6px; }
-#ui:has(.species-tray) .objective h3 { font-size: 22px; margin-bottom: 10px; }
+#ui:has(.species-tray) .objective h3 { font-size: calc(22px * var(--ui-text-scale, 1)); margin-bottom: 10px; }
 #ui:has(.species-tray) .objective>[data-action="journal"] { display: none; }
 .species-guide { margin: 10px 0; }
-.objective .species-guide p { margin: 5px 0; font-size: 11px; line-height: 1.45; color: #dce7dd; }
-.species-guide b { color: var(--gold); font-size: 10px; }
-.species-dossier { border-top: 1px solid var(--line); font-size: 11px; }
+.objective .species-guide p { margin: 5px 0; font-size: calc(11px * var(--ui-text-scale, 1)); line-height: 1.45; color: #dce7dd; }
+.species-guide b { color: var(--gold); font-size: calc(10px * var(--ui-text-scale, 1)); }
+.species-dossier { border-top: 1px solid var(--line); font-size: calc(11px * var(--ui-text-scale, 1)); }
 .species-dossier>summary { display: flex; justify-content: space-between; cursor: pointer; padding: 10px 0; color: var(--mint); list-style: none; }
 .species-dossier[open] { max-height: min(270px, calc(100vh - 375px)); overflow-y: auto; overscroll-behavior: contain; }
 .species-dossier>summary { position: sticky; top: 0; background: #16353b; z-index: 1; }
 .species-dossier .species-nests button { width: 100%; }
-.objective .species-profile { margin: 5px 2px 10px; font-size: 10px; line-height: 1.5; }
+.objective .species-profile { margin: 5px 2px 10px; font-size: calc(10px * var(--ui-text-scale, 1)); line-height: 1.5; }
 .species-gift-reason { display: block; margin: 5px 0 10px; line-height: 1.4; color: var(--muted); }
 #species-target-slot { position: absolute; top: 82px; left: 50%; transform: translateX(-50%); width: min(320px,calc(100vw - 540px)); }
 #species-target-slot .species-target { margin: 0; padding: 10px 13px; gap: 6px; border-color: var(--relation-color, var(--line)); border-radius: 18px 18px 10px 10px; }
 .target-heading,.target-meta { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
-.target-heading strong { font-size: 14px; color: var(--cream); }
-.target-heading button { background: transparent; color: var(--muted); font-size: 18px; padding: 0 3px; }
-.target-meta { font-size: 10px; }
+.target-heading strong { font-size: calc(14px * var(--ui-text-scale, 1)); color: var(--cream); }
+.target-heading button { background: transparent; color: var(--muted); font-size: calc(18px * var(--ui-text-scale, 1)); padding: 0 3px; }
+.target-meta { font-size: calc(10px * var(--ui-text-scale, 1)); }
 .target-meta b { color: #ffc0a9; white-space: nowrap; }
 .species-target meter { width: 100%; height: 11px; accent-color: #e69e87; }
 .species-target meter::-webkit-meter-bar { background: #ffffff20; border: 0; }
@@ -32,33 +32,33 @@
 .target-empty { opacity: .82; text-align: center; }
 #ui:has(.species-tray) .vitals { left: var(--hud-edge); bottom: 16px; width: 218px; padding: 12px 14px; }
 #ui:has(.species-tray) .vitals-name { margin-bottom: 5px; }
-#ui:has(.species-tray) .vitals-name strong { font-size: 21px; }
-#ui:has(.species-tray) .vitals .dna-number { font-size: 14px; }
+#ui:has(.species-tray) .vitals-name strong { font-size: calc(21px * var(--ui-text-scale, 1)); }
+#ui:has(.species-tray) .vitals .dna-number { font-size: calc(14px * var(--ui-text-scale, 1)); }
 #ui:has(.species-tray) #bond-status,#ui:has(.species-tray) #depth-status { display: none; }
 #ui:has(.species-tray) .meter-label { margin-top: 7px; }
 #ui:has(.species-tray) .compass { width: 135px; height: 135px; right: var(--hud-edge); bottom: 44px; }
-#ui:has(.species-tray) .compass .caption { font-size: 8px; line-height: 1.5; }
+#ui:has(.species-tray) .compass .caption { font-size: calc(8px * var(--ui-text-scale, 1)); line-height: 1.5; }
 #ui:has(.species-tray) .species-controls { bottom: 56px; width: min(560px,calc(100vw - 500px)); min-width: 0; padding: 9px 12px; border-radius: 20px 20px 9px 9px; background: #102e38ed; }
 #ui:has(.species-tray) .species-actions { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px; }
 #ui:has(.species-tray) .species-actions button { padding: 8px 6px; border-radius: 9px; min-height: 62px; }
 .species-actions button:disabled { opacity: .65; }
-.species-actions button>span { display: flex; align-items: center; font-size: 10px; gap: 3px; }
-.species-actions button kbd { margin: 0; font-size: 9px; padding: 2px; min-width: 17px; }
-#ui:has(.species-tray) .species-actions small { font-size: 9px; line-height: 1.35; }
+.species-actions button>span { display: flex; align-items: center; font-size: calc(10px * var(--ui-text-scale, 1)); gap: 3px; }
+.species-actions button kbd { margin: 0; font-size: calc(9px * var(--ui-text-scale, 1)); padding: 2px; min-width: 17px; }
+#ui:has(.species-tray) .species-actions small { font-size: calc(9px * var(--ui-text-scale, 1)); line-height: 1.35; }
 .species-tray .species-mode { margin: 0 0 7px; flex-wrap: wrap; }
 .species-mode>button { display: flex; align-items: center; gap: 12px; border-radius: 12px; }
-.species-mode>button small,.species-mode-hint { font-size: 9px; color: var(--muted); }
+.species-mode>button small,.species-mode-hint { font-size: calc(9px * var(--ui-text-scale, 1)); color: var(--muted); }
 .species-contact { margin-left: auto; }
-.species-contact .secondary { padding: 5px 6px; font-size: 10px; white-space: nowrap; }
-.species-contact-hint { font-size: 10px; margin-top: 6px; }
+.species-contact .secondary { padding: 5px 6px; font-size: calc(10px * var(--ui-text-scale, 1)); white-space: nowrap; }
+.species-contact-hint { font-size: calc(10px * var(--ui-text-scale, 1)); margin-top: 6px; }
 .species-tray[data-combat="true"] .species-mode>button { color: #ffd6ba; }
-.species-tray .species-danger { padding: 4px 7px; font-size: 10px; margin-bottom: 6px; }
+.species-tray .species-danger { padding: 4px 7px; font-size: calc(10px * var(--ui-text-scale, 1)); margin-bottom: 6px; }
 .species-tray .species-response { margin-bottom: 7px; }
 #ui:has(.species-tray) .actions { bottom: 8px; padding: 4px; gap: 2px; }
-#ui:has(.species-tray) .actions .action { min-width: 0; padding: 5px 8px; font-size: 9px; gap: 5px; }
+#ui:has(.species-tray) .actions .action { min-width: 0; padding: 5px 8px; font-size: calc(9px * var(--ui-text-scale, 1)); gap: 5px; }
 #ui:has(.species-tray) .actions [data-action="bond"],#ui:has(.species-tray) .actions [data-action="communicate"],#ui:has(.species-tray) .actions [data-action="tend"],#ui:has(.species-tray) .actions [data-action="offer"] { display: none; }
-#ui:has(.species-tray) .toast { top: 170px; left: var(--hud-edge); bottom: auto; width: 218px; max-width: 218px; font-size: 10px; padding: 8px 10px; }
-#ui:has(.species-tray) .interaction-hint { top: auto; bottom: 225px; max-width: 350px; font-size: 10px; }
+#ui:has(.species-tray) .toast { top: 170px; left: var(--hud-edge); bottom: auto; width: 218px; max-width: 218px; font-size: calc(10px * var(--ui-text-scale, 1)); padding: 8px 10px; }
+#ui:has(.species-tray) .interaction-hint { top: auto; bottom: 225px; max-width: 350px; font-size: calc(10px * var(--ui-text-scale, 1)); }
 @media(max-width:1100px) {
  #ui:has(.species-tray) .objective { width: 218px; }
  #ui:has(.species-tray) .vitals { width: 190px; }
@@ -69,7 +69,7 @@
 @media(max-height:730px) {
  #ui:has(.species-tray) .objective { top: 78px; }
  #ui:has(.species-tray) .objective-title { display: none; }
- #ui:has(.species-tray) .objective h3 { font-size: 19px; margin-bottom: 7px; }
+ #ui:has(.species-tray) .objective h3 { font-size: calc(19px * var(--ui-text-scale, 1)); margin-bottom: 7px; }
  .species-dossier[open] { max-height: calc(100vh - 380px); }
 }
 @media(max-width:800px) {
@@ -82,5 +82,5 @@
  #ui:has(.species-tray) .actions { left: 10px; transform: none; }
  #ui:has(.species-tray) .toast { top: 188px; width: 175px; }
  #ui:has(.species-tray) .compass { width: 115px; height: 115px; }
- .species-contact .secondary { font-size: 9px; }
+ .species-contact .secondary { font-size: calc(9px * var(--ui-text-scale, 1)); }
 }

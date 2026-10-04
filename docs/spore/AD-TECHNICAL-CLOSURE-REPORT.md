@@ -18,7 +18,7 @@ Nativní scénář prvního přátelství reprodukoval mezeru mezi simulací a p
 
 Dále má test opožděných importů volitelnou výstupní cestu `LUMAVORA_EVIDENCE` při zachování původního výchozího chování. Popis Backspace v browserovém výsledku nyní správně říká, že soustředí kameru na domov. Nezávislé review této malé opravy a dokumentace nemělo nález.
 
-## Ověření aktuálního sestavení
+## Ověření sestavení před sloučením mainu
 
 - **Úplná sada:** první běh 219 souborů / 4 820 testů prošel za 590,97 s. Závěrečný běh po opravě HUD rovněž prošel: **219 souborů / 4 820 testů za 415,89 s**. Příkaz `pnpm exec vitest run --maxWorkers=1 --testTimeout=30000`, bez souběžných browserových běhů; očekávání ani vlastní testové limity nebyly oslabeny.
 - **Typecheck a build:** `pnpm build` prošel, 277 modulů. Finální JavaScript `index-DGw7C5c3.js`, CSS `index-BJ0uR_dA.css`. Známé upozornění Vite na hlavní chunk nad 500 kB zůstává (JS 1 922,58 kB, gzip 601,41 kB).
@@ -55,4 +55,19 @@ Výstupy jsou oddělené v `evidence/ad-closure-20261004/`, finální browserov�
 
 SP-007 a část SP-017 pro A–D nadále čekají na [lidské posouzení](A-D-HUMAN-ACCEPTANCE.md). Nejbližší hráčský průchod je tvor → kmen, bezpečné cílení, dostupnost akcí a poslech nové hudby; pak ostatní připravené scénáře. Nové implementační práce mají vycházet z konkrétního nálezu. Dobrodružná část SP-005/SP-017 a SP-016 zůstává odložená.
 
-Bez commitu, pushe, nasazení či změny závislostí. Ruční migrace není potřeba; lokální produkční preview na portu 5241 zůstává dostupné.
+Původní technické uzavření proběhlo bez commitu, pushe, nasazení či změny závislostí. Následný výslovný požadavek na commit a push popisuje oddíl níže. Ruční migrace není potřeba; lokální produkční preview na portu 5241 zůstává dostupné.
+
+
+## Následné autorizované sloučení mainu
+
+Uživatel následně požádal commitnout všechny změny a pushnout `main`. Lokální práce včetně datovaného voice briefu je zachovaná v `56ce71640`; vzdálený `28d906a4f` přidal sbalitelné HUD panely, F6 a místní velikost textu 100/115/130 %. Sloučení zachovává obě větve bez přepisu historie, bezpečné cílení a přesnou dostupnost akcí. Tvorové vedení zůstává přímo viditelné a sbalené kmenové/strojové/lodní panely mají stručný přehled výběru, vztahů nebo zdraví.
+
+Při propojení stylů bylo nutné opravit prostor vesmírného boje při 130% textu: nepodstatné vysvětlení protivníka je nyní na vyžádání, hlavní kokpit má přednost před posuvnými systémy a nápověda po zavření neposouvá navigaci. Dostupnost a důvody odmítnutí akcí zůstávají před stiskem viditelné. Browser regrese nyní měří také přetečení samotného kokpitu, nulový posun po zavření pomoci a oddělení systémů od mapy.
+
+Po sloučení prošly TypeScript/produkční build (**280 modulů**, `index-mv00C7tj.js` / `index-Dn-kx9Li.css`) a širší regrese UI **41 souborů / 451 testů** za 27,84 s. Úplných 4 820 testů výše patří předchozímu sestavení; celá sada po sloučení znovu spuštěná nebyla, změny sloučení jsou v rozhraní. Známé upozornění Vite na velikost chunku zůstává.
+
+Browserové kontroly sloučení zahrnují 9 skupin rozhraní (šest etap při 1024×640/130 %, sbalení, F6, perzistence; plavba a obchod jsou izolované DOM scénáře), 11 skupin tvorových/kmenových akcí, 11 skupin ovládání napříč etapami a 6 zvukových/nastavovacích kontrol. Samostatná kontrola finálního kokpitu ověřuje pokročilý let i boj při 130 %, úplné zobrazení navigace, otevření/zavření pomoci a skutečný ústup klávesou R. Původní výstupy před opravou kokpitu nejsou důkazem jeho finální podoby. Kompaktní evidence je v `evidence/main-integration-20261004/`.
+
+Nezávislé čtení integrace TS a stylů bylo bez nevyřešeného nálezu. Zůstávají původní meze: bez nového lidského poslechu/playtestu, Safari/mobilu či celé kampaně. Aktivní kampaň má stále původní SHA-256; schema save ani závislosti se nezměnily. Push mainu je výslovně autorizovaný; nasazení není součástí požadavku.
+
+Závěrečný gameplay replay i dvouscénářový audit kokpitu prošly na finálním sestavení bez browserových chyb; dodaný smoke klient rovněž prošel a stav/snímky byly prohlédnuté. Vlastní úklid zaznamenává `cleanup-manifest.json`; ponecháno pět milníkových snímků a malé výsledkové logy, bez traces/videa.
