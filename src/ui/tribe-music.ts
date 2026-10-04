@@ -1,3 +1,4 @@
+import { neighbourAllianceBenefit } from '../game/tribe-alliance';
 import type { GameState } from '../game/types';
 import type { TribeNeighbour } from '../game/era-types';
 import { INSTRUMENTS, INSTRUMENT_NAMES as N, INSTRUMENT_SYMBOLS as I, MUSIC_REQUESTS, MUSIC_REASONS, musicContact, musicMembers, musicRequest, quoteMusic, type MusicRound } from '../game/tribe-music';
@@ -20,7 +21,7 @@ export function musicHudMarkup(s: GameState): string {
   const t=s.tribe, m=t.music; if(!m)return '';
   const e=m.active, result=m.result, n=t.neighbours.find(n=>n.id===(e?.neighbour??result?.neighbour)); if(!n)return '';
   const heading=`<span class="eyebrow">HUDEBNÍ SETKÁNÍ</span><h3>${TRIBE_COPY.neighbours[n.identity].name}</h3>`;
-  if(!e&&result)return `<section class="music-encounter panel" aria-label="Výsledek hudby">${heading}<p class="music-outcome" role="status">${MUSIC_REASONS[result.reason]}</p><p>Vztah <b>${result.delta>=0?'+':''}${result.delta.toFixed(1)}</b> → ${Math.round(n.relation)}${n.resolved==='allied'?' · Spojenectví! Jednorázově +8 jídla.':''}</p>${roundsMarkup(result.rounds,n)}<p class="tiny">${result.reason==='success'?'Příspěvky kol připsány, vztah nejvýše 100.':'Příspěvky kol se nepřičítají; platí pouze uvedená změna vztahu.'}</p><p class="tiny">Zaplaceno ${result.paid} jídla včetně daru. Bez vratky. Úspěšné kolo = 20 × chochol odpovídajících hráčů × dědictví. Chybějící nástroj bonus nenahradí.</p>${button('music-dismiss','Zavřít výsledek')}</section>`;
+  if(!e&&result)return `<section class="music-encounter panel" aria-label="Výsledek hudby">${heading}<p class="music-outcome" role="status">${MUSIC_REASONS[result.reason]}</p><p>Vztah <b>${result.delta>=0?'+':''}${result.delta.toFixed(1)}</b> → ${Math.round(n.relation)}${n.resolved==='allied'?` · Spojenectví! Uvítací dar nových spojenectví: ${neighbourAllianceBenefit(n)}`:''}</p>${roundsMarkup(result.rounds,n)}<p class="tiny">${result.reason==='success'?'Příspěvky kol připsány, vztah nejvýše 100.':'Příspěvky kol se nepřičítají; platí pouze uvedená změna vztahu.'}</p><p class="tiny">Zaplaceno ${result.paid} jídla včetně daru. Bez vratky. Úspěšné kolo = 20 × chochol odpovídajících hráčů × dědictví. Chybějící nástroj bonus nenahradí.</p>${button('music-dismiss','Zavřít výsledek')}</section>`;
   if(!e)return '';
   const request=musicRequest(n,e), members=musicMembers(t,e), last=e.rounds.at(-1), contact=musicContact(s,t,e);
   const phase=e.phase==='travel'?'Na cestě za hostitelem':e.phase==='listen'?'Poslouchej výzvu':e.phase==='respond'?'Zvol odpověď':last?.success?'Odpověď přijata':'Odpověď se nezdařila';

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { clickUiAction } from './ui-actions.mjs';
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
 const base=process.env.LUMAVORA_URL??'http://127.0.0.1:5187';
@@ -22,7 +23,7 @@ if(process.env.LUMAVORA_TRACE==='1')await context.tracing.start({screenshots:tru
 const page=await context.newPage(),errors=[];
 page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
 const read=()=>page.evaluate(()=>JSON.parse(window.render_game_to_text()));
-const action=async name=>{await page.locator(`[data-action="${name}"]`).first().click();};
+const action=async name=>{await clickUiAction(page, name);};
 const results=[];
 const report={scenario,kind,provenance:'Prepared land, DNA and constructed bodies; all subsequent play uses native keys/clicks and normal RAF. No live state writes or advanceTime. Not an earned full campaign.',results,errors};
 async function importFixture(kind){await page.goto(base);await action('saves');await page.locator('#import-save').setInputFiles(path.join(out,`${kind}.fixture.json`));await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).mode==='game');}

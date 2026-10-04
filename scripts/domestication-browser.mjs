@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import path from 'node:path';
+import { clickUiAction } from './ui-actions.mjs';
 import {createServer,preview} from 'vite';
 import {chromium} from 'playwright';
 const out=path.resolve(process.env.DOMESTICATION_OUTPUT??'evidence/sp-008d/verified');await mkdir(out,{recursive:true});
@@ -28,7 +29,7 @@ if(process.env.LUMAVORA_TRACE==='1')await context.tracing.start({screenshots:tru
 const page=await context.newPage(),errors=[],results=[],timeline=[];page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
 await page.addInitScript(()=>{window.animalAudioEvidence=[];const original=AudioContext.prototype.createOscillator;AudioContext.prototype.createOscillator=function(){const o=original.call(this),set=o.frequency.setValueAtTime;o.frequency.setValueAtTime=function(value,time){window.animalAudioEvidence.push(value);return set.call(this,value,time);};return o;};});
 const read=()=>page.evaluate(()=>JSON.parse(window.render_game_to_text()));
-const action=async name=>{timeline.push(name);console.log(name);await page.locator(`[data-action="${name}"]:visible`).first().click();};
+const action=async name=>{timeline.push(name);console.log(name);await clickUiAction(page, name);};
 const capture=name=>page.screenshot({path:path.join(out,`${name}.png`)});
 async function until(fn,label,seconds=110){const end=Date.now()+seconds*1000;while(Date.now()<end){const v=await read();assert.equal(v.mode,'game',label);if(fn(v))return v;await page.waitForTimeout(150);}throw Error(`Timed out: ${label}`);}
 async function importGame(file){if((await read()).mode==='game')await action('pause');if(!await page.locator('#import-save').count())await action('saves');await page.locator('#import-save').setInputFiles(file);await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).mode==='game');}

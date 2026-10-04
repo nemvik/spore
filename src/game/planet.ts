@@ -18,8 +18,10 @@ import { PLANET_COPY as C } from './planet-copy.cs';
 export const activePlanet=(s:GameState):ActivePlanetState|null=>s.planet?.version===2?s.planet:null;
 export const planetTScore=(temperature:number,atmosphere:number):TScore=>{const r=Math.hypot(temperature,atmosphere);return r<=.3?3:r<=.65?2:r<=1?1:0;};
 export const planetVehicle=(s:GameState)=>{const p=activePlanet(s),m=activeMachines(s);return p&&m?m.fleet.find(u=>u.id===p.activeMachine&&u.health>0)??null:null;};
-const playable=(s:GameState)=>!s.space?.location&&s.stage===5&&!s.deathReason?activePlanet(s):null;
+const playable=(s:GameState)=>!s.space?.location&&s.stage===5&&!s.deathReason&&s.player.health>0?activePlanet(s):null;
 const fail=(message:string):TribeAction=>({ok:false,message});
+export interface PlanetActionAvailability { ready:boolean; reason:string; cost:number }
+const availability=(reason='',cost=0):PlanetActionAvailability=>({ready:!reason,reason,cost});
 export const atPlanetBase=(s:GameState):boolean=>{const u=planetVehicle(s);return !!u&&horizontalDistance(u.pos,machineHome(s))<=12;};
 export function createPlanet(s:GameState):ActivePlanetState {
  const m=activeMachines(s)!,home=machineHome(s);s.journey.ecology=inheritEcologyContacts(s);
@@ -33,28 +35,53 @@ export function createPlanet(s:GameState):ActivePlanetState {
   biomes:m.regions.map((r,i)=>({id:i+1,level:(i+1) as 1|2|3,pos:{...r.pos}})),stabilizers:[],populations:[],nursery:{pos,sources},nextId:4,elapsed:0,stableTime:0,completed:false,sandbox:false};
 }
 export function selectPlanetVehicle(s:GameState,id:number):TribeAction {const p=playable(s),m=activeMachines(s);if(!p||!m)return fail(C.unavailable);if(!m.fleet.some(u=>u.id===id&&u.health>0))return fail(C.noMachine);p.activeMachine=id;p.toolOn=false;return {ok:true};}
-export function togglePlanetTool(s:GameState):TribeAction {const p=playable(s),u=planetVehicle(s),m=activeMachines(s);if(!p||!u||!m)return fail(C.unavailable);const module=vehicleStats(machineDesign(m,u)).module;if(!['drill','seeder'].includes(module??''))return fail(C.wrongTool);p.toolOn=!p.toolOn;return {ok:true};}
-export function retirePlanetVehicle(s:GameState):TribeAction {const p=playable(s),m=activeMachines(s),u=planetVehicle(s);if(!p||!m||!u)return fail(C.unavailable);if(!atPlanetBase(s))return fail(C.nearBase);if(m.fleet.filter(v=>v.health>0).length<=1)return fail('Poslední stroj expedice musí zůstat.');m.fleet=m.fleet.filter(v=>v.id!==u.id);m.resource=Math.min(1e9,m.resource+Math.floor(vehicleCost(machineDesign(m,u))*.35));p.activeMachine=m.fleet.find(v=>v.health>0)!.id;p.toolOn=false;return {ok:true};}
+export function planetToolAvailability(s:GameState):PlanetActionAvailability {
+ const p=playable(s),u=planetVehicle(s),m=activeMachines(s);if(!p||!u||!m)return availability(C.unavailable);
+ const module=vehicleStats(machineDesign(m,u)).module;return availability(!['drill','seeder'].includes(module??'')?C.wrongTool:'');
+}
+export function togglePlanetTool(s:GameState):TribeAction {const q=planetToolAvailability(s);if(!q.ready)return fail(q.reason);const p=activePlanet(s)!;p.toolOn=!p.toolOn;return {ok:true};}
+export function planetRetirementAvailability(s:GameState):PlanetActionAvailability {
+ const p=playable(s),m=activeMachines(s),u=planetVehicle(s);if(!p||!m||!u)return availability(C.unavailable);if(!atPlanetBase(s))return availability(C.nearBase);return availability(m.fleet.filter(v=>v.health>0).length<=1?'Poslední stroj expedice musí zůstat.':'');
+}
+export function retirePlanetVehicle(s:GameState):TribeAction {const q=planetRetirementAvailability(s);if(!q.ready)return fail(q.reason);const p=activePlanet(s)!,m=activeMachines(s)!,u=planetVehicle(s)!;m.fleet=m.fleet.filter(v=>v.id!==u.id);m.resource=Math.min(1e9,m.resource+Math.floor(vehicleCost(machineDesign(m,u))*.35));p.activeMachine=m.fleet.find(v=>v.health>0)!.id;p.toolOn=false;return {ok:true};}
 function reachable(s:GameState,pos:Vec3):TribeAction|null {const u=planetVehicle(s);if(!u)return fail(C.noMachine);if(horizontalDistance(u.pos,pos)>6)return fail(C.far);if(lineBlocked({...s,stage:2}, {...u.pos,y:u.pos.y+1.5},{...pos,y:pos.y+1}))return fail(C.blocked);return null;}
 export type PlanetSampleTarget={kind:'culture'|'creature';id:number};
 export function planetSampleTargets(s:GameState):{target:PlanetSampleTarget;key:string;pos:Vec3}[]{const p=activePlanet(s);if(!p)return [];const mothers=[...p.nursery.sources.map(r=>({...r})),...s.journey.sites.filter(site=>site.stage===2).map(site=>({key:`culture:${site.id}`,resourceId:site.sourceId}))];return [
  ...mothers.flatMap(r=>{const resource=s.world.resources.find(v=>v.id===r.resourceId);return resource&&resource.amount>=1?[{target:{kind:'culture' as const,id:resource.id},key:r.key,pos:resource.pos}]:[];}),
- ...s.world.creatures.filter(c=>c.health>0).map(c=>({target:{kind:'creature' as const,id:c.id},key:`species:${c.species}`,pos:c.pos}))];}
+ ...s.world.creatures.filter(c=>c.health>0&&ecologyTaxon(`species:${c.species}`)).map(c=>({target:{kind:'creature' as const,id:c.id},key:`species:${c.species}`,pos:c.pos}))];}
+export interface PlanetSampleAvailability extends PlanetActionAvailability { target:PlanetSampleTarget|null; foodId:number|null }
+/** Automatic contact chooses a usable new specimen; an explicit selection never falls back. */
+export function planetSampleAvailability(s:GameState,target?:PlanetSampleTarget):PlanetSampleAvailability {
+ const u=planetVehicle(s),reject=(reason:string,item:PlanetSampleTarget|null=null):PlanetSampleAvailability=>({...availability(reason),target:item,foodId:null});
+ if(!playable(s)||!u)return reject(C.unavailable);
+ const options=planetSampleTargets(s).sort((a,b)=>horizontalDistance(a.pos,u.pos)-horizontalDistance(b.pos,u.pos)||a.target.id-b.target.id);
+ const quote=(item:typeof options[number]):PlanetSampleAvailability=>{
+  const blocked=reachable(s,item.pos);if(blocked)return reject(blocked.message!,item.target);
+  if(item.target.kind==='culture')return {...availability(),target:item.target,foodId:null};
+  const c=s.world.creatures.find(c=>c.id===item.target.id)!;
+  const food=s.world.resources.filter(r=>r.amount>=1&&worldSpecies(s.world,c.species).diet.includes(r.kind)&&horizontalDistance(r.pos,c.pos)<=8&&!lineBlocked({...s,stage:2},{...c.pos,y:c.pos.y+1},r.pos)).sort((a,b)=>horizontalDistance(a.pos,c.pos)-horizontalDistance(b.pos,c.pos)||a.id-b.id)[0];
+  return food?{...availability(),target:item.target,foodId:food.id}:reject(C.noFood,item.target);
+ };
+ if(target){const item=options.find(t=>t.target.kind===target.kind&&t.target.id===target.id);return item?quote(item):reject(C.unknown);}
+ const quotes=options.filter(t=>!s.journey.ecology?.contacts.some(c=>c.key===t.key)).map(quote);
+ return quotes.find(q=>q.ready)??quotes[0]??reject('Najdi nový mateřský porost nebo druh, který ještě nemáš v katalogu.');
+}
 export function samplePlanetLife(s:GameState,target?:PlanetSampleTarget):TribeAction {
- const p=playable(s),u=planetVehicle(s);if(!p||!u)return fail(C.unavailable);
- const options=planetSampleTargets(s),item=target?options.find(t=>t.target.kind===target.kind&&t.target.id===target.id):options.sort((a,b)=>horizontalDistance(a.pos,u.pos)-horizontalDistance(b.pos,u.pos)||a.target.id-b.target.id).find(t=>!s.journey.ecology?.contacts.some(c=>c.key===t.key));
- if(!item)return fail(C.unknown);const blocked=reachable(s,item.pos);if(blocked)return blocked;
- const taxon=ecologyTaxon(item.key)!;
- if(item.target.kind==='culture'){
-  const r=s.world.resources.find(r=>r.id===item.target.id)!;if(r.amount<1)return fail(C.noFood);r.amount-=1;recordEcologyContact(s,item.key,'culture',taxon.stage,taxon.site===null?null:taxon.site%3 as 0|1|2);return {ok:true,message:C.sampled};
+ const q=planetSampleAvailability(s,target);if(!q.ready)return fail(q.reason);const selected=q.target!;
+ const item=planetSampleTargets(s).find(t=>t.target.kind===selected.kind&&t.target.id===selected.id)!,taxon=ecologyTaxon(item.key)!;
+ if(selected.kind==='culture'){
+  const r=s.world.resources.find(r=>r.id===selected.id)!;r.amount-=1;recordEcologyContact(s,item.key,'culture',taxon.stage,taxon.site===null?null:taxon.site%3 as 0|1|2);return {ok:true,message:C.sampled};
  }
- const c=s.world.creatures.find(c=>c.id===item.target.id)!;const food=s.world.resources.filter(r=>r.amount>=1&&worldSpecies(s.world,c.species).diet.includes(r.kind)&&horizontalDistance(r.pos,c.pos)<=8&&!lineBlocked({...s,stage:2},{...c.pos,y:c.pos.y+1},r.pos)).sort((a,b)=>horizontalDistance(a.pos,c.pos)-horizontalDistance(b.pos,c.pos)||a.id-b.id)[0];
- if(!food)return fail(C.noFood);food.amount-=1;c.hunger=Math.max(0,c.hunger-42);c.health=Math.min(worldSpecies(s.world,c.species).maxHealth??(worldSpecies(s.world,c.species).role==='predator'?55:32),c.health+4);c.cooldown=3;c.fear=0;recordEcologyContact(s,item.key,'feeding',taxon.stage,c.patch as 0|1|2);return {ok:true,message:C.fed};
+ const c=s.world.creatures.find(c=>c.id===selected.id)!,food=s.world.resources.find(r=>r.id===q.foodId)!;
+ food.amount-=1;c.hunger=Math.max(0,c.hunger-42);c.health=Math.min(worldSpecies(s.world,c.species).maxHealth??(worldSpecies(s.world,c.species).role==='predator'?55:32),c.health+4);c.cooldown=3;c.fear=0;recordEcologyContact(s,item.key,'feeding',taxon.stage,c.patch as 0|1|2);return {ok:true,message:C.fed};
+}
+export function planetNurseryAvailability(s:GameState,species:string):PlanetActionAvailability {
+ const p=playable(s),m=activeMachines(s),quote=(reason='')=>availability(reason,8);if(!p||!m)return quote(C.unavailable);if(!atPlanetBase(s))return quote(C.nearBase);if(!['bell','gnaw','crest'].includes(species))return quote(C.unknown);if(m.resource<8)return quote(C.noAmber);
+ return quote(s.world.creatures.some(c=>c.species===species&&c.health>0&&horizontalDistance(c.pos,p.nursery.pos)<12)?C.nurseryFull:'');
 }
 export function preparePlanetNursery(s:GameState,species:string):TribeAction {
- const p=playable(s),m=activeMachines(s);if(!p||!m)return fail(C.unavailable);if(!atPlanetBase(s))return fail(C.nearBase);if(!['bell','gnaw','crest'].includes(species))return fail(C.unknown);if(m.resource<8)return fail(C.noAmber);
- if(s.world.creatures.some(c=>c.species===species&&c.health>0&&horizontalDistance(c.pos,p.nursery.pos)<12))return fail(C.nurseryFull);
- const c=spawnCreature(s.world,species,0),pos=openGround(s.world,p.nursery.pos,c.id,3);c.pos={...pos,y:pos.y+(worldSpecies(s.world,species).genome?speciesGroundClearance(worldSpecies(s.world,species)):1)};c.hunger=70;s.world.creatures.push(c);s.world.births++;m.resource-=8;
+ const q=planetNurseryAvailability(s,species);if(!q.ready)return fail(q.reason);const p=activePlanet(s)!,m=activeMachines(s)!;
+ const c=spawnCreature(s.world,species,0),pos=openGround(s.world,p.nursery.pos,c.id,3);c.pos={...pos,y:pos.y+(worldSpecies(s.world,species).genome?speciesGroundClearance(worldSpecies(s.world,species)):1)};c.hunger=70;s.world.creatures.push(c);s.world.births++;m.resource-=q.cost;
  const kind=species==='crest'?'meat':'nectar',foodPos={...pos,x:pos.x+1};
  // Refill a nearby school food portion instead of accumulating disposable
  // resources. Never reuse a living culture or its saved root.
@@ -70,16 +97,21 @@ export function biomeLife(s:GameState,biome:PlanetBiome){
  return {roots,herbs,predators,support};
 }
 export function planetSupport(s:GameState):TScore {const p=activePlanet(s);if(!p)return 0;let level:TScore=0;for(const b of [...p.biomes].sort((a,b)=>a.level-b.level)){if(!biomeLife(s,b).support)break;level=b.level;}return level;}
-export function introducePlanetLife(s:GameState,biomeId:number,key:string):TribeAction {
- const p=playable(s),m=activeMachines(s);if(!p||!m)return fail(C.unavailable);const b=p.biomes.find(b=>b.id===biomeId),taxon=ecologyTaxon(key);if(!b||!taxon||taxon.role==='partner'||!s.journey.ecology?.contacts.some(c=>c.key===key))return fail(C.unknown);
- const blocked=reachable(s,b.pos);if(blocked)return blocked;if(p.tScore<b.level)return fail(C.climateLow);if(planetSupport(s)<b.level-1)return fail(C.previous);
+export function planetIntroductionAvailability(s:GameState,biomeId:number,key:string):PlanetActionAvailability {
+ const p=playable(s),m=activeMachines(s),taxon=ecologyTaxon(key),cost=taxon?.role==='producer'?10:taxon?.role==='herbivore'?12:taxon?.role==='predator'?18:0,quote=(reason='')=>availability(reason,cost);
+ if(!p||!m)return quote(C.unavailable);const b=p.biomes.find(b=>b.id===biomeId);if(!b||!taxon||taxon.role==='partner'||!s.journey.ecology?.contacts.some(c=>c.key===key))return quote(C.unknown);
+ const blocked=reachable(s,b.pos);if(blocked)return quote(blocked.message!);if(p.tScore<b.level)return quote(C.climateLow);if(planetSupport(s)<b.level-1)return quote(C.previous);
  const life=biomeLife(s,b),group=taxon.role==='producer'?life.roots:taxon.role==='herbivore'?life.herbs:life.predators,max=taxon.role==='predator'?1:2;
- if(group.some(c=>c.key===key))return fail(C.duplicate);if(group.length>=max)return fail(C.full);const cost=taxon.role==='producer'?10:taxon.role==='herbivore'?12:18;if(m.resource<cost)return fail(C.noAmber);
- m.resource-=cost;const id=p.nextId++,pos=openGround(s.world,{x:b.pos.x+(taxon.role==='producer'?-3:3),y:b.pos.y,z:b.pos.z+(group.length*2-1)*3},id,1);
+ return quote(group.some(c=>c.key===key)?C.duplicate:group.length>=max?C.full:m.resource<cost?C.noAmber:'');
+}
+export function introducePlanetLife(s:GameState,biomeId:number,key:string):TribeAction {
+ const q=planetIntroductionAvailability(s,biomeId,key);if(!q.ready)return fail(q.reason);const p=activePlanet(s)!,m=activeMachines(s)!,b=p.biomes.find(b=>b.id===biomeId)!,taxon=ecologyTaxon(key)!,life=biomeLife(s,b),group=taxon.role==='producer'?life.roots:taxon.role==='herbivore'?life.herbs:life.predators;
+ m.resource-=q.cost;const id=p.nextId++,pos=openGround(s.world,{x:b.pos.x+(taxon.role==='producer'?-3:3),y:b.pos.y,z:b.pos.z+(group.length*2-1)*3},id,1);
  if(taxon.role==='producer'){const resourceId=s.world.nextId++;s.world.resources.push({id:resourceId,kind:taxon.food,pos:{...pos},amount:6,max:12,patch:b.id-1,regen:0});p.stabilizers.push({id,biome:b.id,key,site:{id,stage:5,patch:b.id-1,source:{...pos},refuges:[{...pos}],sourceId:resourceId,plantedId:resourceId,vitality:75,observed:true,resolved:false,method:null,threatIds:[],phase:0}});}
  else p.populations.push({id,biome:b.id,key,pos,vitality:80,abundance:1,nutrition:.8});return {ok:true,message:C.introduced};
 }
-export function removePlanetLife(s:GameState,id:number):TribeAction {const p=playable(s);if(!p)return fail(C.unavailable);const root=p.stabilizers.find(r=>r.id===id),population=p.populations.find(c=>c.id===id),b=p.biomes.find(b=>b.id===(root?.biome??population?.biome));if(!b)return fail(C.unknown);const blocked=reachable(s,b.pos);if(blocked)return blocked;if(root)s.world.resources=s.world.resources.filter(r=>r.id!==root.site.plantedId);p.stabilizers=p.stabilizers.filter(r=>r.id!==id);p.populations=p.populations.filter(r=>r.id!==id);return {ok:true};}
+export function planetRemovalAvailability(s:GameState,id:number):PlanetActionAvailability {const p=playable(s);if(!p)return availability(C.unavailable);const root=p.stabilizers.find(r=>r.id===id),population=p.populations.find(c=>c.id===id),b=p.biomes.find(b=>b.id===(root?.biome??population?.biome));return availability(!b?C.unknown:reachable(s,b.pos)?.message??'');}
+export function removePlanetLife(s:GameState,id:number):TribeAction {const q=planetRemovalAvailability(s,id);if(!q.ready)return fail(q.reason);const p=activePlanet(s)!,root=p.stabilizers.find(r=>r.id===id);if(root)s.world.resources=s.world.resources.filter(r=>r.id!==root.site.plantedId);p.stabilizers=p.stabilizers.filter(r=>r.id!==id);p.populations=p.populations.filter(r=>r.id!==id);return {ok:true};}
 function stepLife(s:GameState,p:ActivePlanetState,dt:number):void {
  const recovery=civilizationInheritance(s).recovery;
  for(const b of p.biomes){const life=biomeLife(s,b),suitable=p.tScore>=b.level;

@@ -4,6 +4,7 @@ import { readFile,writeFile,mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
+import { clickUiAction, revealDetailsFor } from './ui-actions.mjs';
 const output=path.resolve(process.env.MACHINES_OUTPUT??'evidence/era-p2/browser');await mkdir(output,{recursive:true});
 const url=new URL(process.env.LUMAVORA_URL??'http://127.0.0.1:5180');url.searchParams.set('test','1');
 const ssr=await createServer({server:{middlewareMode:true,hmr:false,watch:null},appType:'custom',logLevel:'error'});
@@ -15,7 +16,7 @@ const browser=await chromium.launch({headless:true,args:process.platform==='darw
 const page=await context.newPage(),errors=[],results=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
 const read=()=>page.evaluate(()=>JSON.parse(window.render_game_to_text()));
 async function frames(){for(let i=0;i<3;i++)await page.evaluate(()=>new Promise(r=>requestAnimationFrame(r)));}
-async function action(name){await page.locator(`[data-action="${name}"]`).first().click();await frames();}
+async function action(name){await clickUiAction(page,name);await frames();}
 async function advance(ms){await page.evaluate(ms=>window.advanceTime(ms),ms);await frames();}
 async function capture(name){await page.screenshot({path:path.join(output,name+'.png')});}
 async function waitFor(predicate,label,seconds=240){for(let t=0;t<seconds;t+=3){const s=await read();assert.equal(s.mode,'game',label);if(predicate(s))return s;await advance(3000);}throw new Error('Timed out: '+label+' '+JSON.stringify((await read()).machines));}
@@ -40,7 +41,7 @@ try{
   await select(tank);const second=(await read()).machines.springs[1];await action('machine-capture:'+second.id);await waitFor(s=>s.machines.springs[1].owner==='player','second spring');
   assert.equal((await read()).machines.airUnlocked,true);await waitFor(s=>s.machines.resource>90,'air funding');
   await action('machine-home');const air=await build('air',archetype);s=await read();const summit=s.machines.regions.find(r=>r.airOnly);await action('machine-focus:region:'+summit.id);
-  const prior=s.machines.springs[2];await action('machine-capture:'+prior.id);assert.equal((await read()).machines.fleet.find(u=>u.id===air).orders.length,0,'Air cannot capture spring');
+  const prior=s.machines.springs[2],captureButton=page.locator(`[data-action="machine-capture:${prior.id}"]`);await revealDetailsFor(captureButton);assert.equal(await captureButton.isDisabled(),true,'Air cannot capture spring');assert.match(await captureButton.innerText(),/pouze pozemní/);assert.equal((await read()).machines.fleet.find(u=>u.id===air).orders.length,0,'Unavailable spring command leaves air orders unchanged');
   await action('machine-region:'+summit.id);await waitFor(s=>s.machines.completed,'machine era complete',300);await capture(archetype+'-highlands');s=await read();assert.ok(s.machines.fleet.some(u=>u.id===air));assert.ok(s.machines.regions.every(r=>r.method===archetype));assert.equal(s.campaign.finale,archetype);await exportState(archetype+'-completed',true);results.push({archetype,tick:s.tick,fleet:s.machines.fleet.length,resource:s.machines.resource});
  }
  assert.deepEqual(errors,[]);await writeFile(path.join(output,'results.json'),JSON.stringify({status:'passed',results,errors},null,2));console.log(JSON.stringify({status:'passed',results,errors},null,2));

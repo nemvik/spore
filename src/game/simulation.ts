@@ -64,6 +64,7 @@ import { initializeJourneyStage, insight, environmentalFlow, actOnJourney, journ
 import { reproduceAfterMeal } from './demography';
 import { hunterThreatening } from './hunter-appetite';
 import { stepHunters } from './encounter-ai';
+import { separateLandCreatures } from './creature-crowding';
 import { locomotionProfile, reefRespiration } from './physiology';
 import { steerToward } from './navigation';
 import { shareMeal, hasActivePartner } from './symbiosis';
@@ -355,7 +356,7 @@ function npcStep(s:GameState,dt:number) {
     if(!s.journey.legacy&&((spec.role==='partner'&&patch.id!==2&&!(s.stage===1&&patch.id===1))||(spec.role==='grazer'&&patch.id===2)))continue;
     const existing=w.creatures.filter(c=>c.species===spec.id&&c.patch===patch.id).length;
     const cap=spec.role==='predator'?1:spec.role==='invasive'?(s.campaign.finale==='predator'?1:Math.max(1,4-Math.floor(patch.hunted/3))):Math.max(1,Math.round(patch.fertility*3));
-    if(existing<cap&&w.creatures.length<48&&random(w)<(spec.role==='partner'?.75:patch.fertility*.6)){w.creatures.push(spawnCreature(w,spec.id,patch.id));w.births++;}
+    if(existing<cap&&w.creatures.length<48&&random(w)<(spec.role==='partner'?.75:patch.fertility*.6)){w.creatures.push(spawnCreature(w,spec.id,patch.id,!!activeCreatureStage(s)));w.births++;}
    }
   }
   const remains=w.resources.filter(r=>r.kind==='meat'&&r.amount>=.2).slice(-40);w.resources=[...w.resources.filter(r=>r.kind!=='meat'),...remains];
@@ -494,7 +495,7 @@ function applyPlayerActions(s:GameState,input:Input,{p,stats,reef}:StepContext) 
 function stepWorld(s:GameState,dt:number,{previous,sprint}:StepContext) {
  if(!s.journey.legacy)stepHunters(s,dt,(c,byPlayer,cause)=>killCreature(s,c,byPlayer,cause));
  stepCellContacts(s,(c,byPlayer)=>killCreature(s,c,byPlayer));
- stepCreatureStage(s,dt,(c,byPlayer)=>killCreature(s,c,byPlayer));npcStep(s,dt);stepJourney(s,dt,previous,sprint);
+ stepCreatureStage(s,dt,(c,byPlayer)=>killCreature(s,c,byPlayer));npcStep(s,dt);stepJourney(s,dt,previous,sprint);separateLandCreatures(s,dt);
 }
 
 function resolveOutcomes(s:GameState) {

@@ -13,6 +13,10 @@ import { lineBlocked } from './interactions';
 import { steerToward } from './navigation';
 import { spawnCreature, WORLD_BOUND } from './world';
 import { resolveObstacleMotion } from './obstacle-geometry';
+import { clearCreaturePosition } from './creature-crowding';
+
+export const NEST_GUARD_TIMING = { windup: .9, recover: 2.4, groupPause: 1.1 } as const;
+export const NEST_GUARD_RANGE = { impact: 2.8, reach: 3.8, territory: 17 } as const;
 
 export const CREATURE_SPECIES = ['bell', 'gnaw', 'gloom', 'crest'] as const;
 export const SPECIES_ACTION_LABELS: Record<SpeciesAction, string> = {
@@ -28,6 +32,18 @@ export const isNestResident = (s: GameState, id: number) => !!nestForResident(s,
 export const creatureIntelligence = (s: GameState) => (s.creatureStage?.nests.filter(n => n.outcome !== null).length ?? 0);
 export const packCapacity = (s: GameState) => Math.min(3, creatureIntelligence(s));
 type OnKill = (creature: Creature, byPlayer: boolean) => void;
+
+/** Nest defenders and nearby wild hunters share the player's reaction window.
+ * Reservation lives in the existing attack/recovery state, including saves. */
+export function playerAttackReserved(s: GameState, attacker: number): boolean {
+  const life = activeCreatureStage(s); if (!life) return false;
+  if (life.guards.some(g => g.id !== attacker && g.target === -1)) return true;
+  if (life.nests.some(n => n.residents.some(id => id !== attacker && s.world.creatures.some(c =>
+    c.id === id && c.health > 0 && c.target === -1 && c.cooldown > NEST_GUARD_TIMING.groupPause)))) return true;
+  return s.journey.hunters.some(h => h.stage === s.stage && h.id !== attacker
+    && (h.phase === 'windup' || h.phase === 'lunge' || h.phase === 'recover' && h.time > NEST_GUARD_TIMING.groupPause)
+    && s.world.creatures.some(c => c.id === h.id && c.health > 0 && c.target === -1));
+}
 
 function notice(s: GameState, text: string) {
   if (s.messages.at(-1)?.text === text && s.world.time - s.messages.at(-1)!.time < 3) return;
@@ -67,7 +83,7 @@ function addResidents(s: GameState, nest: SpeciesNest) {
   for (let i = 0; i < 2; i++) {
     const c = spawnCreature(s.world, nest.species, patch);
     c.pos = { x: nest.pos.x + (i ? 2 : -2), y: 0, z: nest.pos.z };
-    c.pos.y = groundHeight(c.pos.x, c.pos.z, 2) + speciesGroundClearance(worldSpecies(s.world,c.species));
+    c.pos = clearCreaturePosition(s.world, c);
     c.health = worldSpecies(s.world,c.species).maxHealth ?? (nest.species === 'crest' ? 48 : 36); c.hunger = 25; c.intent = 'rest';
     nest.residents.push(c.id); s.world.creatures.push(c);
   }
@@ -76,6 +92,7 @@ function addResidents(s: GameState, nest: SpeciesNest) {
 /** Only called when entering land for an explicitly opted-in new lineage. */
 export function initializeCreatureStage(s: GameState) {
   if (!s.creatureStage || s.stage !== 2 || s.creatureStage.nests.length) return;
+  for (const creature of s.world.creatures) creature.pos = clearCreaturePosition(s.world, creature);
   const positions = [[-16, -5], [-39, -31], [8, 29], [36, -21]];
   s.creatureStage.nests = CREATURE_SPECIES.map((species, i) => ({ species, pos: clearPosition(s, ...positions[i] as [number, number]), residents: [], relationship: 0, outcome: null, defeats: 0, discovered: i === 0 }));
   for (const nest of s.creatureStage.nests) addResidents(s, nest);
@@ -92,6 +109,61 @@ export function encounterTarget(s: GameState, selection?: FeedSelection | null):
     .sort((a, b) => horizontalDistance(a.pos, s.player.pos) - horizontalDistance(b.pos, s.player.pos) || a.id - b.id)[0] ?? null;
 }
 
+/** Combat never inherits the social search's nearest neighbour. */
+export function combatTarget(s: GameState, selection?: FeedSelection | null): Creature | null {
+  if (!activeCreatureStage(s) || selection?.stage !== 2 || selection.kind !== 'creature') return null;
+  return s.world.creatures.find(c => c.id === selection.id && c.health > 0 && !s.creatureStage!.pack.includes(c.id)) ?? null;
+}
+
+export interface SpeciesActionAvailability { ready: boolean; reason: string; target: Creature | null; }
+
+/** Shared by controls and execution; reading availability never starts an encounter. */
+export function encounterAvailability(s: GameState, selection?: FeedSelection | null): SpeciesActionAvailability {
+  const life = activeCreatureStage(s), target = encounterTarget(s, selection), nest = target && speciesNest(s, target.species);
+  const result = (reason: string, ready = false): SpeciesActionAvailability => ({ ready, reason, target });
+  if (!life || s.deathReason || s.player.health <= 0) return result('Setkání teď není dostupné.');
+  if (!target || !nest) return result('Vyber živého tvora u hnízda nebo se přibliž k sousedům.');
+  if (life.attack || life.recharge > 0) return result(`Dokonči akci · obnova ${Math.ceil(Math.max(life.recharge, life.attack?.remaining ?? 0))} s.`);
+  if (horizontalDistance(s.player.pos, target.pos) > 9) return result('Přibliž se na 9 m.');
+  if (lineBlocked(s, s.player.pos, target.pos)) return result('Pro setkání potřebuješ volný výhled.');
+  if (nest.relationship <= -40) return result('Nejdřív usmíření u hnízda.');
+  if (nest.relationship >= 60) return result(isNestResident(s, target.id) ? 'Už jste přátelé. R přidá obyvatele do smečky.' : 'Přátelský druh. Pro nábor vyber obyvatele jeho hnízda.');
+  return result('Začni setkání a odpovídej zvýrazněnou akcí 1–4.', true);
+}
+
+export function speciesActionAvailability(s: GameState, action: SpeciesAction, selection?: FeedSelection | null): SpeciesActionAvailability {
+  const life = activeCreatureStage(s), social = SOCIAL_ACTIONS.includes(action as SocialAction);
+  // A response belongs to the ongoing exchange even if another creature is nearby.
+  const target = social && life?.encounter
+    ? s.world.creatures.find(c => c.id === life.encounter!.target && c.health > 0) ?? null
+    : social ? encounterTarget(s, selection) : combatTarget(s, selection);
+  const result = (reason: string, ready = false): SpeciesActionAvailability => ({ ready, reason, target });
+  if (!life || s.deathReason || s.player.health <= 0) return result('Akce teď není dostupná.');
+  const ability = speciesAbilities(s.player.genome)[action];
+  if (!ability.enabled) return result(ability.reason);
+  if (life.recharge > 0 || life.attack || s.player.cooldown > 0) return result(`Obnova ${Math.ceil(Math.max(life.recharge, s.player.cooldown, life.attack?.remaining ?? 0))} s.`);
+  if (s.player.energy < ability.energy) return result(`Chybí ${(Math.ceil((ability.energy - s.player.energy) * 10) / 10).toLocaleString('cs-CZ')} energie.`);
+  if (social && !life.encounter) {
+    const encounter = encounterAvailability(s, selection);
+    if (!encounter.ready) return result(encounter.reason);
+  }
+  if (!target) return result(social ? 'Partner setkání už není dostupný.' : selection?.stage === 2 && selection.kind === 'creature' && life.pack.includes(selection.id) ? 'Člen tvé smečky není protivník.' : 'Vyber živého protivníka kliknutím.');
+  if (action === 'bite') {
+    const species = worldSpecies(s.world, target.species), radius = species.radius ?? species.size * .55;
+    if (s.player.genome.version === 2) {
+      const contact = queryCreatureBite(s.player.genome, s.player.pos, s.player.heading, { pos: target.pos, radius }, (a, b) => lineBlocked(s, a, b));
+      if (!contact.ready) return result(contact.reason === 'blocked' ? 'Čelist zakrývá překážka.' : 'Přibliž čelist k cíli.');
+    } else {
+      const contacts = jawContacts(s.player.genome).map(j => { const origin = mouthWorldPosition(j, s.player.pos, s.player.heading); return { near: distance(origin, target.pos) <= j.reach + radius, blocked: lineBlocked(s, origin, target.pos) }; });
+      if (!contacts.some(c => c.near && !c.blocked)) return result(contacts.some(c => c.near) ? 'Čelist zakrývá překážka.' : 'Přibliž čelist k cíli.');
+    }
+  } else {
+    if (horizontalDistance(s.player.pos, target.pos) > ability.range) return result(`Přibliž se na ${ability.range} m.`);
+    if (lineBlocked(s, s.player.pos, target.pos)) return result('Cíl zakrývá překážka.');
+  }
+  return result(`${ability.energy.toLocaleString('cs-CZ')} energie · ${action === 'bite' ? 'kontakt čelisti' : `dosah ${ability.range} m`}`, true);
+}
+
 function requestFor(s: GameState, nest: SpeciesNest, round: number): SocialAction {
   const abilities = speciesAbilities(s.player.genome), npc = worldSpecies(s.world,nest.species).genome, responses = npc ? speciesAbilities(npc) : null, available = SOCIAL_ACTIONS.filter(a => abilities[a].enabled && (!responses || responses[a].enabled));
   const order = [preferred[nest.species], ...SOCIAL_ACTIONS.filter(a => a !== preferred[nest.species])].filter(a => available.includes(a));
@@ -99,12 +171,9 @@ function requestFor(s: GameState, nest: SpeciesNest, round: number): SocialActio
 }
 
 export function startEncounter(s: GameState, selection?: FeedSelection | null): boolean {
-  const life = activeCreatureStage(s), target = encounterTarget(s, selection), nest = target && speciesNest(s, target.species);
-  if (!life || !target || !nest) { if (life) notice(s, 'Vyber živého tvora u hnízda nebo se přibliž k sousedům.'); return false; }
-  if (life.attack || life.recharge > 0) { notice(s, 'Nejdřív dokonči akci.'); return false; }
-  if (horizontalDistance(s.player.pos, target.pos) > 9 || lineBlocked(s, s.player.pos, target.pos)) { notice(s, 'Přibliž se na 9 m s volným výhledem.'); return false; }
-  if (nest.relationship <= -40) { notice(s, 'Druh brání hnízdo. Ustup a u hnízda nabídni usmíření.'); return false; }
-  if (nest.relationship >= 60) { notice(s, 'Přátelský druh · R u obyvatele hnízda přidá člena do smečky.'); return false; }
+  const availability = encounterAvailability(s, selection), life = activeCreatureStage(s);
+  if (!life || !availability.ready) { if (life) notice(s, availability.reason); return false; }
+  const target = availability.target!, nest = speciesNest(s, target.species)!;
   life.encounter = { species: nest.species, target: target.id, requested: requestFor(s, nest, 0), round: 0, progress: 0, mistakes: 0, remaining: 12 };
   target.velocity = { x: 0, y: 0, z: 0 }; target.intent = 'rest'; target.target = null;
   const hunter = s.journey.hunters.find(h => h.stage === s.stage && h.id === target.id);
@@ -154,14 +223,12 @@ function hit(s: GameState, c: Creature, damage: number, onKill: OnKill, stagger 
 
 export function performSpeciesAction(s: GameState, action: SpeciesAction, selection: FeedSelection | null | undefined, onKill: OnKill): boolean {
   const life = activeCreatureStage(s); if (!life || s.deathReason || s.player.health <= 0) return false;
+  const availability = speciesActionAvailability(s, action, selection);
+  if (!availability.ready) { notice(s, availability.reason); return false; }
   const ability = speciesAbilities(s.player.genome)[action];
-  if (!ability.enabled) { notice(s, ability.reason); return false; }
-  if (life.recharge > 0 || life.attack || s.player.cooldown > 0) { notice(s, 'Akce se obnovuje.'); return false; }
-  if (s.player.energy < ability.energy) { notice(s, 'Na tuto akci chybí energie.'); return false; }
   if (SOCIAL_ACTIONS.includes(action as SocialAction)) {
     if (!life.encounter && !startEncounter(s, selection)) return false;
-    const e = life.encounter!, target = s.world.creatures.find(c => c.id === e.target && c.health > 0), nest = speciesNest(s, e.species)!;
-    if (!target || horizontalDistance(s.player.pos, target.pos) > ability.range || lineBlocked(s, s.player.pos, target.pos)) { notice(s, 'Odpověď nedosáhne k partnerovi. Přibliž se s volným výhledem.'); return false; }
+    const e = life.encounter!, target = availability.target!, nest = speciesNest(s, e.species)!;
     s.player.energy -= ability.energy; life.recharge = ability.recharge;
     const success = e.requested === action;
     life.cue = { action, target: target.id, remaining: 1.2, success };
@@ -180,15 +247,7 @@ export function performSpeciesAction(s: GameState, action: SpeciesAction, select
     }
     return true;
   }
-  const target = encounterTarget(s, selection);
-  if (!target) { notice(s, 'Vyber živého protivníka; členové smečky nejsou cílem.'); return false; }
-  let ready = horizontalDistance(s.player.pos, target.pos) <= ability.range && !lineBlocked(s, s.player.pos, target.pos);
-  if (action === 'bite') {
-    const species = worldSpecies(s.world,target.species), radius = species.radius ?? species.size * .55;
-    if (s.player.genome.version === 2) ready = queryCreatureBite(s.player.genome, s.player.pos, s.player.heading, { pos: target.pos, radius }, (a, b) => lineBlocked(s, a, b)).ready;
-    else ready = jawContacts(s.player.genome).some(j => { const origin = mouthWorldPosition(j, s.player.pos, s.player.heading); return distance(origin, target.pos) <= j.reach + radius && !lineBlocked(s, origin, target.pos); });
-  }
-  if (!ready) { notice(s, `${SPECIES_ACTION_LABELS[action]}: cíl je mimo dosah nebo za překážkou.`); return false; }
+  const target = availability.target!;
   s.player.energy -= ability.energy; life.recharge = ability.recharge; s.player.cooldown = Math.max(s.player.cooldown, .65); s.player.feeding = .5;
   life.encounter = null; life.cue = { action, target: target.id, remaining: .8, success: true };
   if (action === 'charge' || action === 'spit') {
@@ -215,12 +274,23 @@ export function dismissPack(s: GameState, id: number): boolean {
   life.pack = life.pack.filter(member => member !== id); notice(s, 'Společník se vrací ke svému hnízdu.'); return true;
 }
 
+export function reconcileNestAvailability(s: GameState, species: string): { ready: boolean; reason: string } {
+  const life = activeCreatureStage(s), nest = speciesNest(s, species);
+  const result = (reason: string, ready = false) => ({ ready, reason });
+  if (!life || !nest || s.deathReason || s.player.health <= 0) return result('Hnízdo teď není dostupné.');
+  if (horizontalDistance(s.player.pos, nest.pos) > 8) return result('Přibliž se do 8 m od hnízda.');
+  if (lineBlocked(s, s.player.pos, { ...nest.pos, y: nest.pos.y + 1 })) return result('Dar potřebuje volný výhled na hnízdo.');
+  if (life.recharge > 0 || life.attack) return result('Nejdřív dokonči akci.');
+  if (s.player.energy < 25) return result(`Dar potřebuje 25 energie · chybí ${Math.ceil(25 - s.player.energy)}.`);
+  if (nest.relationship >= 0 && nest.residents.length) return result('Sousedé už jsou ochotni k setkání.');
+  if (!nest.residents.length && s.world.creatures.length > 126) return result('V krajině není místo pro nové obyvatele.');
+  return result('Dar · 25 energie', true);
+}
+
 export function reconcileNest(s: GameState, species: string): boolean {
-  const life = activeCreatureStage(s), nest = speciesNest(s, species); if (!life || !nest) return false;
-  if (horizontalDistance(s.player.pos, nest.pos) > 8 || lineBlocked(s, s.player.pos, { ...nest.pos, y: nest.pos.y + 1 })) { notice(s, 'Usmíření potřebuje blízkost hnízda (8 m) a volný výhled.'); return false; }
-  if (life.recharge > 0 || life.attack || s.player.energy < 25) { notice(s, 'Dar potřebuje 25 energie a dokončenou akci.'); return false; }
-  if (nest.relationship >= 0 && nest.residents.length) { notice(s, 'Sousedé už jsou ochotni k setkání.'); return false; }
-  if (!nest.residents.length && s.world.creatures.length > 126) { notice(s, 'V krajině není místo pro nové obyvatele.'); return false; }
+  const availability = reconcileNestAvailability(s, species);
+  if (!availability.ready) { if (activeCreatureStage(s)) notice(s, availability.reason); return false; }
+  const life = activeCreatureStage(s)!, nest = speciesNest(s, species)!;
   s.player.energy -= 25; life.recharge = 3; nest.relationship = 0;
   if (!nest.residents.length) { nest.defeats = nest.outcome ? nest.defeats : 0; addResidents(s, nest); }
   life.guards = life.guards.filter(g => !nest.residents.includes(g.id));
@@ -259,7 +329,8 @@ function stepProjectile(s: GameState, dt: number, onKill: OnKill) {
 
 /** Owns only nest residents; ordinary ecology continues in its existing loops. */
 export function stepCreatureStage(s: GameState, dt: number, onKill: OnKill) {
-  const life = activeCreatureStage(s); if (!life || dt <= 0) return;
+  const life = activeCreatureStage(s); if (!life || !Number.isFinite(dt) || dt <= 0) return;
+  dt = Math.min(dt, 1 / 30);
   stepNestMigration(s, dt);
   life.recharge = Math.max(0, life.recharge - dt);
   if (life.cue) { life.cue.remaining = Math.max(0, life.cue.remaining - dt); if (!life.cue.remaining) life.cue = null; }
@@ -271,23 +342,43 @@ export function stepCreatureStage(s: GameState, dt: number, onKill: OnKill) {
     e.remaining = Math.max(0, e.remaining - dt);
     if (!target || e.remaining === 0 || horizontalDistance(s.player.pos, target.pos) > 13 || lineBlocked(s, s.player.pos, target.pos)) { life.encounter = null; notice(s, 'Setkání přerušeno · vrať se do dosahu a začni znovu pomocí V.'); }
   }
+  // Old saves can contain a simultaneous windup for every resident. Keep the
+  // first visible defender and give the others space to resume their patrol.
+  const preparingNests = new Set<string>();
+  let preparingPlayer = false;
+  life.guards = life.guards.filter(guard => {
+    const nest = nestForResident(s, guard.id), c = s.world.creatures.find(c => c.id === guard.id);
+    if (!nest || !c || c.health <= 0) return false;
+    const duplicate = preparingNests.has(nest.species) || guard.target === -1 && preparingPlayer;
+    if (duplicate) { c.cooldown = Math.max(c.cooldown, NEST_GUARD_TIMING.groupPause); return false; }
+    preparingNests.add(nest.species); if (guard.target === -1) preparingPlayer = true;
+    return true;
+  });
   for (const nest of life.nests) for (const id of [...nest.residents]) {
     const c = s.world.creatures.find(c => c.id === id && c.health > 0); if (!c) continue;
     c.age += dt; c.cooldown = Math.max(0, c.cooldown - dt); c.fear = Math.max(0, c.fear - dt); c.hunger = Math.min(100, c.hunger + dt * .14);
     const companion = life.pack.includes(id), hostile = nest.relationship <= -40;
     const target = companion ? s.world.creatures.find(other => speciesNest(s, other.species)?.relationship! <= -40 && !life.pack.includes(other.id) && other.health > 0 && distance(s.player.pos, other.pos) < 9 && distance(c.pos, other.pos) < 8 && !lineBlocked(s, c.pos, other.pos)) : null;
-    const enemies = !companion && hostile ? [{ id:-1, pos:s.player.pos, health:s.player.health }, ...s.world.creatures.filter(other=>life.pack.includes(other.id))].filter(other=>other.health>0&&horizontalDistance(other.pos,nest.pos)<17&&distance(c.pos,other.pos)<15).sort((a,b)=>distance(c.pos,a.pos)-distance(c.pos,b.pos)||a.id-b.id) : [];
+    const enemies = !companion && hostile && horizontalDistance(c.pos, nest.pos) < NEST_GUARD_RANGE.territory ? [{ id:-1, pos:s.player.pos, health:s.player.health }, ...s.world.creatures.filter(other=>life.pack.includes(other.id))].filter(other=>other.health>0&&horizontalDistance(other.pos,nest.pos)<NEST_GUARD_RANGE.territory&&distance(c.pos,other.pos)<15).sort((a,b)=>distance(c.pos,a.pos)-distance(c.pos,b.pos)||a.id-b.id) : [];
     const enemy=enemies[0];
     const guard = life.guards.find(g => g.id === id);
     if (guard) {
+      const victim = guard.target === -1 ? s.player : s.world.creatures.find(other => other.id === guard.target);
+      if (!victim || victim.health <= 0 || !hostile || companion || c.fear > 0
+        || horizontalDistance(victim.pos, nest.pos) >= NEST_GUARD_RANGE.territory
+        || horizontalDistance(c.pos, nest.pos) >= NEST_GUARD_RANGE.territory
+        || lineBlocked(s, c.pos, victim.pos)) {
+        life.guards = life.guards.filter(g => g.id !== id); c.target = null; c.cooldown = Math.max(c.cooldown, .6);
+        c.intent = 'rest'; moveResident(s, c, nest.pos, dt, 3); continue;
+      }
       c.velocity = { x: 0, y: 0, z: 0 }; guard.remaining = Math.max(0, guard.remaining - dt);
       if (!guard.remaining) {
-        const victim=guard.target===-1?s.player:s.world.creatures.find(other=>other.id===guard.target);
-        if (victim && hostile && victim.health>0 && c.fear <= 0 && distance(victim.pos, guard.aim) < 2.8 && distance(c.pos, victim.pos) < 3.8 && !lineBlocked(s, c.pos, victim.pos)) {
-          if(guard.target===-1){if(s.player.invulnerable<=0){s.player.health -= Math.max(2, (worldSpecies(s.world,c.species).damage !== undefined ? worldSpecies(s.world,c.species).damage! * (isAlpha(s,id) ? 1 : .65) : (isAlpha(s, id) ? 16 : 9)) * (1 - computeStats(s.player.genome).armor));s.player.invulnerable=.7;notice(s,'Obránce zasáhl. Uhni ze zářícího kruhu během přípravy útoku.');}}
+        if (distance(victim.pos, guard.aim) < NEST_GUARD_RANGE.impact && distance(c.pos, victim.pos) < NEST_GUARD_RANGE.reach) {
+          if(guard.target===-1){if(s.player.invulnerable<=0){s.player.health -= Math.max(2, (worldSpecies(s.world,c.species).damage !== undefined ? worldSpecies(s.world,c.species).damage! * (isAlpha(s,id) ? 1 : .65) : (isAlpha(s, id) ? 16 : 9)) * (1 - computeStats(s.player.genome).armor));s.player.invulnerable=1.2;notice(s,'Obránce zasáhl. Uhni ze zářícího kruhu během přípravy útoku.');}}
           else {victim.health-=(worldSpecies(s.world,c.species).damage??(isAlpha(s,id)?12:7))*(1-(worldSpecies(s.world,(victim as Creature).species).armor??0));if(victim.health<=0)onKill(victim as Creature,false);}
         }
-        life.guards = life.guards.filter(g => g.id !== id); c.cooldown = 2;
+        life.guards = life.guards.filter(g => g.id !== id); c.cooldown = NEST_GUARD_TIMING.recover;
+        for (const resident of s.world.creatures) if (nest.residents.includes(resident.id)) resident.cooldown = Math.max(resident.cooldown, NEST_GUARD_TIMING.groupPause);
       }
       continue;
     }
@@ -296,8 +387,12 @@ export function stepCreatureStage(s: GameState, dt: number, onKill: OnKill) {
       c.intent = 'hunt'; c.target = target.id; moveResident(s, c, target.pos, dt, 2.2);
       if (distance(c.pos, target.pos) < 3.2 && !lineBlocked(s, c.pos, target.pos) && c.cooldown <= 0) { c.cooldown = 2; hit(s, target, worldSpecies(s.world,c.species).damage??5, onKill); }
     } else if (enemy && life.encounter?.species !== nest.species) {
-      c.intent = 'hunt'; c.target = enemy.id; moveResident(s, c, enemy.pos, dt, 2.4);
-      if (distance(c.pos, enemy.pos) < 3.8 && !lineBlocked(s, c.pos, enemy.pos) && c.cooldown <= 0) life.guards.push({ id, target: enemy.id, remaining: .9, aim: { ...enemy.pos } });
+      c.intent = 'hunt'; c.target = enemy.id;
+      const occupied = life.guards.some(g => nest.residents.includes(g.id)) || enemy.id === -1 && playerAttackReserved(s, id);
+      // Waiting defenders hold their distance; they cannot all occupy the
+      // victim's position while another defender is visibly preparing.
+      moveResident(s, c, enemy.pos, dt, occupied || c.cooldown > 0 ? 4.5 : 2.4);
+      if (!occupied && distance(c.pos, enemy.pos) < NEST_GUARD_RANGE.reach && !lineBlocked(s, c.pos, enemy.pos) && c.cooldown <= 0) life.guards.push({ id, target: enemy.id, remaining: NEST_GUARD_TIMING.windup, aim: { ...enemy.pos } });
     } else if (life.encounter?.target === id) {
       c.velocity = { x: 0, y: 0, z: 0 }; c.intent = 'rest'; c.heading = Math.atan2(s.player.pos.x - c.pos.x, s.player.pos.z - c.pos.z);
     } else {

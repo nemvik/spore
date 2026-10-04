@@ -5,6 +5,7 @@ import { SOCIAL_ACTIONS } from '../game/creature-stage-types';
 import type { GameState } from '../game/types';
 import { groundHeight } from '../game/random';
 import { createOrganism, animateOrganism, disposeObject, organismGroundClearance } from './organism';
+import { CreatureCombatPresentation } from './creature-combat';
 
 function ring(radius: number, color: number) {
   const geometry = new THREE.RingGeometry(radius, radius + .15, 36); geometry.rotateX(-Math.PI / 2);
@@ -20,14 +21,14 @@ export class CreatureStagePresentation {
   private remains: THREE.Group[] = [];
   private alpha = ring(2.2, 0xffb759);
   private genome = '';
-  private guards = Array.from({ length: 8 }, () => ring(2.3, 0xf09874));
+  private combat = new CreatureCombatPresentation();
   private companions = Array.from({ length: 3 }, () => ring(1.3, 0xacecc3));
   private reaction = ring(1.7, 0xf4d99c);
-  private projectile = new THREE.Mesh(new THREE.SphereGeometry(.23, 8, 6), new THREE.MeshBasicMaterial({ color: 0xbae97c }));
-  constructor() { this.group.add(...this.guards, ...this.companions, this.reaction, this.projectile, this.alpha); }
+  constructor() { this.group.add(this.combat.group, ...this.companions, this.reaction, this.alpha); }
   update(s: GameState, reducedMotion: boolean) {
     const life = activeCreatureStage(s); this.group.visible = !!life;
     if (!life) return;
+    this.combat.update(s, reducedMotion);
     if (this.world !== s.world) {
       for (const n of this.nests) { n.removeFromParent(); disposeObject(n); }
       for (const r of this.remains) { r.removeFromParent(); disposeObject(r); }
@@ -71,13 +72,10 @@ export class CreatureStagePresentation {
     this.alpha.visible = !!alpha; if (alpha) this.alpha.position.set(alpha.pos.x, groundHeight(alpha.pos.x, alpha.pos.z, 2) + .17, alpha.pos.z);
     const home = d?.migration?.pos ?? s.world.landmarks[0].pos;
     this.kin.forEach((k, i) => { const x = home.x + (i ? 3 : -3), z = home.z + 3; k.position.set(x, groundHeight(x, z, 2) + organismGroundClearance(s.player.genome) * .65, z); k.rotation.y = d?.migration?.heading ?? (i ? -.5 : .5); animateOrganism(k, reducedMotion ? 0 : s.world.time + i, d?.migration ? .7 : 0, 0, 2, 0, 0); });
-    this.guards.forEach((r, i) => { const guard = life.guards[i]; r.visible = !!guard; if (guard) { r.position.set(guard.aim.x, groundHeight(guard.aim.x, guard.aim.z, 2) + .13, guard.aim.z); r.scale.setScalar(reducedMotion ? 1 : .5 + .5 * (1 - guard.remaining / .9)); } });
     this.companions.forEach((r, i) => { const c = s.world.creatures.find(c => c.id === life.pack[i]); r.visible = !!c; if (c) r.position.set(c.pos.x, groundHeight(c.pos.x, c.pos.z, 2) + .13, c.pos.z); });
     const e = life.encounter, cue = life.cue, target = s.world.creatures.find(c => c.id === (e?.target ?? cue?.target));
-    this.reaction.visible = !!target;
+    this.reaction.visible = !!target && (!!e || !!cue && SOCIAL_ACTIONS.some(a => a === cue.action));
     if (target) { this.reaction.position.set(target.pos.x, groundHeight(target.pos.x, target.pos.z, 2) + .17, target.pos.z); this.reaction.scale.setScalar(reducedMotion || !cue ? 1 : 1 + (1.2 - cue.remaining) * .45); this.reaction.material.color.setHex(cue?.success === false ? 0xee947d : cue?.success ? 0xacecc3 : 0xf4d99c); }
-    this.projectile.visible = life.attack?.kind === 'spit';
-    if (life.attack) this.projectile.position.copy(life.attack.pos);
   }
 }
 

@@ -57,18 +57,25 @@ export function buildMachine(s:GameState,draft:VehicleBlueprint):TribeAction {
   m.fleet.push({id:m.nextId++,blueprint:design.id,pos,heading:0,health:vehicleStats(design.blueprint).durability,cooldown:0,cargo:0,orders:[],navigation:unitNavigation(pos),intent:'rest'});
   return {ok:true,message:C.built};
 }
+/** Read-only quotes are shared by the HUD and the action at execution time. */
+export function quoteMachineRetirement(s:GameState,id:number):TribeAction & {refund:number} {
+  const deny=(message:string)=>({...fail(message),refund:0});
+  const m=playable(s);if(!m)return deny(C.unavailable);
+  const u=m.fleet.find(u=>u.id===id&&u.health>0);if(!u)return deny(C.selectFirst);
+  if(horizontalDistance(u.pos,machineHome(s))>12)return deny(C.retireHome);
+  if(m.fleet.filter(u=>u.health>0).length<=1)return deny(C.lastMachine);
+  const cargo=m.archetype==='restoration'?12:m.archetype==='migration'?8:0;
+  return {ok:true,refund:Math.min(1e9-m.resource,Math.floor(vehicleCost(machineDesign(m,u))*.35)+u.cargo*cargo)};
+}
 /** Reclaim a paid carrier at the workshop so a full fleet can change roles. */
 export function retireMachine(s:GameState,id:number):TribeAction {
-  const m=playable(s);if(!m)return fail(C.unavailable);
-  const u=m.fleet.find(u=>u.id===id&&u.health>0);if(!u)return fail(C.selectFirst);
-  if(horizontalDistance(u.pos,machineHome(s))>12)return fail(C.retireHome);
-  if(m.fleet.filter(u=>u.health>0).length<=1)return fail(C.lastMachine);
-  const cargo=m.archetype==='restoration'?12:m.archetype==='migration'?8:0;
-  m.resource=Math.min(1e9,m.resource+Math.floor(vehicleCost(machineDesign(m,u))*.35)+u.cargo*cargo);
+  const q=quoteMachineRetirement(s,id);if(!q.ok)return fail(q.message!);
+  const m=playable(s)!;
+  m.resource=Math.min(1e9,m.resource+q.refund);
   m.fleet=m.fleet.filter(unit=>unit.id!==id);
   return {ok:true,message:C.retired};
 }
-export function issueMachineOrder(s:GameState,ids:readonly number[],kind:UnitOrder['kind'],target:UnitTarget,append=false):TribeAction {
+export function quoteMachineOrder(s:GameState,ids:readonly number[],kind:UnitOrder['kind'],target:UnitTarget,append=false):TribeAction {
   const m=playable(s);if(!m)return fail(C.unavailable);
   const wanted=orderedIds(ids),units=wanted.map(id=>m.fleet.find(u=>u.id===id&&u.health>0));
   if(!wanted.length||units.some(u=>!u))return fail(C.selectFirst);
@@ -84,6 +91,11 @@ export function issueMachineOrder(s:GameState,ids:readonly number[],kind:UnitOrd
     const allowed=m.archetype==='restoration'?['drill','seeder']:m.archetype==='predator'?['cannon']:['broadcast'];
     if(units.some(u=>!allowed.includes(vehicleStats(machineDesign(m,u!)).module??'')))return fail(C.wrongModule);
   }else if(target.kind!=='point')return fail(C.badTarget);
+  return {ok:true};
+}
+export function issueMachineOrder(s:GameState,ids:readonly number[],kind:UnitOrder['kind'],target:UnitTarget,append=false):TribeAction {
+  const q=quoteMachineOrder(s,ids,kind,target,append);if(!q.ok)return q;
+  const m=playable(s)!,units=orderedIds(ids).map(id=>m.fleet.find(u=>u.id===id)!);
   for(const [i,u] of units.entries()){
     const unit=u!,destination=structuredClone(target);
     if(destination.kind==='point'&&units.length>1){destination.pos.x=clamp(destination.pos.x+(i%3-1)*4,-75,75);destination.pos.z=clamp(destination.pos.z+Math.floor(i/3)*4,-75,75);}
@@ -92,12 +104,19 @@ export function issueMachineOrder(s:GameState,ids:readonly number[],kind:UnitOrd
   return {ok:true};
 }
 export function stopMachines(s:GameState,ids:readonly number[]):TribeAction {const m=playable(s);if(!m)return fail(C.unavailable);for(const u of m.fleet)if(ids.includes(u.id)){u.orders=[];u.intent='rest';}return {ok:true};}
+export function quoteMachineRepair(s:GameState,ids:readonly number[]):TribeAction & {cost:number;damaged:number} {
+  const deny=(message:string,cost=0,damaged=0)=>({...fail(message),cost,damaged});
+  const m=playable(s);if(!m)return deny(C.unavailable);const wanted=orderedIds(ids),units=wanted.map(id=>m.fleet.find(u=>u.id===id&&u.health>0));
+  if(!wanted.length||units.some(u=>!u))return deny(C.selectFirst);
+  if(units.some(u=>horizontalDistance(u!.pos,machineHome(s))>9))return deny('S opravou se vrať do 9 m od dílny.');
+  const damaged=units.filter(u=>u!.health<vehicleStats(machineDesign(m,u!)).durability).length,cost=damaged*10;
+  if(m.resource<cost)return deny(`Na opravu chybí ${Math.ceil(cost-m.resource)} jantaru.`,cost,damaged);
+  return {ok:true,cost,damaged,message:damaged?`Oprava ${damaged} strojů · ${cost} jantaru`:'Vybrané stroje jsou v pořádku. Oprava není potřeba.'};
+}
 export function repairMachines(s:GameState,ids:readonly number[]):TribeAction {
-  const m=playable(s);if(!m)return fail(C.unavailable);const wanted=orderedIds(ids),units=wanted.map(id=>m.fleet.find(u=>u.id===id&&u.health>0));
-  if(!wanted.length||units.some(u=>!u))return fail(C.selectFirst);
-  if(units.some(u=>horizontalDistance(u!.pos,machineHome(s))>9))return fail(C.repairHome);
-  const injured=units.filter(u=>u!.health<vehicleStats(machineDesign(m,u!)).durability),cost=injured.length*10;if(m.resource<cost)return fail(C.notEnough);
-  m.resource-=cost;for(const u of injured)u!.health=vehicleStats(machineDesign(m,u!)).durability;return {ok:true,message:C.repaired};
+  const q=quoteMachineRepair(s,ids);if(!q.ok)return fail(q.message!);
+  const m=playable(s)!,wanted=orderedIds(ids),injured=m.fleet.filter(u=>wanted.includes(u.id)&&u.health<vehicleStats(machineDesign(m,u)).durability);
+  m.resource-=q.cost;for(const u of injured)u.health=vehicleStats(machineDesign(m,u)).durability;return {ok:true,message:C.repaired};
 }
 function fly(unit:MachineUnit,target:Vec3,speed:number,dt:number,stop:number):boolean {
   const gap=horizontalDistance(unit.pos,target);unit.pos.y=groundHeight(unit.pos.x,unit.pos.z,2)+15;if(gap<=stop)return true;

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { revealDetailsFor } from './ui-actions.mjs';
 import { createServer, preview } from 'vite';
 import { chromium } from 'playwright';
 const out=path.resolve(process.env.INHERITANCE_OUTPUT??'evidence/sp-007b1/production');await mkdir(out,{recursive:true});
@@ -34,7 +35,7 @@ if(process.env.LUMAVORA_TRACE==='1')await context.tracing.start({screenshots:tru
 const page=await context.newPage(),errors=[],results=[],started=Date.now();
 page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
 const read=()=>page.evaluate(()=>JSON.parse(window.render_game_to_text()));
-async function action(name){console.log(name);const b=page.locator(`[data-action="${name}"]:visible`).first();await b.scrollIntoViewIfNeeded();await b.press('Enter');}
+async function action(name){console.log(name);const b=page.locator(`[data-action="${name}"]`).first();await revealDetailsFor(b);await b.scrollIntoViewIfNeeded();await b.press('Enter');}
 async function until(fn,label,seconds=180){const end=Date.now()+seconds*1000;while(Date.now()<end){const v=await read();assert.equal(v.mode,'game',label);if(fn(v))return v;await page.waitForTimeout(150);}throw Error(`Timeout: ${label}`);}
 const capture=name=>page.screenshot({path:path.join(out,`${name}.png`)});
 async function exportGame(name){if((await read()).mode==='game')await page.keyboard.press('Escape');if(!await page.locator('#import-save').count())await action('saves');const [download]=await Promise.all([page.waitForEvent('download'),action('export')]);const file=path.join(out,`${name}.save.json`);await download.saveAs(file);return {file,saved:parseGame(await readFile(file,'utf8'))};}

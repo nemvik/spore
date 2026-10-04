@@ -33,8 +33,8 @@ describe('active musical encounter', () => {
   it('plume boosts only successful responses and alliance reward happens once', () => {
     const g = musicGame(); g.t.culture = { version: 1, designs: [] }; g.t.members.forEach(u => u.outfit = structuredClone(envoy)); begin(g);
     const food = g.t.food; for (const a of ['drum', 'flute', 'rattle'] as const) answer(g, a);
-    expect(g.n.resolved).toBe('allied'); expect(g.n.relation).toBe(100); expect(g.t.food).toBe(food + 8);
-    stepMusic(g.s, 1); meetNeighbour(g.t, g.t.members[0], g.n, 'socialize', 10); expect(g.t.food).toBe(food + 8);
+    expect(g.n.resolved).toBe('allied'); expect(g.n.relation).toBe(100); expect(g.t.food).toBe(food + 20);
+    stepMusic(g.s, 1); meetNeighbour(g.t, g.t.members[0], g.n, 'socialize', 10); expect(g.t.food).toBe(food + 20);
   });
   it('blocks changing musical and cultural equipment for active members', () => {
     const g = begin(); const food = g.t.food;

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { revealDetailsFor } from './ui-actions.mjs';
 import { createServer, preview } from 'vite';
 import { chromium } from 'playwright';
 const conquest=process.argv.includes('--conquest'),replay=process.argv.includes('--replay-peace'),route=replay?'peace-final':conquest?'conquest':'peace';
@@ -24,7 +25,7 @@ if(process.env.LUMAVORA_TRACE==='1')await context.tracing.start({screenshots:tru
 const page=await context.newPage(),errors=[],results=[],timeline=[];
 page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
 const read=()=>page.evaluate(()=>JSON.parse(window.render_game_to_text()));
-async function action(name){console.log(route,name);timeline.push(name);const button=page.locator(`[data-action="${name}"]:visible`).first();await button.scrollIntoViewIfNeeded();await button.press('Enter');}
+async function action(name){console.log(route,name);timeline.push(name);const button=page.locator(`[data-action="${name}"]`).first();await revealDetailsFor(button);await button.scrollIntoViewIfNeeded();await button.press('Enter');}
 async function until(fn,label,seconds=240){const end=Date.now()+seconds*1000;while(Date.now()<end){const v=await read();assert.equal(v.mode,'game',label);if(fn(v))return v;await page.waitForTimeout(150);}throw Error(`Timeout: ${label}`);}
 const capture=name=>page.screenshot({path:path.join(out,`${name}.png`)});
 async function exportGame(name){if((await read()).mode==='game')await page.keyboard.press('Escape');if(!await page.locator('#import-save').count())await action('saves');const [download]=await Promise.all([page.waitForEvent('download',{timeout:120000}),action('export')]);const file=path.join(out,`${name}.save.json`);await download.saveAs(file);return {file,saved:parseGame(await readFile(file,'utf8'))};}
@@ -42,7 +43,7 @@ try{
  }else{ await page.goto(process.env.LUMAVORA_URL??'http://127.0.0.1:5202');await action('saves');await importGame(fixture);assert.equal(await page.evaluate(()=>typeof window.advanceTime),'undefined');
  assert.equal((await read()).tribe.neighbours.length,5);await capture('map-1280');await action('tribe-all');
  // Check all map buttons and scrollable cards refer to the actual rendered society.
- for(const n of t.neighbours){await action(`tribe-map:${n.id}`);await page.waitForTimeout(700);const v=await read(),target=v.commandTargets.find(p=>p.target.kind==='neighbour'&&p.target.id===n.id);assert.ok(target?.screen&&target.screen.x>15&&target.screen.x<80);const card=page.locator('.tribe-neighbour').filter({has:page.locator(`[data-action="tribe-attack:${n.id}"]`)});await card.scrollIntoViewIfNeeded();assert.ok((await card.innerText()).includes('m od tábora'));await action(`tribe-focus:${n.id}`);await page.waitForTimeout(700);assert.equal(await page.evaluate(()=>document.activeElement?.dataset.action),`tribe-focus:${n.id}`);await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement?.dataset.action),`tribe-socialize:${n.id}`);if(['reed','basalt'].includes(n.identity))await capture(n.identity+'-1280');}
+ for(const n of t.neighbours){await action(`tribe-map:${n.id}`);await page.waitForTimeout(700);const v=await read(),target=v.commandTargets.find(p=>p.target.kind==='neighbour'&&p.target.id===n.id);assert.ok(target?.screen&&target.screen.x>15&&target.screen.x<80);const card=page.locator('.tribe-neighbour').filter({has:page.locator(`[data-action="tribe-attack:${n.id}"]`)});await revealDetailsFor(card.locator('.tribe-focus'));await card.scrollIntoViewIfNeeded();assert.ok((await card.innerText()).includes('m od tábora'));await action(`tribe-focus:${n.id}`);await page.waitForTimeout(700);assert.equal(await page.evaluate(()=>document.activeElement?.dataset.action),`tribe-focus:${n.id}`);await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement?.dataset.action),`tribe-socialize:${n.id}`);if(['reed','basalt'].includes(n.identity))await capture(n.identity+'-1280');}
  results.push({check:'five map focuses, five actual settlement targets and scrollable action cards at 1280x720'});
  await action('tribe-home');await action('tribe-recruit');await action('tribe-recruit');assert.equal((await read()).tribe.members.length,6);
  const own=(await read()).tribe.members.filter(u=>!u.species).map(u=>u.id);
@@ -52,7 +53,7 @@ try{
   // New reed identity requires two actual flautists, plus the other instruments.
   for(const [i,tool] of ['flute','flute','drum','rattle'].entries()){await select([own[i]]);await action(`tribe-equip:${tool}`);}
   await select(own.slice(0,4));const reed=t.neighbours.find(n=>n.identity==='reed');
-  const card=page.locator('.tribe-neighbour').filter({has:page.locator(`[data-action="tribe-music:${reed.id}"]`)});await card.locator('summary').press('Enter');await action(`tribe-music:${reed.id}`);await action(`tribe-focus:${reed.id}`);
+  const card=page.locator('.tribe-neighbour').filter({has:page.locator(`[data-action="tribe-music:${reed.id}"]`)});const plan=card.locator('.music-plan');await revealDetailsFor(card.locator('.tribe-focus'));if(await plan.getAttribute('open')===null)await plan.locator(':scope > summary').press('Enter');await action(`tribe-music:${reed.id}`);await action(`tribe-focus:${reed.id}`);
   await until(v=>v.tribe.music?.active?.phase==='respond','reed first response');await page.keyboard.press('Escape');const mid=await exportGame('music-reed');assert.equal(mid.saved.tribe.music.active.paid,16);await importGame(mid.file);
   for(const instrument of ['flute','drum','rattle']){await until(v=>v.tribe.music?.active?.phase==='respond','music response');await action(`tribe-music-answer:${instrument}`);}
   let v=await until(v=>v.tribe.music?.result,'reed music result');assert.equal(v.tribe.music.result.reason,'success');assert.equal(v.tribe.music.result.rounds[0].players.length,2);assert.ok(v.tribe.music.result.delta>=60);await capture('reed-music-result');results.push({check:'new reed two-flute music, paid physical visit and active save/import',result:v.tribe.music.result});await action('tribe-music-dismiss');await home();

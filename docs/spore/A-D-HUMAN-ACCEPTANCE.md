@@ -1,8 +1,29 @@
 # Lidské přijetí A–D
 
-Stav 30. září 2026: **čeká na lidské provedení**. Nativní automatizované hraní, kontrola obrázků a měření RAF nejsou lidským playtestem ani poslechem. E / kapitán / dobrodružství jsou mimo aktuální schválený cíl. Technické výsledky a aktuální export uvádí [závěrečný report](FINAL-CAMPAIGN-REPORT.md).
+## Aktuální postup po říjnových opravách
 
-Spuštění: `pnpm build`, potom `pnpm preview --port 5220`. Otevřít `http://127.0.0.1:5220` v běžném prohlížeči se zvukem. Pro zkoušky uložených etap používat nový profil nebo importovanou kopii; původní soubor aktivní kampaně zachovat. Nastavení zvuku začít přibližně uprostřed, ověřit i vypnutí zvuku a klidný obraz.
+Nové hráčské posouzení se týká melodické hudby, rozestupů tvorů a čitelných útoků z [prvního reportu oprav](PLAYTEST-FEEDBACK-REPORT.md), [kompaktního ovládání tvora a kmene](COMPACT-CONTROLS-REPORT.md) a [navazujících úprav menu, klávesnice, strojů a vesmíru](GAMEPLAY-POLISH-REPORT.md). Současné automatické ověření eviduje [technické uzavření A–D](AD-TECHNICAL-CLOSURE-REPORT.md). Technický výsledek sám nemění žádné „Čeká“ na „Přijato“.
+
+Nejprve zopakovat tvora a kmen, kde předchozí hraní odhalilo konkrétní problémy. Všímat si, zda lze bez pomoci najít cíl a jeho zdraví, přečíst důvod neaktivní akce, získat prvního přítele do smečky, založit kmen a pochopit přínos prvního spojenectví. Po otevření detailů i během boje musí zůstat přehled o výběru. Následně projít ostatní řádky níže, zejména první buňku, dědictví a let s návratem.
+
+Při poslechu posoudit hudbu také několik minut během hraní: zda má rozpoznatelnou melodii, neunavuje opakováním a nepřekrývá důležité herní reakce. Automatické měření Web Audio ověřuje hlasitost, plánování a vypínání uzlů; kvalitu poslechu nehodnotí.
+
+Stručný záznam pro každý scénář:
+
+```text
+Scénář / hráč / datum:
+Verze (název JS z technického reportu), prohlížeč, zařízení, rozlišení:
+Nastavení zvuku / skutečný čas hraní:
+Co jsem chtěl udělat a jak jsem poznal další krok:
+Výsledek: přijato / problém / neprovedeno
+Konkrétní nejasnost nebo chyba, kroky a případně jeden snímek:
+```
+
+**Zpětná vazba 4. října 2026:** uživatel odehrál herní test a označil průchod za víceméně funkční. Popsal bzučivý hudební podklad, překrývání tvorů, nejasné vztahy a nábor a špatně čitelné souběžné útoky, které někdy zabránily postupu. Následující historické řádky nejsou automaticky označené za přijaté: nebyl dodán výsledek jednotlivých scénářů. Navazující opravy ověřuje [report playtestu](PLAYTEST-FEEDBACK-REPORT.md); jejich nové lidské posouzení zbývá.
+
+Stav po opravách 4. října 2026: **čeká na nové lidské posouzení opravené verze**. Předchozí hráčská zpětná vazba je zaznamenaná výše; výsledky jednotlivých scénářů níže nebyly potvrzené. Nativní automatizované hraní, kontrola obrázků a měření RAF nejsou lidským playtestem ani poslechem. E / kapitán / dobrodružství jsou mimo aktuální schválený cíl. Historickou celou kampaň a její export uvádí [závěrečný report](FINAL-CAMPAIGN-REPORT.md).
+
+Spuštění: `pnpm build`, potom `pnpm preview --port 5241`. Otevřít `http://127.0.0.1:5241` v běžném prohlížeči se zvukem; pokud preview už běží, stačí stránku obnovit. Pro zkoušky uložených etap používat nový profil nebo importovanou kopii; původní soubor aktivní kampaně zachovat. Nastavení zvuku začít přibližně uprostřed, ověřit i vypnutí zvuku a klidný obraz. Nápovědu aktuální fáze otevře F1.
 
 Technické opravy28. září dokládá [review report](FINAL-REVIEW-REPORT.md). Při poslechu také vyvolat efekt, ihned pozastavit, nastavit „Zvuk interakcí“ na0 a pokračovat: předchozí efekt nesmí doznívat. V pauze ověřit dostupnost všech sedmi tlačítek včetně knihovny lodí při1024×640.
 

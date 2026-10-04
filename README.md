@@ -45,9 +45,11 @@ V mikrosvětě a útesu po vytvoření obyvatelného výstupu vyhledej severní 
 
 Na souši u kolébky otevře **Tab → Upravit kostru** editor páteře, kloubových končetin, rukou, chodidel, úst a povrchu. Změny mají společný genom, cenu a schopnosti; oddělená **Zkouška** ukáže chůzi, skok, kousnutí a hlas či gesto před potvrzením. **Q** skáče a **V** komunikuje. Undo/redo zachová celou konstrukci; zrušení převodu ponechá starý genom. [Ovládání a kompatibilita](docs/body-editor/README.md#sp-002-konstrukce-suchozemského-tvora-genom-v2), [ověření SP-002](docs/spore/SP-002-REPORT.md).
 
-Nové linie mají na souši také **Život druhu (SP-003)**: vlastní hnízdo a čtyři sousední druhy. **V** zahájí setkání, **1–4** odpovídá zpěvem, tancem, okouzlením nebo pózou; zvýrazněný projev ukazuje, co soused očekává. **B** přepíná na kousnutí, výpad, úder a plivnutí. Dostupnost vychází z úst, nohou, rukou, smyslů a toxinové žlázy skutečného těla. Kliknutí na obyvatele nebo řádek známého hnízda vybere cíl. Překážky, dosah, energie a obnova akcí platí i pro tyto schopnosti.
+Nové linie mají na souši také **Život druhu (SP-003)**: vlastní hnízdo a čtyři sousední druhy. **V** zahájí setkání, **1–4** odpovídá zpěvem, tancem, okouzlením nebo pózou; zvýrazněný projev ukazuje, co soused očekává. **B** přepíná na kousnutí, výpad, úder a plivnutí. Dostupnost vychází z úst, nohou, rukou, smyslů a toxinové žlázy skutečného těla. Kliknutí na obyvatele nebo řádek známého hnízda vybere cíl; prázdné hnízdo starý výběr zruší. Útok potřebuje výslovný výběr, mezerník v bojovém režimu používá stejná pravidla jako kousnutí. Vždy vidíš zdraví cíle a důvod nedostupné akce (tělo, energie, obnova, dosah, překážka). V přepne zpět na přátelství, Esc nejprve zruší výběr. Toxin X je plošný útok i na přátele a vyžaduje bojový režim. Hnízda a objevy jsou ve výsuvných přehledech; krátké Teď / Pomůže / Odemkne provází náborem i založením kmene.
 
 **R** u přátelského obyvatele hnízda nabere skutečného člena smečky. Každé poprvé vyřešené hnízdo přidá inteligenci, 12 DNA a místo pro společníka (nejvýše tři); příběh lze dokončit přátelstvím, poražením obránců nebo smíšeně. Po třech výsledcích se vrať domů a stiskni **G**. Společníci následují s kolizemi, pomáhají při setkáních, jedí dostupnou potravu a mohou zahynout. Obránci před úderem označí místo zásahu kruhem: uhni během přípravy. Poškozený vztah lze u hnízda napravit darem za 25 energie; prázdné hnízdo tím získá nové obyvatele. Odměna za už vyřešený druh se neopakuje. Staré ekologické cesty zůstávají v deníku.
+
+Přehled hnízd ukazuje současný vztah; značka **✓ Zapsáno** označuje již získanou inteligenci. Náborové tlačítko vysvětluje kapacitu, vzdálenost i překážky. Zelený kosočtverec označuje přátelského obyvatele, modrý člena vlastní smečky a oranžový trojúhelník nepřítele. Na souši se těla tvorů rozestupují i po načtení překrývající se pozice. Obránci a divocí lovci střídají přípravu útoku na hráče; celý obvod zásahu zůstává vidět. **Shift + pohyb** umožňuje ustoupit mimo jejich území.
 
 Tato pravidla dostane **Nová linie**; dřívější uložené kampaně zachovají původní průběh. Historie vztahů pokračuje do kmene, ale aktivní smečka zůstane na pobřeží. Podrobnosti a meze ověření uvádí [report SP-003](docs/spore/SP-003-REPORT.md).
 
@@ -118,7 +120,7 @@ Následující tabulka platí pro první tři etapy; ovládání kmene, strojů 
 
 Nedaleký mateřský porost má vlastní malý popisek ve světě. T se u něj objeví jako připravené až při skutečném dosahu; mimo něj může T vzít obyčejnou potravu. Neúspěšné sázení výslovně oznámí, že vzorek stále neseš. Vybraný cíl myší platí pro mezerník; samostatná řádka T ukazuje aktuální péči.
 
-Pauza zpřístupňuje nastavení kvality, citlivosti kamery, omezení pohybu, celkové hlasitosti, atmosféry, efektů a vypnutí zvuku. Primárním ovládáním je klávesnice a myš; responzivní rozhraní samo o sobě nedokládá podporu telefonu.
+Pauza zpřístupňuje nastavení kvality, citlivosti kamery, omezení pohybu, celkové hlasitosti, hudby, efektů a vypnutí zvuku. Hudba má původní melodii, akordový doprovod, bas a jemný rytmus; podle etapy mění tempo a aranžmá. Vzniká lokálně přes Web Audio a při pauze se zastaví. Primárním ovládáním je klávesnice a myš; responzivní rozhraní samo o sobě nedokládá podporu telefonu.
 
 ## Editor a první adaptace
 
@@ -199,3 +201,19 @@ node evidence/reef-body/measure-native.mjs
 ```
 
 Poslední příkaz pouze přepočítá uchované UI exporty; sám hru nehraje. Přísnou kompatibilitu 118 uložených stavů lze znovu ověřit příkazem `node evidence/reef-body/audit-final-v15c.mjs /private/tmp/lumavora-v15c-corpus-repeat.json`. Přesné pokračování historické verze ověřuje `node evidence/reef-body/v14-baseline/verify-reproduction.mjs --compare-root . --output /private/tmp/lumavora-v14-replay-repeat.json`. Výstupní soubory těchto auditů musí být nové, aby se původní důkazy nepřepisovaly. [Finální ověření a rozsah](evidence/reef-body/v15c/verification.json).
+
+### Kompaktní ovládání kmene
+
+Výběr členů, jejich zdraví a vztahy se všemi sousedy zůstávají viditelné. Podrobnosti souseda, Výstroj, Stavby a Tábor se rozbalují podle potřeby. Ctrl+A vybere tlupu, H / Backspace vrátí kameru domů, Esc zruší výběr. Pravý klik na mírumilovného cizího člena nabídne setkání; u nepřítele útočí. Alt + pravý klik na člena vždy nabízí smír. Jednorázové odměny nových spojenectví se liší: sady 20 jídla; terasa 8 jídla + léčení; severní kruh 8 jídla + vztahy; tůně 8 jídla + utišení hladu; čedič 8 jídla + oprava staveb. Staré uložené aliance nedostávají odměnu znovu.
+
+Regrese ovládání: `LUMAVORA_URL=http://127.0.0.1:5241 node scripts/spore-controls-browser.mjs` (spuštěný produkční preview, nainstalovaný Chrome). Připravené scénáře se importují veřejným ovládáním; další průchod používá běžné klikání a čas hry.
+
+### Orientace a ovládání napříč hrou
+
+Hlavní nabídka nabízí pokračování v poslední platné uložené linii; čtyři knihovny jsou pod společným rozbalovacím ovladačem. F1 během hry otevře krátké ovládání aktuální etapy. V panelech Tab / Shift+Tab přesouvají fokus a Enter / mezerník ovládají vybrané tlačítko. Pauza, deník a nápověda drží fokus uvnitř dialogu; Esc funguje i z nastavení hlasitosti.
+
+Ve strojové etapě zůstávají vidět vybrané stroje, zdraví, aktuální rozkaz a postup tří regionů. Prameny a výbava se otevírají podle potřeby. Ctrl+A / ⌘+A vybere flotilu, Esc nejprve zruší výběr. Tlačítka předem ukazují nevhodný nosič/modul, vzdálenost od dílny, cenu opravy i skutečnou vratku za vyřazení. Tab v kmenu otevře výstroj členů.
+
+Vesmírný kokpit drží stav lodi, místo, R/V a případný boj odděleně od posuvných volitelných systémů. „Teď / Proč / Odemkne“ reaguje na první let, zakázku, nouzi, kolonii a cestu k jádru. Vzlet, změna měřítka a planetární odběr, školka či výsadba sdílejí podmínky s provedením akce; důvod odmítnutí i cena jsou vidět před kliknutím.
+
+Regrese těchto změn: `LUMAVORA_URL=http://127.0.0.1:5241 node scripts/gameplay-polish-browser.mjs` (produkční preview, Chrome). Průchod zahrnuje nový začátek a připravené importy pro pozdější etapy. Používá běžné vstupy a čas hry; pouze regresi ztráty fokusu vyvolává výslovnou událostí `blur`, kterou headless prohlížeč při přepínání karet neposílá spolehlivě. Dočasné artefakty po běhu ukliď podle AGENTS.md.

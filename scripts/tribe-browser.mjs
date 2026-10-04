@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { clickUiAction } from './ui-actions.mjs';
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
 const OUTPUT=path.resolve(process.env.TRIBE_OUTPUT??'evidence/era-p1/browser');
@@ -21,7 +22,7 @@ const page=await context.newPage();
 page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
 const read=()=>page.evaluate(()=>JSON.parse(window.render_game_to_text()));
 async function frames(n=3){for(let i=0;i<n;i++)await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)));}
-async function action(name){timeline.push(name);await page.locator(`[data-action="${name}"]`).first().click();await frames();}
+async function action(name){timeline.push(name);await clickUiAction(page, name);await frames();}
 async function advance(ms){await page.evaluate(ms=>window.advanceTime(ms),ms);await frames();}
 async function capture(name){const filename=path.join(OUTPUT,name+'.png');await page.screenshot({path:filename});shots.push(filename);}
 async function select(ids){await action(`tribe-select:${ids[0]}`);if(ids.length>1){await page.keyboard.down('Shift');for(const id of ids.slice(1))await action(`tribe-select:${id}`);await page.keyboard.up('Shift');}assert.deepEqual((await read()).commandSelection.map(u=>u.id),ids);}

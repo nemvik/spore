@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { clickUiAction } from './ui-actions.mjs';
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
 const lineage=process.argv.includes('--lineage');
@@ -23,7 +24,7 @@ if(process.env.LUMAVORA_TRACE==='1')await context.tracing.start({screenshots:tru
 const page=await context.newPage(),errors=[];
 page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
 const read=()=>page.evaluate(()=>JSON.parse(window.render_game_to_text()));
-const action=async name=>{await page.locator(`[data-action="${name}"]`).first().click();};
+const action=async name=>{await clickUiAction(page, name);};
 const results=[];
 const route=process.argv.find(a=>a.startsWith('--route='))?.slice(8)??'social',kind=process.argv.find(a=>a.startsWith('--body='))?.slice(7)??'biped';
 assert.ok(['social','predator','mixed'].includes(route));assert.ok(['biped','quadruped'].includes(kind));

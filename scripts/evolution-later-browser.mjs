@@ -2,12 +2,13 @@
 import assert from 'node:assert/strict';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import path from 'node:path';
+import { clickUiAction } from './ui-actions.mjs';
 import {chromium} from 'playwright';
 const out=path.resolve(process.env.LUMAVORA_EVIDENCE??'evidence/evolution-20260930/later');await mkdir(out,{recursive:true});
 const browser=await chromium.launch({channel:'chrome',headless:true,args:process.platform==='darwin'?['--use-gl=angle','--use-angle=metal']:[]});
 const results=[],errors=[];let page,context;
 const read=()=>page.evaluate(()=>JSON.parse(window.render_game_to_text()));
-const action=name=>page.locator(`[data-action="${name}"]:visible`).first().click();
+const action=name=>clickUiAction(page, name);
 async function imported(file){
  if(context)await context.close();context=await browser.newContext({viewport:{width:1280,height:720},acceptDownloads:true});page=await context.newPage();
  page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});

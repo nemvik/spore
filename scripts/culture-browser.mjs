@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { clickUiAction } from './ui-actions.mjs';
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
 const out = path.resolve(process.env.CULTURE_OUTPUT ?? 'evidence/sp-008b/production');
@@ -33,7 +34,7 @@ if (process.env.LUMAVORA_TRACE === '1') await context.tracing.start({ screenshot
 const page = await context.newPage(), errors = [], results = [], timeline = [];
 page.on('pageerror', e => errors.push(String(e))); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
 const read = () => page.evaluate(() => JSON.parse(window.render_game_to_text()));
-const action = async name => { timeline.push(name); console.log(name); await page.locator(`[data-action="${name}"]`).first().click(); };
+const action = async name => { timeline.push(name); console.log(name); await clickUiAction(page, name); };
 const capture = name => page.screenshot({ path: path.join(out, `${name}.png`) });
 async function until(predicate, label, seconds = 60) {
   const end = Date.now() + seconds * 1000;

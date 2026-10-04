@@ -93,8 +93,8 @@ describe('chief as a role of an existing member',()=>{
  });
  it('awards an alliance only once and recalls the real expedition',()=>{
   const g=speaking();g.n.relation=90;g.n.society!.expedition={phase:'outbound',members:[g.n.society!.members[1].id],time:2};const stock=g.t.food;
-  C.stepChief(g.s,6);expect(g.n.resolved).toBe('allied');expect(g.t.food).toBe(stock+8);expect(g.n.society!.expedition!.phase).toBe('return');
-  C.stepChief(g.s,60);expect(C.startChiefCouncil(g.s,[g.u.id],g.n.id).ok).toBe(false);expect(g.t.food).toBe(stock+8);
+  C.stepChief(g.s,6);expect(g.n.resolved).toBe('allied');expect(g.t.food).toBe(stock+20);expect(g.n.society!.expedition!.phase).toBe('return');
+  C.stepChief(g.s,60);expect(C.startChiefCouncil(g.s,[g.u.id],g.n.id).ok).toBe(false);expect(g.t.food).toBe(stock+20);
  });
  it('stage transition terminates the speech without inventing civilizational inheritance',()=>{
   const g=speaking();g.t.neighbours.forEach(n=>{n.resolved='allied';n.relation=100;});g.t.completed=true;

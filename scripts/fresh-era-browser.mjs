@@ -6,13 +6,14 @@
 import assert from 'node:assert/strict';
 import {mkdir,writeFile,appendFile} from 'node:fs/promises';
 import path from 'node:path';
+import { clickUiAction } from './ui-actions.mjs';
 import {chromium} from 'playwright';
 const output=path.resolve(process.env.FRESH_ERA_OUTPUT??'evidence/era-p3/fresh-expansion');await mkdir(output,{recursive:true});
 const phase=process.argv[2],browser=await chromium.connectOverCDP(process.env.FRESH_CDP??'http://127.0.0.1:9223'),page=browser.contexts().flatMap(c=>c.pages()).find(p=>p.url().includes(':5181'));assert.ok(page);assert.equal(new URL(page.url()).searchParams.has('test'),false);
 const errors=[],started=Date.now();page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
 const read=()=>page.evaluate(()=>JSON.parse(window.render_game_to_text()));
 async function log(event,extra={}){const s=await read();await appendFile(path.join(output,'timeline.jsonl'),JSON.stringify({event,wall:new Date().toISOString(),tick:s.tick,stage:s.stage,mode:s.mode,...extra})+'\n');}
-async function action(name){await page.locator(`[data-action="${name}"]`).first().click();await page.waitForTimeout(80);await log('action',{action:name});}
+async function action(name){await clickUiAction(page, name);await page.waitForTimeout(80);await log('action',{action:name});}
 async function capture(name){await page.screenshot({path:path.join(output,name+'.png')});await writeFile(path.join(output,name+'.json'),JSON.stringify(await read(),null,2));}
 async function resume(){if((await read()).mode==='pause')await action('close');}
 async function waitFor(predicate,label,seconds=300){const start=Date.now();for(;;){const s=await read();if(predicate(s)){await log('reached',{label,wallSeconds:(Date.now()-start)/1000});return s;}assert.equal(s.mode,'game',label);assert.ok(Date.now()-start<seconds*1000,'Timed out '+label);await page.waitForTimeout(1200);}}

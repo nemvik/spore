@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { clickUiAction } from './ui-actions.mjs';
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
 const base = process.env.LUMAVORA_URL ?? 'http://127.0.0.1:5188';
@@ -14,7 +15,7 @@ const page = await context.newPage(), errors = [], results = [];
 page.on('pageerror', e => errors.push(String(e))); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
 page.on('dialog', d => d.accept());
 const read = () => page.evaluate(() => JSON.parse(window.render_game_to_text()));
-const action = async name => { await page.locator(`[data-action="${name}"]`).first().click(); };
+const action = async name => { await clickUiAction(page, name); };
 const download = async (actionName, filename) => { const pending = page.waitForEvent('download'); await action(actionName); const d = await pending, file = path.join(out, filename); await d.saveAs(file); return file; };
 const pauseLibrary = async () => { await page.keyboard.press('Escape'); await action('library'); };
 const report = { provenance: 'Library created/edited/exported/imported through native UI. New lineage starts normally and snapshots the actual library. Land fixture uses that snapshot and a prepared body/DNA; not a full earned campaign. Subsequent movement and encounters use native keys, clicks and normal RAF.', results, errors };

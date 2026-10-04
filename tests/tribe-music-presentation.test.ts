@@ -40,3 +40,12 @@ it('explains the exact failed response cause',()=>{
  const g=musicGame(['drum','drum','drum']);startMusic(g.s,g.ids,g.n.id);stepMusic(g.s,.1);stepMusic(g.s,3);answerMusic(g.s,'drum');stepMusic(g.s,2.5);stepMusic(g.s,3);answerMusic(g.s,'flute');
  expect(musicHudMarkup(g.s)).toContain('Chybí hráči: potřeba 1, přítomno 0');
 });
+
+it('names the actual distinct reward in a successful music alliance result',()=>{
+ const g=musicGame();g.n.relation=90;
+ startMusic(g.s,g.ids,g.n.id);stepMusic(g.s,.1);
+ for(const instrument of ['drum','flute','rattle'] as const){stepMusic(g.s,3);answerMusic(g.s,instrument);stepMusic(g.s,2.5);}
+ expect(g.n.resolved).toBe('allied');
+ expect(musicHudMarkup(g.s)).toContain('20 jídla pro tvůj tábor');
+ expect(musicHudMarkup(g.s)).not.toContain('Jednorázově +8 jídla');
+});

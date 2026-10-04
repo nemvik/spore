@@ -4,7 +4,7 @@ import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import path from 'node:path';
 import {chromium} from 'playwright';
-const out=path.resolve('evidence/final-campaign/review/import'),canonical=path.resolve('evidence/final-campaign/organism/active-campaign.save.json');
+const out=path.resolve(process.env.LUMAVORA_EVIDENCE??'evidence/final-campaign/review/import'),canonical=path.resolve('evidence/final-campaign/organism/active-campaign.save.json');
 const main=await readFile(canonical),source=path.resolve('evidence/final-campaign/organism/04-cell-complete.save.json');
 await mkdir(out,{recursive:true});
 const browser=await chromium.launch({channel:'chrome',headless:true,args:process.platform==='darwin'?['--use-gl=angle','--use-angle=metal']:[]});

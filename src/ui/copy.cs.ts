@@ -25,7 +25,7 @@ export const COPY = {
   qualityMedium: "Střední",
   qualityHigh: "Vysoká · stíny",
   volumeMaster: "Celková hlasitost",
-  volumeAmbience: "Zvuk prostředí",
+  volumeAmbience: "Hudba",
   volumeEffects: "Zvuk interakcí",
   cameraSensitivity: "Citlivost kamery",
   mute: "Vypnout zvuk",

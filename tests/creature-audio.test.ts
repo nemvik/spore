@@ -25,9 +25,11 @@ import { vi } from 'vitest';
 import { Soundscape } from '../src/render/audio';
 import type { Settings } from '../src/game/types';
 it('updates a shared effects bus for already scheduled notes and voices while paused',()=>{
+ vi.useFakeTimers();
  const param=()=>({value:0,setValueAtTime:vi.fn(),linearRampToValueAtTime:vi.fn(),exponentialRampToValueAtTime:vi.fn()});
  const gains:any[]=[],oscillators:any[]=[];
  const context={currentTime:0,destination:{},resume:vi.fn(),suspend:vi.fn(),
+  createDelay:()=>({delayTime:{value:0},connect:vi.fn()}),
   createGain:()=>{const node={gain:param(),connect:vi.fn(),disconnect:vi.fn()};gains.push(node);return node;},
   createOscillator:()=>{const node={frequency:param(),connect:vi.fn(),disconnect:vi.fn(),start:vi.fn(),stop:vi.fn()};oscillators.push(node);return node;}};
  vi.stubGlobal('AudioContext',function(){return context;});
@@ -42,7 +44,7 @@ it('updates a shared effects bus for already scheduled notes and voices while pa
   expect(context.suspend).toHaveBeenCalledOnce();expect(effects.gain.value).toBe(0);
   expect(gains[0].gain.value).toBe(.6);
   sound.update({...settings,effects:.7});expect(effects.gain.value).toBe(.7);
- }finally{vi.unstubAllGlobals();}
+ }finally{vi.clearAllTimers();vi.useRealTimers();vi.unstubAllGlobals();}
 });
 it('honors mute/master/effects, schedules the shared envelope and disconnects completed voices',()=>{
  const settings={muted:false,master:.6,effects:.4,ambience:.2} as Settings;

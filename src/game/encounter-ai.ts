@@ -1,7 +1,7 @@
 import { activeCell, cellCanHunt, cellScale, cellContact } from './cell-growth';
 import { bodyCollisionRadius } from './body-shape';
 import { worldSpecies } from './npc-genome';
-import { isNestResident, speciesNest } from './creature-stage';
+import { activeCreatureStage, isNestResident, playerAttackReserved, speciesNest } from './creature-stage';
 import { recordEcologyMeal } from './ecology-catalog';
 import type { Creature, GameState, Obstacle, Vec3 } from './types';
 import type { HunterMemory, Journey } from './journey-types';
@@ -153,7 +153,8 @@ export function stepHunters(s: EncounterState, dt: number, onKill: (creature: Cr
     // Twilight and the living land corridor carry a moving ecological signal.
     // Their local hunter may leave home, but still loses sight behind real cover.
     const luminousCargo = s.journey.cargo?.purpose === 'culture' && s.journey.cargo.vitality > 0 && c.patch === 2 && (s.stage === 0 && s.journey.cargo.site === 2 || s.stage === 2 && s.journey.cargo.site === 8);
-    const leash = luminousCargo ? 115 : patch.radius + 4;
+    const landLife = !!activeCreatureStage(s);
+    const leash = landLife ? 20 : luminousCargo ? 115 : patch.radius + 4;
     let memory = s.journey.hunters.find(h => h.stage === s.stage && h.id === c.id);
     if (!memory) { memory = { stage: s.stage, id: c.id, phase: 'stalk', time: 0, aim: { ...c.pos } }; s.journey.hunters.push(memory); }
     // Friendship is species-wide, including attacks committed by another wild member.
@@ -178,6 +179,13 @@ export function stepHunters(s: EncounterState, dt: number, onKill: (creature: Cr
       c.velocity = { x: 0, y: 0, z: 0 }; memory.time = Math.max(0, memory.time - dt);
       if (memory.time === 0) { memory.phase = 'stalk'; c.target = null; c.intent = 'rest'; }
       continue;
+    }
+    // Loaded overlapping groups and wild hunters near a nest obey the same
+    // reaction window. Leaving the local territory also cancels a committed
+    // attack, so a chased player can actually retreat to safety.
+    if (landLife && c.target === -1 && (memory.phase === 'windup' || memory.phase === 'lunge')
+      && (playerAttackReserved(s, c.id) || horizontalDistance(s.player.pos, home) >= leash || horizontalDistance(c.pos, home) >= leash)) {
+      c.target = null; recover(c, memory, 1); continue;
     }
     // A committed lunge cannot turn toward a late offering or a dodging target.
     if (memory.phase === 'lunge') {
@@ -243,6 +251,9 @@ export function stepHunters(s: EncounterState, dt: number, onKill: (creature: Cr
     const target = targetPlayer ? s.player : prey;
     if (target) {
       c.target = targetPlayer ? -1 : prey!.id; c.intent = 'hunt';
+      if (targetPlayer && landLife && playerAttackReserved(s, c.id)) {
+        c.velocity = { x: 0, y: 0, z: 0 }; c.intent = 'rest'; continue;
+      }
       // Close first on land: starting this long tell at 7.5 m lets a walking
       // carrier leave the entire lunge distance before the hunter can strike.
       if (distance(c.pos, target.pos) < (livingLand ? 3.2 : 7.5)) {

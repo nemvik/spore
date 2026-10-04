@@ -69,7 +69,9 @@ function targetOrder(a: InteractionTarget, b: InteractionTarget): number {
 }
 
 const packMember=(s:GameState,id:number)=>s.stage===2&&!!s.creatureStage?.pack.includes(id);
-const autoPreyAllowed=(s:GameState,c:Creature)=>!packMember(s,c.id)&&!(s.stage===2&&s.creatureStage?.nests.some(n=>n.species===c.species&&n.relationship>=60));
+// In the social creature stage, even Space needs a deliberate creature target.
+// Clearing a selection may choose nearby food, but must never attack a neighbour.
+const autoPreyAllowed=(s:GameState,c:Creature)=>!(s.stage===2&&s.creatureStage?.nests.length)&&!packMember(s,c.id);
 
 /** The chosen target is also used by simulation; HUD/marker cannot promise another meal. */
 export function feedTarget(s: GameState, selection?: FeedSelection | null): InteractionTarget | null {

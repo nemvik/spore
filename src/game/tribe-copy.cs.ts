@@ -15,7 +15,7 @@ export const TRIBE_COPY = {
   attack: 'Zaútočit', socialize: 'Spřátelit', stop: 'Zastavit', home: 'Tábor',
   ability: 'Dědictví linie', next: 'Vstoupit do éry strojů', ready: 'Všichni sousedé patří do společného kruhu. Kmen je připraven stavět stroje.',
   objective: (count: number) => `Vyřeš všechny sousedy (${count}): spojenectvím nebo dobytím. Zachovej alespoň jednoho člena.`,
-  help: 'Levý klik nebo rámeček vybírá členy. Shift přidává výběr či rozkaz do fronty. Pravý klik na cizího člena útočí, Alt + pravý klik nabízí smír. Ústup domů vrátí vybrané členy. Pravý klik posílá jednotky, pravý tah otáčí pohled. WASD posouvá kameru; kolečko přibližuje. H vrátí pohled k táboru, Tab otevře výstroj, T použije dědictví, G pokračuje po sjednocení sousedů.',
+  help: 'Levý klik nebo rámeček vybírá členy. Shift přidává výběr či rozkaz do fronty. Pravý klik na neutrálního či přátelského člena nabízí setkání; na nepřítele útočí. Alt + pravý klik na člena vždy nabízí smír. Útok na mírumilovného souseda zvol v jeho přehledu. Ústup domů vrátí vybrané členy. Pravý klik posílá jednotky, pravý tah otáčí pohled. WASD posouvá kameru; kolečko přibližuje. Ctrl+A vybere celou tlupu, H nebo Backspace vrátí pohled k táboru, Esc zruší výběr, Výstroj otevře nástroje, T použije dědictví, G pokračuje po sjednocení sousedů.',
   selectFirst: 'Nejprve vyber živé členy tlupy.', unavailable: 'Tato akce není v aktuální etapě dostupná.',
   notFood: 'Vybraní členové tento druh potravy nejedí. Rozhoduje zděděné tělo a druh symbionta.',
   noHunting: 'Tato linie neumí získávat potravu lovem. Ozbrojený konflikt se sousedy zůstává možný.',

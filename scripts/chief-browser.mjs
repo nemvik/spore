@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { mkdir,readFile,writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { revealDetailsFor } from './ui-actions.mjs';
 import { createServer,preview } from 'vite';
 import { chromium } from 'playwright';
 const out=path.resolve(process.env.CHIEF_OUTPUT??'evidence/sp-008e/production');await mkdir(out,{recursive:true});
@@ -25,7 +26,7 @@ const page=await context.newPage(),errors=[],results=[],timeline=[],voices=[];
 page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
 await page.addInitScript(()=>{window.chiefAudioEvidence=[];const original=AudioContext.prototype.createOscillator;AudioContext.prototype.createOscillator=function(){const o=original.call(this),set=o.frequency.setValueAtTime;o.frequency.setValueAtTime=function(value,time){if(window.chiefAudioEvidence.length<2000)window.chiefAudioEvidence.push(value);return set.call(this,value,time);};return o;};});
 const read=()=>page.evaluate(()=>JSON.parse(window.render_game_to_text()));
-const action=async name=>{const started=Date.now();timeline.push(name);console.log(name);await page.locator(`[data-action="${name}"]:visible`).first().press('Enter');console.log(`  done ${Date.now()-started} ms`);};
+const action=async name=>{const started=Date.now();timeline.push(name);console.log(name);const button=page.locator(`[data-action="${name}"]`).first();await revealDetailsFor(button);await button.press('Enter');console.log(`  done ${Date.now()-started} ms`);};
 const capture=name=>page.screenshot({path:path.join(out,`${name}.png`)});
 async function until(fn,label,seconds=240){const end=Date.now()+seconds*1000;while(Date.now()<end){const v=await read();assert.equal(v.mode,'game',label);if(fn(v))return v;await page.waitForTimeout(100);}throw Error(`Timed out: ${label}`);}
 async function importGame(file){if((await read()).mode==='game')await page.keyboard.press('Escape');if(!await page.locator('#import-save').count())await action('saves');await page.locator('#import-save').setInputFiles(file);await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).mode==='game');}

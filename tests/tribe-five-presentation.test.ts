@@ -30,3 +30,25 @@ it('uses distinct new settlement shapes, actual NPC bodies and matching pick tar
   expect(JSON.stringify(s)).toBe(before);
  }finally{view.dispose();}
 });
+it('distinguishes neighbour alliances from recruiting the player’s own descendants and labels current dispositions', () => {
+ const s = fiveTribes();
+ s.tribe.neighbours.forEach(n => { n.relation = 0; n.resolved = null; });
+ s.tribe.neighbours[0].relation = -40;
+ s.tribe.neighbours[1].relation = 40;
+ s.tribe.neighbours[2].resolved = 'allied';
+ const before = JSON.stringify(s), html = tribeHudMarkup(s, [s.tribe.members[0].id], null);
+ expect(html).toContain('♥ Přátelští 2 · ○ Neutrální 2 · ⚔ Nepřátelští 1');
+ expect(html).toContain('⚔ Nepřátelští · Vztah -40');
+ expect(html).toContain('Sousední členové se do tvé tlupy nenabírají');
+ expect(html).toContain('Tvoji vybraní členové');
+ expect(html).toContain('aria-label="Členové tvého kmene"');
+ expect(html).toContain('Přivolat potomka');
+ expect(JSON.stringify(s)).toBe(before);
+});
+it('explains why descendant recruitment is blocked by food or housing', () => {
+ const s = fiveTribes();
+ s.tribe.food = 0;
+ expect(tribeHudMarkup(s, [], null)).toMatch(/Pro potomka chybí \d+ jídla/);
+ while (s.tribe.members.length < 12) s.tribe.members.push({ ...structuredClone(s.tribe.members[0]), id: 1000+s.tribe.members.length });
+ expect(tribeHudMarkup(s, [], null)).toContain('Kmen má nejvýše 12 členů');
+});

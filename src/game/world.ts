@@ -4,12 +4,16 @@ import { speciesGroundClearance } from './anatomy';
 import type { World, Stage, Vec3, FoodKind, Creature } from './types';
 import { random, horizontalDistance, groundHeight } from './random';
 import { PATCH_NAMES, stageSpecies } from './content';
+import { clearCreaturePosition } from './creature-crowding';
 export const WORLD_BOUND=78;
 export function surfaceY(stage:Stage,x:number,z:number) { return stage===0 ? 1.1 : stage===1 ? groundHeight(x,z,stage)+2.2 : groundHeight(x,z,stage)+1.2; }
-export function spawnCreature(w:World,species:string,patch:number):Creature {
+export function spawnCreature(w:World,species:string,patch:number,separate=!!w.creatureDesigns):Creature {
  const p=w.patches[patch]; const a=random(w)*Math.PI*2,r=6+random(w)*16;
  const x=p.center.x+Math.cos(a)*r,z=p.center.z+Math.sin(a)*r;
- return {id:w.nextId++,species,pos:{x,y:w.stage===2?groundHeight(x,z,2)+speciesGroundClearance(worldSpecies(w,species)):surfaceY(w.stage,x,z)+(w.stage===1?random(w)*5:0),z},velocity:{x:0,y:0,z:0},heading:a,health:worldSpecies(w,species).maxHealth??(worldSpecies(w,species).role==='predator'?55:32),hunger:40+random(w)*40,age:0,fear:0,intent:'forage',target:null,cooldown:0,patch};
+ const creature:Creature={id:w.nextId++,species,pos:{x,y:w.stage===2?groundHeight(x,z,2)+speciesGroundClearance(worldSpecies(w,species)):surfaceY(w.stage,x,z)+(w.stage===1?random(w)*5:0),z},velocity:{x:0,y:0,z:0},heading:a,health:worldSpecies(w,species).maxHealth??(worldSpecies(w,species).role==='predator'?55:32),hunger:40+random(w)*40,age:0,fear:0,intent:'forage',target:null,cooldown:0,patch};
+ // Historical worlds retain their exact seeded replay. Opted-in land life
+ // also clears authored placements in initializeCreatureStage.
+ if(w.stage===2&&separate)creature.pos=clearCreaturePosition(w,creature);return creature;
 }
 export function createWorld(seed:number,campaignStage:Stage,designs?:NpcDesign[]):World {
  const stage=worldStageFor(campaignStage);

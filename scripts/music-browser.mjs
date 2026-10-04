@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { clickUiAction, revealDetailsFor } from './ui-actions.mjs';
 import { createServer, preview } from 'vite';
 import { chromium } from 'playwright';
 const out=path.resolve(process.env.MUSIC_OUTPUT??'evidence/sp-008c/verified');await mkdir(out,{recursive:true});
@@ -25,14 +26,14 @@ const page=await context.newPage();
 await page.addInitScript(()=>{window.musicAudioEvidence=[];const original=AudioContext.prototype.createOscillator;AudioContext.prototype.createOscillator=function(){const o=original.call(this),set=o.frequency.setValueAtTime;o.frequency.setValueAtTime=function(value,time){window.musicAudioEvidence.push({frequency:value,type:o.type});return set.call(this,value,time);};return o;};});
 const errors=[],results=[],timeline=[];page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
 const read=()=>page.evaluate(()=>JSON.parse(window.render_game_to_text()));
-const action=async name=>{timeline.push(name);console.log(name);await page.locator(`[data-action="${name}"]`).first().click();};
+const action=async name=>{timeline.push(name);console.log(name);await clickUiAction(page, name);};
 const capture=name=>page.screenshot({path:path.join(out,`${name}.png`)});
 async function until(fn,label,seconds=100){const end=Date.now()+seconds*1000;while(Date.now()<end){const v=await read();assert.equal(v.mode,'game',label);if(fn(v))return v;await page.waitForTimeout(150);}throw Error(`Timed out: ${label}`);}
 async function select(ids){await action(`tribe-select:${ids[0]}`);for(const id of ids.slice(1)){await page.keyboard.down('Shift');await action(`tribe-select:${id}`);await page.keyboard.up('Shift');}}
 async function importGame(file){if((await read()).mode==='game')await action('pause');if(!await page.locator('#import-save').count())await action('saves');await page.locator('#import-save').setInputFiles(file);await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).mode==='game');}
 async function exportGame(name){await action('pause');await action('saves');const [download]=await Promise.all([page.waitForEvent('download'),action('export')]);const file=path.join(out,`${name}.save.json`);await download.saveAs(file);return {file,saved:parseGame(await readFile(file,'utf8'))};}
 const ids=own.map(u=>u.id), garden=t.neighbours.find(n=>n.identity==='garden');
-async function visit(){await select(ids);const panel=page.locator('.tribe-neighbour').filter({has:page.locator(`[data-action="tribe-focus:${garden.id}"]`)});const details=panel.locator('details');if(!await details.evaluate(n=>n.open))await details.locator('summary').click();await action(`tribe-music:${garden.id}`);await action(`tribe-focus:${garden.id}`);}
+async function visit(){await select(ids);const panel=page.locator('.tribe-neighbour').filter({has:page.locator(`[data-action="tribe-focus:${garden.id}"]`)});const details=panel.locator('.music-plan');await revealDetailsFor(panel.locator('.tribe-focus'));if(!await details.evaluate(n=>n.open))await details.locator(':scope > summary').click();await action(`tribe-music:${garden.id}`);await action(`tribe-focus:${garden.id}`);}
 async function round(instrument,index){await until(v=>v.tribe.music?.active?.phase==='respond'&&v.tribe.music.active.rounds.length===index,`round ${index+1}`);await action(`tribe-music-answer:${instrument}`);}
 try{
  if(process.env.MUSIC_VISUAL_INPUT){
@@ -46,7 +47,7 @@ try{
   assert.deepEqual(errors,[]);results.push({check:'final layout at 1280x720: three played responses succeed; failures/interruption imported from real prior UI exports',source});
  }else{
  await page.goto(process.env.LUMAVORA_URL??'http://127.0.0.1:5196');await action('saves');await importGame(fixture);assert.equal(await page.evaluate(()=>typeof window.advanceTime),'undefined');
- const plan=page.locator('.music-plan').first();await plan.locator('summary').click();await page.waitForTimeout(1300);assert.equal(await plan.evaluate(n=>n.open),true,'music preparation must remain open while counters update');
+ const plan=page.locator('.music-plan').first();await revealDetailsFor(plan.locator('[data-action^="tribe-music:"]'));await page.waitForTimeout(1300);assert.equal(await plan.evaluate(n=>n.open),true,'music preparation must remain open while counters update');
  for(const [i,tool] of ['drum','flute','rattle'].entries()){await select([ids[i]]);await action(`tribe-equip:${tool}`);}
  // The cultural bonus is purchased in the existing editor, not pre-installed in the input.
  await select(ids);await action('tribe-culture');await page.locator('#culture-name').fill('Hlasy pramene');await action('culture-part:head:plume');await action('culture-save');await action('culture-equip');await capture('prepared-ensemble');await action('culture-close');

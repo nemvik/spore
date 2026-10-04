@@ -34,6 +34,28 @@ export function homeSpaceProblem(s: GameState): string {
   if (!atPlanetBase(s)) return 'S řízeným strojem se vrať k domácí dílně (do 12 kroků).';
   return '';
 }
+export interface SpaceActionAvailability { ready: boolean; reason: string }
+/** The same pure gate drives the dock button and its keyboard/runtime action. */
+export function launchShipAvailability(s: GameState): SpaceActionAvailability {
+  const reason = homeSpaceProblem(s) || (!s.space?.ship ? 'Nejprve postav vlastní loď.' : s.space.ship.health <= 0 ? 'Vrak nejprve obnov nouzovou opravou.' : '');
+  return { ready: !reason, reason };
+}
+export function spaceScaleAvailability(s: GameState, direction: 'up' | 'down'): SpaceActionAvailability {
+  const p = s.space, l = p?.location, ship = p?.ship;
+  let reason = '';
+  if (!p || !l || !ship) reason = 'Nejprve vzlétni vlastní lodí.';
+  else if (s.deathReason || s.player.health <= 0) reason = 'Nejprve obnov živou generaci.';
+  else if (p.leg) reason = 'Počkej na dokončení letu.';
+  else if (ship.health <= 0) reason = 'Vrak nejprve obnov nouzovou opravou.';
+  else if (direction === 'up' && l.scale === 'system') reason = p.expedition ? 'Otevři Hvězdnou mapu a vyber dostupnou soustavu.' : 'Jsi v soustavě. Další hvězdy otevře mezihvězdná navigace.';
+  else if (direction === 'up' && l.scale === 'surface' && l.pos.y < 20) reason = 'Nejprve vystoupej klávesou Q alespoň do výšky 20.';
+  else if (direction === 'down' && l.scale === 'surface') {
+    if (l.planetId !== p.homePlanetId) reason = 'Nad cizím povrchem zůstáváš v lodi. Život přenes skenerem; Q a R umožní další odlet.';
+    else if (Math.hypot(l.pos.x, l.pos.z) > 10 || l.pos.y > 8) reason = 'Přistaň nad domácím majákem: vzdálenost do 10, výška do 8.';
+  } else if (direction === 'down' && Math.hypot(l.pos.x, l.pos.z) > 16) reason = 'Přibliž se k planetárnímu majáku na 16 kroků.';
+  if (!reason && direction === 'up' && ship!.energy < 4) reason = 'Počkej se zastavenými motory: solární ploutve dobíjejí energii.';
+  return { ready: !reason, reason };
+}
 export function shipQuote(s: GameState, creation: ShipCreation) {
   let reason = homeSpaceProblem(s), price = 0;
   try { validateShipCreation(creation); price = shipStats(creation.blueprint).cost; } catch (e) { reason = (e as Error).message; }
@@ -54,29 +76,22 @@ function record(p: SpaceState, from: 'dock' | SpaceScale, to: 'dock' | SpaceScal
   if (p.log.length > 128) p.log.shift();
 }
 export function launchShip(s: GameState): boolean {
-  const reason = homeSpaceProblem(s), p = s.space;
+  const availability = launchShipAvailability(s), p = s.space;
   if (!p) return false;
-  if (reason || !p.ship || p.ship.health <= 0) { p.notice = reason || 'Nejprve postav vlastní loď.'; return false; }
+  if (!availability.ready) { p.notice = availability.reason; return false; }
   activePlanet(s)!.toolOn = false;
   p.location = { scale: 'surface', systemId: homeSystemId(p.homePlanetId), planetId: p.homePlanetId, pos: { x: 0, y: 3, z: 0 }, heading: 0 };
   placeSpaceAllies(s);
   record(p, 'dock', 'surface'); p.notice = 'WASD řídí loď · Q stoupá · C klesá. Ve výšce 20 vystoupej na orbitu.'; return true;
 }
 export function changeSpaceScale(s: GameState, direction: 'up' | 'down'): boolean {
-  const p = s.space, l = p?.location, ship = p?.ship;
-  if (!p || !l || !ship || p.leg) return false;
-  if (ship.health <= 0) { p.notice = 'Vrak nejprve obnov nouzovou opravou.'; return false; }
-  const deny = (text: string) => { p.notice = text; return false; };
-  if (direction === 'up' && l.scale === 'system') return deny(p.expedition ? 'Otevři Hvězdnou mapu a vyber dostupnou soustavu.' : 'Jsi v soustavě. Další hvězdy otevře mezihvězdná navigace.');
-  if (direction === 'up' && l.scale === 'surface' && l.pos.y < 20) return deny('Nejprve vystoupej klávesou Q alespoň do výšky 20.');
+  const availability = spaceScaleAvailability(s, direction);
+  if (!availability.ready) { if (s.space) s.space.notice = availability.reason; return false; }
+  const p = s.space!, l = p.location!, ship = p.ship!;
   if (direction === 'down' && l.scale === 'surface') {
-    if (l.planetId !== p.homePlanetId) return deny('Nad cizím povrchem zůstáváš v lodi. Život přenes skenerem; Q a R umožní další odlet.');
-    if (l.planetId !== p.homePlanetId || Math.hypot(l.pos.x, l.pos.z) > 10 || l.pos.y > 8) return deny('Přistaň nad domácím majákem: vzdálenost do 10, výška do 8.');
     record(p, 'surface', 'dock'); p.location = null; placeSpaceAllies(s); p.notice = 'Návrat do dílny. Domácí svět, města i rozpracované příkazy zůstaly zachované.'; return true;
   }
-  if (direction === 'down' && Math.hypot(l.pos.x, l.pos.z) > 16) return deny('Přibliž se k planetárnímu majáku na 16 kroků.');
   const cost = direction === 'up' ? 4 : 0;
-  if (ship.energy < cost) return deny('Počkej se zastavenými motory: solární ploutve dobíjejí energii.');
   const scale: SpaceScale = direction === 'up' ? l.scale === 'surface' ? 'orbit' : 'system' : l.scale === 'system' ? 'orbit' : 'surface';
   const to: SpacePosition = { ...structuredClone(l), scale, pos: { x: 0, y: scale === 'surface' ? 7 : 0, z: 0 } };
   stopClimateTool(s);

@@ -76,7 +76,11 @@ describe('C3b colony and market presentation', () => {
     expect(panel).toContain('Další cyklus za 8.0 s výroby.'); expect(panel).toContain(`náklad ${count} / ${stats.cargo}`);
     expect(panel).toContain(`${SPACE_PRODUCTS[colony.product].name} ×2`); expect(panel).toContain(`--product-color:${SPACE_PRODUCTS[colony.product].color}`);
     expect(button(panel, 'load').attributes).not.toMatch(/\bdisabled\b/);
-    expect(spaceStatus(s)).toContain(`Náklad ${count} / ${stats.cargo}`);
+    const hud = spaceStatus(s), vitals = hud.match(/<section class="space-vitals">([\s\S]*?)<\/section>/)?.[1];
+    expect(vitals).toBeDefined();
+    const telemetry = vitals!.match(/<div class="space-telemetry">([\s\S]*?)<\/div>/)?.[1];
+    expect(telemetry).toBeDefined(); expect(plain(telemetry!)).toContain(`Náklad ${count} / ${stats.cargo}`);
+    expect(hud.indexOf('class="space-vitals"')).toBeLessThan(hud.indexOf('class="space-tool-list"'));
     expect(spaceBiology(s, null)).toContain(`Život a náklad · ${count} / ${stats.cargo}`);
     expect(JSON.stringify(s)).toBe(saved);
   });

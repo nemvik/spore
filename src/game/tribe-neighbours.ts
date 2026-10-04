@@ -5,6 +5,7 @@ import type { GameState } from './types';
 import { clamp } from './random';
 import { TRIBE_COPY } from './tribe-copy.cs';
 import { cultureEffects } from './culture';
+import { grantNeighbourAllianceBenefit, neighbourAllianceBenefit } from './tribe-alliance';
 
 export const neighbourGift = (n: TribeNeighbour) => neighbourProfile(n).gift;
 export const neighbourMaxHealth = (n: Pick<TribeNeighbour, 'identity'>) => neighbourProfile(n).health;
@@ -60,7 +61,8 @@ export function stepNeighbours(s: GameState, tribe: ActiveTribeState, dt: number
 
 export function resolveNeighbourAlliance(tribe: ActiveTribeState, neighbour: TribeNeighbour): string | null {
   if (neighbour.resolved || neighbour.relation < 100) return null;
-  neighbour.resolved = 'allied'; neighbour.alarm = 0; tribe.food += 8;
+  neighbour.resolved = 'allied'; neighbour.alarm = 0;
+  grantNeighbourAllianceBenefit(tribe, neighbour);
   if (neighbour.society) recallExpedition(neighbour.society);
-  return TRIBE_COPY.alliance(TRIBE_COPY.neighbours[neighbour.identity].name);
+  return `${TRIBE_COPY.alliance(TRIBE_COPY.neighbours[neighbour.identity].name)} ${neighbourAllianceBenefit(neighbour)}`;
 }

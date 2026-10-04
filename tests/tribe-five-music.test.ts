@@ -20,7 +20,7 @@ it.each(identities.flatMap(identity=>['socialize','attack'].map(kind=>[identity,
  const s=fiveTribes(),n=s.tribe.neighbours.find(n=>n.identity===identity)!,u=s.tribe.members[0];
  s.tribe.food=100;n.tribute=16;n.relation=99.9;n.health=1;const stock=s.tribe.food;
  meetNeighbour(s.tribe,u,n,kind as 'attack'|'socialize',1);
- expect(n.resolved).toBe(kind==='attack'?'conquered':'allied');expect(s.tribe.food-stock).toBe(kind==='attack'?12:8);
+ expect(n.resolved).toBe(kind==='attack'?'conquered':'allied');expect(s.tribe.food-stock).toBe(kind==='attack'?12:identity==='garden'?20:8);
  n.society!.members=[];makeCheckpoint(s);const loaded=parseGame(serializeGame(s));const t=loaded.tribe!;if(t.version!==2)throw Error('active tribe');
  const again=t.neighbours.find(n=>n.identity===identity)!,before=t.food;
  for(let i=0;i<5;i++)meetNeighbour(t,t.members[0],again,kind as 'attack'|'socialize',100);
