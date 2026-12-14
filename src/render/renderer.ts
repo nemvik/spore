@@ -55,6 +55,7 @@ import type { CommandPickVolume, CommandTarget, CommandUnitRef, ScreenRect } fro
 import { activeTribe, tribeHome } from '../game/tribe';
 import { planetVehicle } from '../game/planet';
 import { PlanetPresentation } from './planet';
+import { finishPlanetBasalt } from './planet-fringe';
 
 export { compositionCamera, keepCameraOutside } from '../game/camera';
 const isVehicle=(g:Genome|Blueprint):g is VehicleConstruction=>'kind' in g&&g.kind==='vehicle';
@@ -129,7 +130,7 @@ export class GameRenderer {
  private rebuild(s:GameState){
   this.migrationCues?.dispose();this.migrationCues=null;this.reefFilterCues?.dispose();this.reefFilterCues=null;
   if(s.stage===1&&s.journey.reefEvolution&&!s.journey.legacy){this.reefFilterCues=new ReefFilterCues();this.scene.add(this.reefFilterCues.group);}
-  if(this.worldGroup){this.scene.remove(this.worldGroup);disposeObject(this.worldGroup);}this.worldGroup=createHabitat(s.world,getClimate(s));this.scene.add(this.worldGroup);this.worldRef=s.world;this.lastStage=s.stage;this.cameraReady=false;
+  if(this.worldGroup){this.scene.remove(this.worldGroup);disposeObject(this.worldGroup);}this.worldGroup=createHabitat(s.world,getClimate(s));finishPlanetBasalt(this.worldGroup,s);this.scene.add(this.worldGroup);this.worldRef=s.world;this.lastStage=s.stage;this.cameraReady=false;
   this.occluders=[];this.nextBoundsUpdate=0;this.worldGroup.updateMatrixWorld(true);this.worldGroup.traverse(node=>{if(node.name.startsWith('flora-')||node.name.startsWith('obstacle-'))this.occluders.push({node,bounds:new THREE.Box3().setFromObject(node),opacity:1,materials:null});});
   this.obstacleContours=new ObstacleContours(s.world);this.worldGroup.add(this.obstacleContours.group);
   if(s.world.stage===2){this.migrationCues=new MigrationCues();this.worldGroup.add(this.migrationCues.mesh);}
@@ -154,7 +155,7 @@ export class GameRenderer {
   if(this.worldRef!==s.world||this.lastStage!==s.stage)this.rebuild(s);else this.syncObstacles(s.world);
   this.settlement.update(s,this.commandSelection,s.world.time,this.settings.reducedMotion,this.settings.quality);
   this.fleet.update(s,vehicle?[{kind:'machine',id:vehicle.id}]:this.commandSelection,s.world.time,this.settings.reducedMotion,this.settings.quality);
-  this.planet.update(s,s.world.time,this.settings.reducedMotion);
+  this.planet.update(s,s.world.time,this.settings.reducedMotion,this.settings.quality);
   this.creatureLife?.update(s,this.settings.reducedMotion);
   if(commanding&&!this.commandFocus)this.commandFocus={...tribeHome(tribe!)};
   // Render the retained ecology in its own habitat; the control model still

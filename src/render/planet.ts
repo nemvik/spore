@@ -1,6 +1,7 @@
 import { worldSpecies } from '../game/npc-genome';
 import * as THREE from 'three';
-import type { GameState, Vec3 } from '../game/types';
+import { biomeFringe } from './planet-fringe';
+import type { GameState, Vec3, Settings } from '../game/types';
 import type { PlanetBiome, PlanetPopulation } from '../game/era-types';
 import { speciesById } from '../game/content';
 import { speciesGroundClearance } from '../game/anatomy';
@@ -15,7 +16,7 @@ const COLORS = { producer: 0x9bd292, herbivore: 0xe0c37e, predator: 0xe4957d, pa
 type Role = EcologyTaxon['role'];
 type Bar = { group: THREE.Group; fill: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; width: number };
 type Marker = { group: THREE.Group; ring: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>; accent: THREE.MeshStandardMaterial; bar: Bar };
-type BiomeView = { group: THREE.Group; ring: Marker['ring']; bar: Bar; slots: THREE.Mesh[]; levels: THREE.Mesh[] };
+type BiomeView = { group: THREE.Group; ring: Marker['ring']; bar: Bar; slots: THREE.Mesh[]; levels: THREE.Mesh[]; fringe?: ReturnType<typeof biomeFringe> };
 type PopulationView = Marker & { key: string; bodies: THREE.Group[] };
 
 function mesh(parent: THREE.Group, geometry: THREE.BufferGeometry, material: THREE.Material): THREE.Mesh {
@@ -81,7 +82,7 @@ export class PlanetPresentation {
 
   constructor() { this.group.name = 'planet-life'; this.group.visible = false; }
 
-  update(state: GameState, time: number, reducedMotion = false): void {
+  update(state: GameState, time: number, reducedMotion = false, quality: Settings['quality'] = 'medium'): void {
     if (this.disposed) return;
     const planet = state.planet;
     this.group.visible = state.stage === 5 && planet?.version === 2;
@@ -95,7 +96,7 @@ export class PlanetPresentation {
       return resource ? [{ source, resource }] : [];
     });
     this.retire(this.mothers, new Set(mothers.map(mother => mother.resource.id)));
-    for (const biome of planet.biomes) this.updateBiome(state, biome);
+    for (const biome of planet.biomes) this.updateBiome(state, biome, quality !== 'low');
     for (const population of living) this.updatePopulation(state,population, time, reducedMotion);
     for (const root of planet.stabilizers) {
       let view = this.roots.get(root.id);
@@ -121,7 +122,7 @@ export class PlanetPresentation {
     }
   }
 
-  private updateBiome(state: GameState, biome: PlanetBiome): void {
+  private updateBiome(state: GameState, biome: PlanetBiome, detail: boolean): void {
     let view = this.biomes.get(biome.id);
     if (!view) {
       const group = new THREE.Group(); group.name = `planet-biome-${biome.id}`;
@@ -141,6 +142,13 @@ export class PlanetPresentation {
     view.group.position.set(biome.pos.x, groundHeight(biome.pos.x, biome.pos.z, 2), biome.pos.z);
     view.group.userData.support = life.support; view.group.userData.suitable = suitable;
     view.ring.material.color.setHex(!suitable ? COLORS.lost : life.support ? COLORS.alive : COLORS.waiting);
+    // Growth marks a supported biome, not just a past climate milestone.
+    const flourishing = detail && suitable && life.support;
+    if (flourishing && !view.fringe) {
+      view.fringe = biomeFringe(biome);
+      view.group.add(view.fringe);
+    }
+    if (view.fringe) view.fringe.visible = flourishing;
     drape(view.ring, view.group.position); updateBar(view.bar, view.group.position, strengths.reduce((a, b) => a + b, 0) / 5);
     view.slots.forEach((slot, index) => {
       const material = slot.material as THREE.MeshStandardMaterial, color = index < 2 ? COLORS.producer : index < 4 ? COLORS.herbivore : COLORS.predator;

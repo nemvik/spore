@@ -80,6 +80,23 @@ describe('planet biological presentation', () => {
     } finally { view.dispose(); }
   });
 
+  it('retains a single read-only fringe per supported biome and suppresses it at low quality or after root loss', () => {
+    const s = fixture(), view = new PlanetPresentation(), saved = JSON.stringify(s);
+    try {
+      const get = () => view.group.getObjectByName('planet-biome-1')?.getObjectByName('biome-fringe') as THREE.Mesh | undefined;
+      view.update(s, 0, true, 'low'); expect(get()).toBeUndefined();
+      view.update(s, 1, true, 'medium'); const first = get()!;
+      expect(first.visible).toBe(true);
+      view.update(s, 2, false, 'low'); expect(get()!.visible).toBe(false);
+      view.update(s, 3, false, 'high'); expect(get()).toBe(first); expect(first.visible).toBe(true);
+      expect(JSON.stringify(s)).toBe(saved);
+      s.world.resources = s.world.resources.filter(item => item.id !== s.planet.stabilizers[0].site.plantedId);
+      view.update(s, 4); expect(get()!.visible).toBe(false);
+      const released = vi.spyOn(first.geometry, 'dispose');
+      view.dispose(); expect(released).toHaveBeenCalledTimes(1);
+    } finally { view.dispose(); }
+  });
+
   it('retains geometry across frames and movement, while reduced motion is stable', () => {
     const s = fixture(), view = new PlanetPresentation(), population = s.planet.populations[1];
     try {

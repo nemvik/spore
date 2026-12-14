@@ -84,3 +84,14 @@
 @media (prefers-reduced-motion: reduce) {
   #ui :is(button, .meter i, .support-link) { transition: none; }
 }
+
+/* Keep the transient tutorial separate from the contextual action and vitals.
+ * A short desktop has space above the crosshair, not below the interaction hint. */
+@media (max-height: 680px) and (min-width: 760px) {
+  #ui:has(.vitals):not(:has(.species-controls:not(:empty))) .toast {
+    top: 94px;
+    bottom: auto;
+    max-width: min(460px, calc(100vw - 548px));
+    padding: 8px 12px;
+  }
+}
