@@ -11,7 +11,8 @@ import { quarantineAt } from '../game/space-events-content';
 import { colonyCapacity } from '../game/space-economy';
 import { foreignGround } from '../game/space-life';
 import * as THREE from 'three';
-import type { GameState } from '../game/types';
+import type { GameState, Settings } from '../game/types';
+import { OrbitalLight, solarDirection } from './space-atmosphere';
 import type { SpaceScale } from '../game/space-types';
 import { planetAtlas } from '../game/planet-geography';
 import { createShip, animateShip } from './ship';
@@ -38,15 +39,16 @@ export class SpaceRenderer {
   private combat: SpaceCombatView | null = null;
   private discoveries: SpaceDiscoveriesView | null = null;
   private core: SpaceCoreView | null = null;
+  private orbit: OrbitalLight | null = null;
   private key = ''; private focus = new THREE.Vector3(); private lastPos = new THREE.Vector3(); private size = new THREE.Vector2();
-  dispose() { disposeObject(this.scene); this.scene.clear(); this.ship = null; this.globe = null; this.star = null; this.beacon = null; this.surface = null; this.beam = null; this.colony = null; this.embassy = null; this.outfit = null; this.allies = null; this.combat = null; this.discoveries = null; this.core = null; this.homeAtlas = false; this.key = ''; }
+  dispose() { this.orbit?.dispose(); this.orbit = null; disposeObject(this.scene); this.scene.clear(); this.ship = null; this.globe = null; this.star = null; this.beacon = null; this.surface = null; this.beam = null; this.colony = null; this.embassy = null; this.outfit = null; this.allies = null; this.combat = null; this.discoveries = null; this.core = null; this.homeAtlas = false; this.key = ''; }
   cameraState() { return { position: this.camera.position.toArray(), focus: this.focus.toArray(), ship: this.ship?.position.toArray() ?? null, globe: this.globe?.position.toArray() ?? null, renderedHomeAtlas: this.homeAtlas, foreignSurface: this.surface?.world.id ?? null }; }
-  private build(s: GameState) {
-    const p = s.space!; this.dispose(); this.key = JSON.stringify([p.homePlanetId, p.location!.planetId, p.ship!.creation, !!p.discoveries, !!p.core]);
-    this.scene.background = new THREE.Color('#071724'); this.scene.add(new THREE.HemisphereLight('#b9e5f5', '#16464f', 2.7));
-    const sun = new THREE.DirectionalLight('#ffe0aa', 3.2); sun.position.set(-40, 50, -35); this.scene.add(sun);
-    const stars: number[] = []; for (let i = 0; i < 450; i++) { const a = i * 2.399963, b = Math.acos(1 - 2 * (i + .5) / 450); stars.push(Math.sin(b) * Math.cos(a) * 500, Math.cos(b) * 500, Math.sin(b) * Math.sin(a) * 500); }
-    const starGeo = new THREE.BufferGeometry(); starGeo.setAttribute('position', new THREE.Float32BufferAttribute(stars, 3)); this.scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: '#d5e5e9', size: 1.1, sizeAttenuation: true })));
+  private build(s: GameState, quality: Settings['quality'], key: string) {
+    const p = s.space!; this.dispose(); this.key = key;
+    this.scene.background = new THREE.Color('#070f21');
+    this.scene.add(new THREE.HemisphereLight('#bcdcf8', '#2d536a', 1.65));
+    const sun = new THREE.DirectionalLight('#ffe3b5', 3.8); sun.position.copy(solarDirection); this.scene.add(sun);
+    const bounce = new THREE.DirectionalLight('#8ad9ff', 1.45); bounce.position.set(1, .2, .65); this.scene.add(bounce);
     const system = planetSystem(p.homePlanetId, p.location!.planetId)!;
     this.homeAtlas = system.index === 0;
     if (!this.homeAtlas) { this.globe = createForeignGlobe(system); this.scene.add(this.globe); }
@@ -67,9 +69,10 @@ export class SpaceRenderer {
     }
     this.globe.add(new THREE.Mesh(new THREE.SphereGeometry(1.025, 48, 24), new THREE.MeshBasicMaterial({ color: '#6fbac8', transparent: true, opacity: .08, depthWrite: false })));
     }
+    this.orbit = new OrbitalLight(this.globe, system, quality); this.scene.add(this.orbit.sky);
     this.star = new THREE.Group(); this.star.add(new THREE.Mesh(new THREE.SphereGeometry(8, 24, 16), new THREE.MeshBasicMaterial({ color: '#ffce80' }))); this.star.position.set(-65, 8, -50); this.scene.add(this.star);
-    this.beacon = new THREE.Mesh(new THREE.TorusGeometry(3.2, .08, 6, 48), new THREE.MeshBasicMaterial({ color: '#dce9a4' })); this.beacon.rotation.x = -Math.PI / 2; this.scene.add(this.beacon);
-    this.ship = createShip(p.ship!.creation.blueprint); this.ship.scale.setScalar(.8); this.scene.add(this.ship);
+    this.beacon = new THREE.Mesh(new THREE.TorusGeometry(3.2, .042, 6, 48), new THREE.MeshBasicMaterial({ color: '#ffe9a2', transparent: true, opacity: .73, depthWrite: false })); this.beacon.rotation.x = -Math.PI / 2; this.scene.add(this.beacon);
+    this.ship = createShip(p.ship!.creation.blueprint); this.ship.scale.setScalar(.8); this.orbit.finishShip(this.ship); this.scene.add(this.ship);
     this.outfit = new ShipOutfitView(); this.ship.add(this.outfit.group);
     this.allies = new SpaceAlliesView(); this.scene.add(this.allies.group);
     this.combat = new SpaceCombatView(); this.scene.add(this.combat.group);
@@ -77,9 +80,9 @@ export class SpaceRenderer {
     if (p.core) { this.core = new SpaceCoreView(system); this.scene.add(this.core.group); }
     this.beam = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]),new THREE.LineBasicMaterial({color:'#97eddc',transparent:true,opacity:.8}));this.beam.visible=false;this.scene.add(this.beam);
   }
-  render(renderer: THREE.WebGLRenderer, s: GameState, yaw: number, pitch: number, zoom: number, reducedMotion: boolean, selected: string | null = null) {
+  render(renderer: THREE.WebGLRenderer, s: GameState, yaw: number, pitch: number, zoom: number, reducedMotion: boolean, selected: string | null = null, quality: Settings['quality'] = 'medium') {
     const p = s.space, l = p?.location; if (!p?.ship || !l) return;
-    const key = JSON.stringify([p.homePlanetId, l.planetId, p.ship.creation, !!p.discoveries, !!p.core]); if (this.key !== key) this.build(s);
+    const key = JSON.stringify([p.homePlanetId, l.planetId, p.ship.creation, !!p.discoveries, !!p.core, quality]); if (this.key !== key) this.build(s, quality, key);
     this.outfit!.sync(p, p.elapsed, reducedMotion);
     const world = activeForeignPlanet(s), system = planetSystem(p.homePlanetId, l.planetId)!;
     if (world && (!this.surface || this.surface.world !== world)) { if (this.surface) { this.scene.remove(this.surface.group); this.surface.dispose(); } this.surface = new ForeignSurfaceView(world,system); this.scene.add(this.surface.group); }
@@ -93,9 +96,9 @@ export class SpaceRenderer {
     if (this.embassy && this.embassy.id !== society?.id) { this.scene.remove(this.embassy.group); this.embassy.dispose(); this.embassy = null; }
     if (society && !this.embassy) { this.embassy = new SpaceEmbassyView(society.id, society, foreignGround(world!.seed, 7, -5)); this.scene.add(this.embassy.group); }
     if (this.embassy && society) { this.embassy.sync(society, p.elapsed, reducedMotion); this.embassy.group.visible = !p.leg || p.leg.elapsed < p.leg.duration * .8; }
-    (this.scene.background as THREE.Color).set(world ? system.living ? '#315861' : system.temperature>0 ? '#76534c' : '#4b657d' : '#071724');
+    (this.scene.background as THREE.Color).set(world ? system.living ? '#315861' : system.temperature>0 ? '#76534c' : '#4b657d' : '#070f21');
+    const climate = p.expedition?.version === 2 ? p.expedition.worlds.find(planet => planet.id === l.planetId) : undefined;
     if (p.expedition?.version === 2) {
-      const climate = p.expedition.worlds.find(planet => planet.id === l.planetId);
       if (climate && !this.homeAtlas) updateForeignGlobe(this.globe!, system, climate);
       if (world) (this.scene.background as THREE.Color).copy(foreignClimateColors(world).sky);
     }
@@ -106,6 +109,7 @@ export class SpaceRenderer {
     this.ship!.position.copy(source.lerp(destination, t).add(offset)); this.ship!.rotation.y = l.heading;
     const moving = this.lastPos.distanceToSquared(this.ship!.position) > .00001 || !!p.leg;
     animateShip(this.ship!, p.elapsed, moving, reducedMotion, p.ship.health > 0); this.lastPos.copy(this.ship!.position);
+    this.orbit!.update(p.elapsed, reducedMotion, system, climate);
     this.allies!.sync(p, offset, this.ship!.position, reducedMotion);
     this.combat!.sync(p, offset, this.ship!.position, reducedMotion);
     this.discoveries?.sync(p, reducedMotion);
@@ -134,9 +138,14 @@ export class SpaceRenderer {
     this.beacon!.position.copy(offset); this.beacon!.position.y -= l.scale === 'surface' ? 0 : 1;
     this.focus.copy(this.ship!.position); const battle = activeSpaceBattle(p);
     if (battle) this.focus.lerp(this.combat!.enemy.position, .5);
-    const distance = THREE.MathUtils.lerp(from.distance, to.distance, t) * THREE.MathUtils.clamp(zoom / 25, .7, 2) + (battle ? 20 : 0);
+    // Ease away during scale changes only. Both endpoints and player input
+    // retain the original framing; no idle drift, battle wobble or camera roll.
+    const pullback = p.leg && !reducedMotion && quality !== 'low' && !battle ? 8 * t * (1 - t) : 0;
+    const distance = pullback + THREE.MathUtils.lerp(from.distance, to.distance, t) * THREE.MathUtils.clamp(zoom / 25, .7, 2) + (battle ? 20 : 0);
     const elevation = THREE.MathUtils.clamp(pitch, .12, 1.2);
     this.camera.position.set(this.focus.x + Math.sin(yaw) * distance * Math.cos(elevation), this.focus.y + Math.sin(elevation) * distance, this.focus.z + Math.cos(yaw) * distance * Math.cos(elevation)); this.camera.lookAt(this.focus);
+    this.orbit!.sky.visible = this.globe!.visible;
+    this.orbit!.sky.position.copy(this.camera.position);
     renderer.getSize(this.size); this.camera.aspect = this.size.x / Math.max(1, this.size.y); this.camera.updateProjectionMatrix(); renderer.render(this.scene, this.camera);
   }
 }
