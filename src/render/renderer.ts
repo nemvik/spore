@@ -143,11 +143,11 @@ export class GameRenderer {
   g.position.set(r.pos.x,r.pos.y-.25,r.pos.z);return g;
  }
  render(s:GameState,dt:number,mode:'game'|'menu'|'editor',draft?:Genome|Blueprint,selection?:FeedSelection|null){
-  const campaignState=s,control=controlModelFor(s.stage),climate=getClimate(s);
-  const tribe=activeTribe(s),commanding=control==='command'&&!!tribe,vehicle=control==='vehicle'?planetVehicle(s):null,remote=commanding||!!vehicle;
   this.presentationTime+=Math.max(0,Math.min(.1,dt));
   if(mode==='editor'&&draft){this.renderEditor(draft,this.previewStage??s.stage,s.journey.legacy,!!s.journey.reefEvolution&&!s.journey.legacy);return;}
   if(mode==='menu'){this.portrait.update(this.presentationTime,this.settings);this.renderer.render(this.portrait.scene,this.portrait.camera);return;}
+  const campaignState=s,control=controlModelFor(s.stage),climate=getClimate(s);
+  const tribe=activeTribe(s),commanding=control==='command'&&!!tribe,vehicle=control==='vehicle'?planetVehicle(s):null,remote=commanding||!!vehicle;
   if(this.worldRef!==s.world||this.lastStage!==s.stage)this.rebuild(s);else this.syncObstacles(s.world);
   this.settlement.update(s,this.commandSelection,s.world.time,this.settings.reducedMotion,this.settings.quality);
   this.fleet.update(s,vehicle?[{kind:'machine',id:vehicle.id}]:this.commandSelection,s.world.time,this.settings.reducedMotion,this.settings.quality);

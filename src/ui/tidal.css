@@ -238,3 +238,41 @@
   #ui[data-mode=game] .compass { display:none; }
   #ui[data-mode=game]:has(.vitals):not(:has(.species-controls:not(:empty))) #toast { max-width:60vw; }
 }
+
+/* The habitat title replaces the repeated logo during play; the chapter
+ * and the local world still have separate keyboard-accessible controls. */
+@media (min-width:761px) {
+  #ui[data-mode=game]:has(.vitals) .brand {visibility:hidden;}
+  #ui[data-mode=game]:has(.vitals) .biome-title {
+    top:26px; pointer-events:none; max-width:26vw;
+    text-shadow:0 1px 5px #02061a, 0 0 15px #0e1e33;
+  }
+  #ui[data-mode=game]:has(.vitals) .campaign-heading {
+    position:absolute; left:50%; top:0; transform:translateX(-50%); gap:1px;
+  }
+  #ui[data-mode=game]:has(.vitals) .chapter-pill {
+    border:0; border-top:1px solid #ebc991b0; border-radius:0;
+    background:linear-gradient(90deg,transparent,#061327c7 15%,#061327c7 85%,transparent);
+    padding:6px 26px; letter-spacing:.09em;
+  }
+  #ui[data-mode=game]:has(.vitals) .planet-location {
+    background:#031b3390; border-color:transparent; color:#d5e9ec;
+    font-size:calc(11px * var(--ui-text-scale,1)); border-radius:2px;
+  }
+  #ui[data-mode=game]:has(.vitals) .planet-location:hover {border-color:#e9cf9e;}
+  #ui[data-mode=game][data-cell] .planet-location strong {display:none;}
+  #ui[data-mode=game]:has(.species-tray) .compass { bottom:74px; }
+  #ui[data-mode=game]:has(.species-tray) #toast {top:124px; }
+}
+#species-target-slot .species-target[data-unselected] {display:none;}
+#ui[data-mode=game] .species-tray[data-combat="false"]:not(:has(.species-response))
+  .species-actions:not(:has(:enabled)) button { min-height:32px; }
+#ui[data-mode=game] .species-tray[data-combat="false"]:not(:has(.species-response))
+  .species-actions:not(:has(:enabled)) button small { display:none; }
+#ui[data-mode=game] .species-controls:has(.species-tray) {
+  border-radius:4px; background:linear-gradient(110deg,#021523df,#142a3dea);
+  border-top:1px solid #c1e3e39e; box-shadow:none;
+}
+#ui[data-mode=game]:has(.species-tray[data-combat=false]):not(:has(.species-response,.species-danger)) #interaction {
+  bottom:173px;
+}

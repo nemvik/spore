@@ -54,7 +54,7 @@ export function creatureTargetMarkup(s: GameState, combat: boolean, selection: F
   }
   const id = selection?.kind === 'creature' && selection.stage === 2 ? selection.id : life.encounter?.target;
   const target = s.world.creatures.find(c => c.id === id && c.health > 0);
-  if (!target) return `<div class="species-target panel target-empty"><strong>${selection ? 'Cíl už není dostupný' : 'Žádný vybraný cíl'}</strong><small>${escapeHtml(notice || 'Klikni na tvora. Útok vyžaduje vlastní výběr.')}</small></div>`;
+  if (!target) return `<div class="species-target panel target-empty" ${!notice&&!selection&&!combat?'data-unselected':''}><strong>${selection ? 'Cíl už není dostupný' : 'Žádný vybraný cíl'}</strong><small>${escapeHtml(notice || 'Klikni na tvora. Útok vyžaduje vlastní výběr.')}</small></div>`;
   const nest = speciesNest(s, target.species), species = worldSpecies(s.world, target.species);
   const member = life.pack.includes(target.id), relation = creatureRelation(nest?.relationship ?? 0);
   const max = isAlpha(s,target.id)?96:species.maxHealth??(nestForResident(s,target.id)?target.species==='crest'?48:36:target.species==='crest'?55:32);

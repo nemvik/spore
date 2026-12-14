@@ -193,6 +193,7 @@ export class TidalPortrait {
     const bell=new THREE.PlaneGeometry(1,1,132,44), fibres=strands();
     for(const [index,intensity] of [.18,.29,1].entries()){
       const group=new THREE.Group();
+      group.name=index===2?'tidal-hero':'tidal-drifter';
       for(const [j, geometry] of [fibres,bell].entries()){
         const piece=new THREE.Mesh(geometry,new THREE.ShaderMaterial({
           uniforms:{t:this.time,intensity:{value:intensity}},transparent:true,side:THREE.DoubleSide,

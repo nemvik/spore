@@ -13,6 +13,7 @@ const scenes = {
   orbit: ['d3b-ally-suspended', 'orbit'], system: ['c1-in-flight', 'system'],
   battle: ['d3c-battle', 'orbit'], colony: ['d3c-quarantine', 'surface'],
   climate: ['c3a1-climate-on', 'surface'], root: ['d5-root', 'surface'],
+  transit: ['d5-flight', 'system'],
 };
 const sha = data => createHash('sha256').update(data).digest('hex');
 const browser = await chromium.launch({executablePath:process.env.CHROME, args:['--enable-unsafe-swiftshader']});
@@ -39,7 +40,16 @@ async function run(scene, quality, reducedMotion, frames) {
   await page.locator('button[data-action="saves"]:visible').first().dispatchEvent('click');
   await page.locator('#import-save').setInputFiles(file);
   await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).mode === 'game', null, {polling:100});
-  if (!frames) await page.clock.runFor(64);
+  if (!frames) {
+    await page.clock.runFor(64);
+    // Inspect the paid native flight around mid-jump without setting any
+    // state, and stay under the simulation's quarter-second catch-up cap.
+    if (scene==='transit') {
+      for(let n=0;n<10;n++) await page.clock.fastForward(240);
+      const leg = await page.evaluate(()=>JSON.parse(window.render_game_to_text()).space.leg);
+      assert.ok(leg && leg.elapsed > 2.5 && leg.elapsed < 3.5);
+    }
+  }
   const read=()=>page.evaluate(()=>{
     const {mode,spaceCamera,space,render,camera} = JSON.parse(window.render_game_to_text());
     return {mode, spaceCamera,seed:space.homePlanetId,location:space.location,elapsed:space.elapsed,render,
@@ -78,7 +88,7 @@ async function run(scene, quality, reducedMotion, frames) {
   await page.close();
 }
 try {
-  for (const scene of (process.argv.slice(3).length ? process.argv.slice(3) : Object.keys(scenes))) {
+  for (const scene of (process.argv.slice(3).length ? process.argv.slice(3) : Object.keys(scenes).filter(scene=>scene!=='transit'))) {
     for (const q of scene==='orbit' ? ['medium','low','high'] : ['medium']) {
       if (!process.env.PERF_ONLY) await run(scene,q,q==='low',0);
       if (process.env.FRAMES && ["orbit", "system"].includes(scene) && q !== 'high') await run(scene,q,q==='low',Number(process.env.FRAMES));

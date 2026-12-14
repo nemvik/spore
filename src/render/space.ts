@@ -175,12 +175,23 @@ export class SpaceRenderer {
     // Ease away during scale changes only. Both endpoints and player input
     // retain the original framing; no idle drift, battle wobble or camera roll.
     const pullback = p.leg && !reducedMotion && quality !== 'low' && !battle ? 8 * t * (1 - t) : 0;
-    const distance = pullback + THREE.MathUtils.lerp(from.distance, to.distance, t) * THREE.MathUtils.clamp(zoom / 25, .7, 2) + (battle ? 20 : 0);
+    let distance = pullback + THREE.MathUtils.lerp(from.distance, to.distance, t) * THREE.MathUtils.clamp(zoom / 25, .7, 2) + (battle ? 20 : 0);
+    renderer.getSize(this.size);
+    this.camera.aspect = this.size.x / Math.max(1,this.size.y);
+    // Pull back when the pilot disengages. The old fixed midpoint would
+    // eventually leave both combatants behind the side panels/offscreen.
+    if (battle) {
+      const separation = this.ship!.position.distanceTo(this.combat!.enemy.position);
+      const panel = this.size.x > 1100 ? 298 : this.size.x > 760 ? 269 : 224;
+      const lane = THREE.MathUtils.clamp((this.size.x-2*panel)/Math.max(1,this.size.y),.46,.86);
+      const frame = Math.max(0,separation-22)/(2*Math.tan(THREE.MathUtils.degToRad(this.camera.fov/2))*lane);
+      distance += frame;
+    }
     const elevation = THREE.MathUtils.clamp(pitch, .12, 1.2);
     this.camera.position.set(this.focus.x + Math.sin(yaw) * distance * Math.cos(elevation), this.focus.y + Math.sin(elevation) * distance, this.focus.z + Math.cos(yaw) * distance * Math.cos(elevation)); this.camera.lookAt(this.focus);
     this.orbit!.sky.visible = this.globe!.visible;
     this.orbit!.sky.position.copy(this.camera.position);
-    renderer.getSize(this.size); this.camera.aspect = this.size.x / Math.max(1, this.size.y); this.camera.updateProjectionMatrix();
+    this.camera.updateProjectionMatrix();
     if (this.stream) {
       this.stream.visible = !!p.leg && !reducedMotion;
       const uniforms = this.stream.material.uniforms;

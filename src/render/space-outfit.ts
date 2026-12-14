@@ -21,7 +21,7 @@ export class ShipOutfitView {
     if (kind === 'hold') {
       for (const x of [-2.65, 2.65]) for (const z of [-.85, .85]) {
         const pod = mesh(new THREE.CylinderGeometry(.48, .55, 1.1, 6), shell, x, -.25, z); pod.rotation.x = Math.PI / 2;
-        mesh(new THREE.SphereGeometry(.19, 8, 6), glow, x, -.25, z - .6);
+        mesh(new THREE.SphereGeometry(.19, 8, 6), glow, x, -.25, z + Math.sign(z)*.54);
         const strut = mesh(new THREE.BoxGeometry(1.6, .12, .12), shell, x * .65, -.25, z); strut.rotation.z = x < 0 ? .12 : -.12;
       }
     } else if (kind === 'drive') {
@@ -33,7 +33,7 @@ export class ShipOutfitView {
       for (const side of [-1, 1]) {
         const leaf = mesh(new THREE.SphereGeometry(1, 10, 6), shell, side * 2.8, .64, .35); leaf.scale.set(.51, .12, 1.72); leaf.rotation.y = side * .65; leaf.rotation.z = side * .22;
         const vein = mesh(new THREE.BoxGeometry(.06, .08, 2.5), glow, side * 2.8, .77, .35); vein.rotation.y = side * .65;
-        mesh(new THREE.CylinderGeometry(.08, .08, 2, 6), shell, side * 1.9, .4, -.4).rotation.z = side * Math.PI / 3;
+        mesh(new THREE.CylinderGeometry(.08, .12, 2, 6), shell, side * 1.9, .36, .35).rotation.z = -side * 1.27;
       }
     }
     this.group.add(group); this.modules.set(kind, group); return group;

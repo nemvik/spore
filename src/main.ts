@@ -267,7 +267,6 @@ function useSquad(key:string, shift:boolean){
  if(result.selection)audio.play('click');
 }
 function commandResult(result:TribeAction){audio.voice(chiefObserver.observe(state));audio.voice(domesticationObserver.observe(state));audio.voice(musicObserver.observe(state));if(result.message)announce(state,result.message);updateHud();}
-const menuPreview=createGame(481516,false,true,true);
 const manualTime=import.meta.env.DEV&&new URLSearchParams(location.search).has('test');
 const escape=(s:unknown)=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const pct=(n:number)=>`${clamp(n,0,100).toFixed(0)}%`;
@@ -305,14 +304,15 @@ if(control()!=='body'){
  for(const [id,value] of [['health',p.health/s.maxHealth*100],['energy',p.energy],['oxygen',p.oxygen],['moisture',p.moisture]] as const){set(`${id}-value`,`${Math.max(0,Math.round(value))}`);const node=document.getElementById(`${id}-bar`);if(node)node.style.width=pct(value);}
  document.getElementById('oxygen-wrap')!.hidden=state.stage!==1;document.getElementById('moisture-wrap')!.hidden=state.stage!==2;
  set('depth-status',state.stage===1?ECOLOGY_COPY.depth(Math.max(0,12-p.pos.y))+(state.journey.legacy?'':ECOLOGY_COPY.water(reefWater(state,p.pos).oxygenUse,has(p.genome,'gills'))):'');
- if(activeCell(state))set('depth-status',`Růst ${cellTier(state)} / 3 · tělo ×${cellScale(state).toFixed(2)} · ${state.cellGrowth!.nutrition} soust`);
+ if(activeCell(state))set('depth-status',`Růst ${cellTier(state)} / 3 · velikost ×${cellScale(state).toFixed(2).replace('.',',')}`);
  const breath=oxygenGuidance(state,oxygenReading?.world===state.world?oxygenReading.rate:0),oxygenHelp=document.getElementById('oxygen-help')!;oxygenHelp.hidden=!breath;if(breath){set('oxygen-value',`${Math.round(p.oxygen)} %`);oxygenHelp.innerHTML=`<strong>${breath.trend}</strong> · ${breath.reason}<br>${breath.help}`;document.getElementById('oxygen-wrap')!.classList.toggle('low-oxygen',breath.low);}
  const reefStatus=document.getElementById('reef-body-status')!,filterControl=reefFilterControl(state);reefStatus.hidden=!reefBodyEnabled(state);if(!reefStatus.hidden){reefStatus.textContent=reefOxygenTrend(state,oxygenReading?.world===state.world?oxygenReading.rate:0)+(filterControl?` · ${filterControl.active?'Filtr otevřený':'␣ držet · čistit vodu'}`:'');}
  set('bond-status',p.bonds.length?`∞ ${p.bonds.map(b=>state.journey.legacy?`${worldSpecies(state.world,b.species).name} ${Math.round(b.loyalty)}%`:ECOLOGY_COPY.partner(worldSpecies(state.world,b.species).name,b,worldSpecies(state.world,b.species).diet.map(d=>FOOD_LABEL[d]).join(' / '))).join(' · ')}`:has(p.genome,'symbiote')?COPY.seekPartner:COPY.anatomyHint);
  if(activeCell(state))set('bond-status',cellTier(state)===3?'Zelený kruh · jehloúst je kořist pro čelist.':'Červený kruh · jehloúst je zatím hrozba.');
  const nextObjective=document.getElementById('objective-next');if(nextObjective)syncMarkup(nextObjective,objectiveNextMarkup(state,guide,graphics.yaw));
- const patch=state.world.patches.find(q=>horizontalDistance(q.center,p.pos)<q.radius);if(activeCell(state)&&nearNest(state)){
-  set('biome-kicker','Domov druhu');set('biome-name',COPY.nursery);set('biome-sub',COPY.nurserySubtitle);
+ const patch=state.world.patches.find(q=>horizontalDistance(q.center,p.pos)<q.radius);if(!state.journey.legacy&&nearNest(state)){
+  set('biome-kicker','Domov druhu');set('biome-name',activeCreatureStage(state)?'Rodné hnízdo':COPY.nursery);
+  set('biome-sub',state.stage===1?'Bezpečí · doplnění dechu':COPY.nurserySubtitle);
  }else{
  set('biome-name',patch?.name??(activeCell(state)?'Tichá hlubina':COPY.betweenWorlds));set('biome-sub',patch?patch.subtitle+(state.journey.legacy&&state.stage<2&&!fieldProgress(state)[patch.id]?.done?COPY.nicheHint:''):activeCell(state)?'✧ Schránka · △ Odtok':COPY.followNursery);set('biome-kicker',patch?COPY.patchStatus(patch.fertility,patch.discovered):COPY.openSpace);
  }
@@ -331,7 +331,9 @@ if(control()!=='body'){
  const selection=currentFeedSelection(),feeding=feedTarget(state,selection),passage=transitionStatus(state);
  const targets=[feeding,bondTarget(state),tendTarget(state)].filter((t):t is InteractionTarget=>!!t);
  const shell=activeCell(state)?targets.find(t=>t.action==='tend'&&t.kind==='culture'&&(t.ready||t.reason==='cooldown')&&state.cellGrowth!.sites.some(site=>site.part===t.id)):null;
- const relevant=shell??(selection?feeding:primaryInteraction(targets));
+ // A locked shell within ten metres is not an available T action.
+ const choices=activeCell(state)&&!shell?targets.filter(t=>t.action!=='tend'||!state.cellGrowth!.sites.some(site=>site.part===t.id)):targets;
+ const relevant=shell??(selection?feeding:primaryInteraction(choices));
  let hint=selection&&!feeding?`<b>${SELECTION_COPY.selected}</b>${SELECTION_COPY.missing}`:'';
  if(relevant){const name=relevant.label??(relevant.kind==='food'?FOOD_LABEL[state.world.resources.find(r=>r.id===relevant.id)!.kind]:relevant.kind==='spring'?state.world.landmarks.find(l=>l.id===relevant.id)!.name:worldSpecies(state.world,state.world.creatures.find(c=>c.id===relevant.id)!.species).name);const key={feed:'␣',bond:'R',tend:'T'}[relevant.action];hint=`<b>${escape(name)}</b><kbd>${key}</kbd> ${relevant.action==='feed'?(relevant.kind==='prey'?SELECTION_COPY.attack:SELECTION_COPY.eat)+' · ':''}${escape(relevant.detail?.replace(/^T · /,'')??INTERACTION_COPY[relevant.reason])}${relevant.reason==='cooldown'&&!relevant.detail?` · ${p.cooldown.toFixed(1)} s`:relevant.ready||relevant.detail||state.stage===1?'':` · ${relevant.distance.toFixed(1)} m`}`;}
  else if(!selection&&nearNest(state))hint=`<b>${COPY.nursery}</b><kbd>Tab</kbd> ${COPY.nextGeneration}`;
@@ -342,14 +344,16 @@ if(control()!=='body'){
  if(relevant&&state.stage===1&&!relevant.ready)hint+=`<small class="vertical-approach">${ECOLOGY_COPY.approach(horizontalDistance(p.pos,relevant.pos),relevant.pos.y-p.pos.y)}</small>`;
  if(recent&&(hideObsoleteFeedToast(recent.text,state.world,feeding,relevant)||relevant&&(recent.text===relevant.detail||recent.text===INTERACTION_COPY[relevant.reason])||selection&&!feeding&&recent.text===SELECTION_COPY.missing||!selection&&!relevant&&passage.nearGate&&recent.text===passage.detail))toast.hidden=true;
  if(filterControl){hint+=`<small class="secondary-care"><kbd>␣</kbd> ${filterControl.active?'Čistíš okolní vodu · pohyb zpomalen':filterControl.ready?'Držet · čistit vodu i bez potravy':'Filtr potřebuje energii'}</small>`;}
- if(selection&&!shell&&!state.journey.legacy){const care=targets.find(t=>t.action==='tend');if(care)hint+=`<small class="secondary-care"><kbd>T</kbd> ${escape(care.label??JOURNEY_UI_COPY.life)} · ${escape(care.detail?.replace(/^T · /,'')??INTERACTION_COPY[care.reason])}</small>`;}
+ if(selection&&!shell&&!state.journey.legacy){const care=choices.find(t=>t.action==='tend');if(care)hint+=`<small class="secondary-care"><kbd>T</kbd> ${escape(care.label??JOURNEY_UI_COPY.life)} · ${escape(care.detail?.replace(/^T · /,'')??INTERACTION_COPY[care.reason])}</small>`;}
  if(activeCell(state)){
   // Transient advice must never eclipse either the player or the current goal.
   if(recent&&(recent.text.startsWith('Jez malé řasy ·')||recent.text.startsWith('Růst ')&&state.world.time-recent.time>1.8))toast.hidden=true;
-  if(foraging.swimming)hint='<b>Plavu k soustu</b> WASD · převzít řízení';
+  if(!toast.hidden&&recent?.text.startsWith('Růst '))toast.textContent=`Růst ${cellTier(state)} / 3 · +10 DNA`;
+  if(foraging.swimming&&!shell)hint='<b>Plavu k soustu</b> WASD · převzít řízení';
   if(foraging.waitingForShell)hint='<b>Otevírám schránku…</b>';
   if(passage.ready)hint='<b>Odtok</b><kbd>G</kbd> Vplout do útesu';
  }
+ if(activeCreatureStage(state)&&recent?.text.startsWith('Život druhu ·')&&ui.querySelector('.objective[open]'))toast.hidden=true;
  document.getElementById('interaction')!.innerHTML=activeCreatureStage(state)&&encounterTarget(state,selection)?'':hint;
  const mother=cellGuide(state)?null:motherContext(state),label=document.getElementById('journey-source-label')!,screen=mother?graphics.worldLabelPosition(mother.pos):null;
  label.hidden=!mother||!screen;
@@ -1007,10 +1011,9 @@ canvas.addEventListener('pointerup',finishPointer);canvas.addEventListener('poin
 let fieldAutosaveFrames=0;
 const ecologyAudioTimes = new WeakMap<object, number>();
 function tick(input:Input){if(mode!=='game')return;if(inSpace(state)){const beforeAction=state.space!.expedition?.nextAction??0,shipHealth=state.space!.ship!.health,beforeEvent=state.space!.events?.nextAction??0;step(state,input);const incident=state.space!.events?.actions.find(row=>row.serial>=beforeEvent&&(row.kind==='quarantine'||row.kind==='pirate'));if(incident){persistState();audio.voice({wave:incident.kind==='pirate'?'sawtooth':'triangle',frequency:incident.kind==='pirate'?100:240,gain:.07,duration:.45});}if(state.space!.ship!.health<shipHealth)audio.voice({wave:'sawtooth',frequency:state.space!.ship!.health===0?65:120,gain:.08,duration:.2});else if(shipHealth===0&&state.space!.ship!.health>0){persistState();audio.voice({wave:'sine',frequency:580,gain:.08,duration:.5});}const expedition=state.space!.expedition;if(expedition?.version===2&&expedition.biosphere.version===2&&state.space!.elapsed-(ecologyAudioTimes.get(expedition)??-1)>=.6){const events=expedition.actions.filter(row=>row.serial>=beforeAction&&(row.kind==='birth'||row.kind==='death'));if(events.length){audio.play(events.some(row=>row.kind==='death')?'hurt':'tend');ecologyAudioTimes.set(expedition,state.space!.elapsed);}}if(++fieldAutosaveFrames>=1800){persistState();fieldAutosaveFrames=0;}return;}if(navigation(state)?.mode==='global')return;if(inCommerce(state)||atSea(state)||activeField(state)){const towers=cityAt(state)?.economy?.buildings.filter(b=>b.kind==='tower').map(b=>({id:b.id,cooldown:b.defense!.cooldown}))??[];step(state,input);if(towers.some(t=>(cityAt(state)?.economy?.buildings.find(b=>b.id===t.id)?.defense?.cooldown??0)>t.cooldown))audio.voice({wave:'triangle',frequency:160,gain:.07,duration:.18});if(++fieldAutosaveFrames>=1800){persistState();fieldAutosaveFrames=0;}return;}chiefObserver.observe(state);domesticationObserver.observe(state);musicObserver.observe(state);if(state.player.genome.version===2)worldVoice.observe(state.player.genome,state.player.creatureActions?.communicationSerial??0);const before={speciesCue:state.creatureStage?.cue,meals:state.player.meals,bonds:state.player.bonds.length,health:state.player.health,oxygen:state.player.oxygen,discovered:state.campaign.discoveries.length,parts:(activeCell(state)??discoveryState(state))?.parts.length??0,restored:state.world.patches.reduce((n,p)=>n+p.restored,0),cooldown:state.player.cooldown,recharge:state.player.abilityRecharge};step(state,input);audio.voice(chiefObserver.observe(state));audio.voice(domesticationObserver.observe(state));audio.voice(musicObserver.observe(state));if(state.creatureStage?.cue&&state.creatureStage.cue!==before.speciesCue){const cue=state.creatureStage.cue;if(COMBAT_ACTIONS.some(a=>a===cue.action))audio.voice(speciesCombatVoiceRecipe(cue.action as typeof COMBAT_ACTIONS[number]));else audio.play(cue.success?'bond':'hurt');}if(state.player.genome.version===2)audio.voice(worldVoice.observe(state.player.genome,state.player.creatureActions?.communicationSerial??0));if(state.stage===1){const measured=(state.player.oxygen-before.oxygen)*60;oxygenReading={world:state.world,rate:state.player.oxygen>=99.95&&measured>=0?0:oxygenReading?.world===state.world?oxygenReading.rate*.8+measured*.2:measured};}if(state.player.meals>before.meals)audio.play('eat');if(state.player.bonds.length>before.bonds)audio.play('bond');if(state.player.health<before.health-1)audio.play('hurt');if(state.campaign.discoveries.length>before.discovered||((activeCell(state)??discoveryState(state))?.parts.length??0)>before.parts)audio.play('discover');if(state.world.patches.reduce((n,p)=>n+p.restored,0)>before.restored)audio.play('tend');if(input.pulse&&(state.journey.legacy?before.cooldown<=0&&state.player.cooldown>0:state.player.abilityRecharge>before.recharge))audio.play('discover');if(state.deathReason){audio.play('death');switchMode('death');}else if(awaitingOrganismVictory(state)||awaitingPlanetVictory(state)){persistState();audio.play('evolve');switchMode('won');}if(state.tick-autoSaveTick>=1800){persistState();autoSaveTick=state.tick;}}
-let previous=performance.now(),uiTime=0;const frameTimes:number[]=[];let menuTime=0;
+let previous=performance.now(),uiTime=0;const frameTimes:number[]=[];
 function frame(now:number){const elapsed=(now-previous)/1000;previous=now;const dt=Math.min(.05,elapsed);const speciesCue=state.creatureStage?.cue,speciesEncounter=state.creatureStage?.encounter;const steps=simulationClock.advance(now,mode==='game'&&!manualTime);for(let i=0;i<steps&&mode==='game';i++)tick(inputState());
  if(mode==='game'&&navigation(state)?.mode!=='global'&&control()==='command')graphics.panCommand((keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0),dt);
- if(mode==='menu'){menuTime+=dt;menuPreview.world.time=menuTime;menuPreview.player.heading=Math.PI*.15+(settings.reducedMotion?0:Math.sin(menuTime*.2)*.2);}
  // Accepted actions must show their cooldown and next response in this frame.
  uiTime+=dt;if(uiTime>.15||speciesCue!==state.creatureStage?.cue||speciesEncounter!==state.creatureStage?.encounter){updateHud();refreshCreatureTrialControls();uiTime=0;}
  if(mode==='editor'&&editorValuesDirty)refreshEditorValues();
@@ -1032,7 +1035,7 @@ function frame(now:number){const elapsed=(now-previous)/1000;previous=now;const 
  else if(mode!=='menu'&&mode!=='editor'&&mode!=='culture'&&inCommerce(state)){graphics.renderer.domElement.style.visibility='visible';commerceGraphics.render(graphics.renderer,state,graphics.yaw,graphics.pitch,graphics.zoom,settings.reducedMotion);}
  else if(mode!=='menu'&&mode!=='editor'&&mode!=='culture'&&atSea(state)){graphics.renderer.domElement.style.visibility='visible';seaGraphics.render(graphics.renderer,state,graphics.yaw,graphics.pitch,graphics.zoom);}
  else if(mode!=='menu'&&mode!=='editor'&&mode!=='culture'&&activeField(state)){graphics.renderer.domElement.style.visibility='visible';fieldGraphics.render(graphics.renderer,state,graphics.yaw,graphics.pitch,graphics.zoom,settings.reducedMotion,settings.quality);}
- else {fieldGraphics.dispose();graphics.renderer.domElement.style.visibility='visible';graphics.render(mode==='menu'?menuPreview:state,document.hidden?0:dt,mode==='editor'||mode==='culture'?'editor':mode==='menu'?'menu':'game',mode==='culture'?state.player.genome:mode==='editor'?(draft.kind==='organism'?creaturePreview().genome:draft):undefined,currentFeedSelection());}
+ else {fieldGraphics.dispose();graphics.renderer.domElement.style.visibility='visible';graphics.render(state,document.hidden?0:dt,mode==='editor'||mode==='culture'?'editor':mode==='menu'?'menu':'game',mode==='culture'?state.player.genome:mode==='editor'?(draft.kind==='organism'?creaturePreview().genome:draft):undefined,currentFeedSelection());}
  if(mode==='game'&&elapsed<.5){frameTimes.push(elapsed*1000);if(frameTimes.length>12000)frameTimes.shift();}
  requestAnimationFrame(frame);
 }
