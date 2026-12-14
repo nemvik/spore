@@ -27,15 +27,15 @@ export function pirateQuote(s: GameState, serial: number) {
   else if (serial !== c.archive.battles + c.battles.length + 1) reason = 'Signál se změnil. Vyber jej znovu.';
   else if (activeSpaceBattle(p)) reason = 'Pirátská loď už je před tebou.';
   else if (!l || p.leg || l.scale !== 'orbit' || l.planetId === p.homePlanetId) reason = 'Pirátské signály prověříš na cizí orbitě.';
-  else if (Math.hypot(l.pos.x, l.pos.z) > 24) reason = 'Přibliž se k orbitálnímu majáku do24 kroků.';
-  else if (b?.end && p.elapsed < b.end.at + COMBAT_REST - 1e-7) reason = `Další signál za${Math.ceil(b.end.at + COMBAT_REST - p.elapsed)}s letu. Nyní můžeš pokračovat v expedici.`;
+  else if (Math.hypot(l.pos.x, l.pos.z) > 24) reason = 'Přibliž se k orbitálnímu majáku do 24 kroků.';
+  else if (b?.end && p.elapsed < b.end.at + COMBAT_REST - 1e-7) reason = `Další signál za ${Math.ceil(b.end.at + COMBAT_REST - p.elapsed)}s letu. Nyní můžeš pokračovat v expedici.`;
   return { ok: !reason, reason };
 }
 export function investigatePirates(s: GameState, serial: number): boolean {
   const q = pirateQuote(s, serial), p = s.space;
   if (!p || !q.ok) { if (p) p.notice = q.reason; return false; }
   beginSpaceBattle(s, 'pirate');
-  p.notice = 'Pirátský střep útočí. Mezerník: pulz za3 energie do24 kroků. WASD uhýbá; R nebo V umožní ústup.'; return true;
+  p.notice = 'Pirátský střep útočí. Mezerník: pulz za 3 energie do 24 kroků. WASD uhýbá; R nebo V umožní ústup.'; return true;
 }
 /** Internal combat construction after the appropriate public quote succeeded. */
 export function beginSpaceBattle(s: GameState, kind: SpaceBattle['kind'], war?: WarBattleLink, core?: SpaceBattle['core']): void {
@@ -50,16 +50,16 @@ export function pulseQuote(s: GameState) {
   let reason = '';
   if (p?.ship?.health === 0) reason = 'Loď je vrak. Nouzovou opravu najdeš vpravo.';
   else if (!p?.ship || !p.location || p.leg || !b || s.deathReason || s.player.health <= 0) reason = 'Není tu živý pirátský cíl.';
-  else if (vecDistance(p.location.pos, b.enemy.pos) > SPACE_PULSE.range) reason = 'Cíl je mimo dosah24. Přibliž se běžným řízením.';
-  else if (p.ship.energy < SPACE_PULSE.energy) reason = 'Pulz potřebuje3 energie. Zastavení dobíjí solár.';
-  else if (b.lastShot && p.elapsed - b.lastShot.at < SPACE_PULSE.interval - 1e-8) reason = 'Pulz se dobíjí0,65s.';
+  else if (vecDistance(p.location.pos, b.enemy.pos) > SPACE_PULSE.range) reason = 'Cíl je mimo dosah 24. Přibliž se běžným řízením.';
+  else if (p.ship.energy < SPACE_PULSE.energy) reason = 'Pulz potřebuje 3 energie. Zastavení dobíjí solár.';
+  else if (b.lastShot && p.elapsed - b.lastShot.at < SPACE_PULSE.interval - 1e-8) reason = 'Pulz se dobíjí 0,65s.';
   return { ok: !reason, reason };
 }
 function endBattle(s: GameState, b: SpaceBattle, outcome: NonNullable<SpaceBattle['end']>['outcome']) {
   const p = s.space!; b.end = { outcome, at: p.elapsed, economyAt: b.economyAt + p.elapsed - b.start.at, health: p.ship!.health };
-  p.notice = outcome === 'won' ? 'Pirátský střep umlkl. Další signál nejdříve za90s letu; můžeš pokračovat v expedici.'
+  p.notice = outcome === 'won' ? 'Pirátský střep umlkl. Další signál nejdříve za 90s letu; můžeš pokračovat v expedici.'
     : outcome === 'lost' ? 'Loď je vrak. Kabina i náklad přežily; spusť12s nouzovou opravu. Potom doletíš k placenému servisu.'
-    : 'Ústup z pirátského boje. Odolnost a náklad zůstávají; další signál nejdříve za90s letu.';
+    : 'Ústup z pirátského boje. Odolnost a náklad zůstávají; další signál nejdříve za 90s letu.';
   finishWarBattle(s, b);
   finishEventBattle(s, b);
   finishCoreBattle(s, b);

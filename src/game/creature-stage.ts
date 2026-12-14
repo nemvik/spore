@@ -221,6 +221,16 @@ function hit(s: GameState, c: Creature, damage: number, onKill: OnKill, stagger 
   if (c.health <= 0) onKill(c, true);
 }
 
+/** A clean chain opens an optional echo beat after the longest social recharge
+ * (2.2 s). The existing twelve-second clock is both saved and replayed; a late
+ * correct reply still earns its full ordinary value, without a timing penalty. */
+export function socialBeat(e: NonNullable<CreatureStageState['encounter']>) {
+  if (e.round<1 || e.mistakes) return 'quiet';
+  const elapsed=12-e.remaining;
+  return elapsed<2.25?'listen':elapsed<4?'echo':'quiet';
+}
+export const ECHO_BONUS=.75;
+
 export function performSpeciesAction(s: GameState, action: SpeciesAction, selection: FeedSelection | null | undefined, onKill: OnKill): boolean {
   const life = activeCreatureStage(s); if (!life || s.deathReason || s.player.health <= 0) return false;
   const availability = speciesActionAvailability(s, action, selection);
@@ -236,10 +246,11 @@ export function performSpeciesAction(s: GameState, action: SpeciesAction, select
     if (success) {
       const pack = nearbyPack(s, target.pos);
       if (life.discovery && pack.length) life.discovery.socialAssists = Math.min(1_000_000_000, life.discovery.socialAssists + 1);
-      e.progress += ability.power + (preferred[nest.species] === action ? .35 : 0) + pack.length * .35; e.round++; e.remaining = 12;
+      const echo=socialBeat(e)==='echo';
+      e.progress += ability.power + (echo ? ECHO_BONUS : 0) + (preferred[nest.species] === action ? .35 : 0) + pack.length * .35; e.round++; e.remaining = 12;
       nest.relationship = Math.min(59, nest.relationship + 10);
       if (e.progress >= socialGoal(s, target.id)) { resolveAlpha(s, target.id); nest.relationship = 80; life.encounter = null; resolveNest(s, nest, 'friend'); }
-      else { e.requested = requestFor(s, nest, e.round); notice(s, `${pack.length ? `Smečka pomáhá (+${pack.length}). ` : ''}Dobrá odpověď · nyní ${SPECIES_ACTION_LABELS[e.requested]}.`); }
+      else { e.requested = requestFor(s, nest, e.round); notice(s, `${pack.length ? `Smečka pomáhá (+${pack.length}). ` : ''}${echo?'V rytmu! +0,75':'Dobrá odpověď'} · nyní ${SPECIES_ACTION_LABELS[e.requested]}.`); }
     } else {
       e.mistakes++; nest.relationship = Math.max(-40, nest.relationship - 10); e.remaining = 12;
       notice(s, `Jiný projev · čeká ${SPECIES_ACTION_LABELS[e.requested]}. ${e.mistakes}/3 omylů.`);

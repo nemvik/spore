@@ -8,7 +8,7 @@ import { emptyPlanet } from '../src/game/era-types';
 import { ecologyTaxon } from '../src/game/ecology-catalog';
 import { speciesById } from '../src/game/content';
 import { buildMachine, createMachines } from '../src/game/machines';
-import { biomeLife, createPlanet } from '../src/game/planet';
+import { biomeLife, createPlanet, planetVehicle } from '../src/game/planet';
 import { groundHeight } from '../src/game/random';
 import { createGame } from '../src/game/simulation';
 import { createTribe } from '../src/game/tribe';
@@ -62,7 +62,9 @@ describe('planet biological presentation', () => {
     const s = fixture(), saved = JSON.stringify(s), view = new PlanetPresentation();
     try {
       view.update(s, 7, true);
-      expect(view.group.visible).toBe(true); expect(view.group.children).toHaveLength(21);
+      expect(view.group.visible).toBe(true);
+      expect(view.group.children.filter(child => child.name !== 'planet-bearing')).toHaveLength(21);
+      expect(view.group.children.filter(child => child.name === 'planet-bearing')).toHaveLength(1);
       for (const biome of s.planet.biomes) {
         const group = view.group.getObjectByName(`planet-biome-${biome.id}`)!;
         expect(group.userData.support).toBe(biomeLife(s, biome).support);
@@ -77,6 +79,23 @@ describe('planet biological presentation', () => {
       for (const mother of s.planet.nursery.sources) expect(view.group.getObjectByName(`planet-mother-${mother.resourceId}`)!.userData.key).toBe(mother.key);
       expect(meshes(view.group).every(node => !node.name.startsWith('machine-') && !node.name.startsWith('resource-'))).toBe(true);
       expect(JSON.stringify(s)).toBe(saved);
+    } finally { view.dispose(); }
+  });
+
+  it('retains a single read-only fringe per supported biome and suppresses it at low quality or after root loss', () => {
+    const s = fixture(), view = new PlanetPresentation(), saved = JSON.stringify(s);
+    try {
+      const get = () => view.group.getObjectByName('planet-biome-1')?.getObjectByName('biome-fringe') as THREE.Mesh | undefined;
+      view.update(s, 0, true, 'low'); expect(get()).toBeUndefined();
+      view.update(s, 1, true, 'medium'); const first = get()!;
+      expect(first.visible).toBe(true);
+      view.update(s, 2, false, 'low'); expect(get()!.visible).toBe(false);
+      view.update(s, 3, false, 'high'); expect(get()).toBe(first); expect(first.visible).toBe(true);
+      expect(JSON.stringify(s)).toBe(saved);
+      s.world.resources = s.world.resources.filter(item => item.id !== s.planet.stabilizers[0].site.plantedId);
+      view.update(s, 4); expect(get()!.visible).toBe(false);
+      const released = vi.spyOn(first.geometry, 'dispose');
+      view.dispose(); expect(released).toHaveBeenCalledTimes(1);
     } finally { view.dispose(); }
   });
 
@@ -220,4 +239,26 @@ describe('planet biological presentation', () => {
       view.update({ ...s, planet: undefined }, 4); expect(view.group.visible).toBe(false); expect(view.group.children).toHaveLength(0);
     } finally { view.dispose(); }
   });
+});
+
+it('uses a single ground compass for the selected habitat without steering the actual vehicle', () => {
+  const s = fixture(), view = new PlanetPresentation(), vehicle = planetVehicle(s)!;
+  const home = s.planet.nursery.pos, biome = s.planet.biomes[0];
+  Object.assign(vehicle.pos, home, { x: home.x - 12 });
+  const start = JSON.stringify(s);
+  view.update(s, 1, true, 'low', 0);
+  const marker = view.group.getObjectByName('planet-bearing') as THREE.Mesh;
+  const points = marker.geometry.getAttribute('position');
+  expect(points.getX(9)).toBeGreaterThan(points.getX(3));
+  expect(points.getZ(9)).toBeCloseTo(home.z);
+  expect(points.getY(9)).toBeGreaterThan(groundHeight(points.getX(9), points.getZ(9), 2));
+  expect(JSON.stringify(s)).toEqual(start);
+  Object.assign(vehicle.pos, biome.pos, { z: biome.pos.z + 12 });
+  view.update(s, 2, true, 'medium', biome.id);
+  expect(view.group.getObjectByName('planet-bearing')).toBe(marker);
+  expect(points.getZ(9)).toBeLessThan(points.getZ(3));
+  Object.assign(vehicle.pos, biome.pos); view.update(s, 3);
+  expect(marker.visible).toBe(false);
+  const dispose = vi.spyOn(marker.geometry, 'dispose');
+  view.dispose(); expect(dispose).toHaveBeenCalledOnce();
 });

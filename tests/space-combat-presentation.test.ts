@@ -305,3 +305,50 @@ describe('D3a reusable combat model and saved effects', () => {
     } finally { view.dispose(); }
   });
 });
+
+describe('pilot range and charge dial', () => {
+  it('reflects actual danger, cooldown, rollback, reduced motion and retreat', () => {
+    const { s,p,battle }=started(), view=new SpaceCombatView(), offset=new THREE.Vector3(), ship=new THREE.Vector3();
+    try {
+      const dial = view.group.getObjectByName('space-encounter-dial') as THREE.Mesh<THREE.PlaneGeometry,THREE.ShaderMaterial>;
+      const u=dial.material.uniforms;
+      view.sync(p,offset,ship,false);
+      expect(dial.visible).toBe(true);
+      expect(u.health.value).toBe(1); expect(u.charge.value).toBe(1);
+      expect(u.threat.value).toBe(0);
+      expect(fireSpacePulse(s)).toBe(true);
+      view.sync(p,offset,ship,false);
+      expect(u.hit.value).toBe(1); expect(u.health.value).toBeCloseTo(.8);
+      expect(u.charge.value).toBe(0);
+      view.sync(p,offset,ship,true);
+      expect(u.hit.value).toBe(0);
+      p.elapsed-=.01;
+      view.sync(p,offset,ship,false);
+      expect(u.hit.value).toBe(0);
+      p.elapsed+=.01;
+      frames(s,.9);
+      view.sync(p,offset,ship,false);
+      expect(u.charge.value).toBe(1); expect(u.threat.value).toBe(1);
+      expect(dial.position.toArray()).toEqual([battle.enemy.pos.x,battle.enemy.pos.y,battle.enemy.pos.z]);
+      expect(changeSpaceScale(s,'down')).toBe(true);
+      view.sync(p,offset,ship,false); expect(dial.visible).toBe(false);
+    } finally { view.dispose(); }
+  });
+
+  it('keeps separation readable when retreating toward a distant beacon', () => {
+    const {s,p,battle}=started(), view=new SpaceRenderer(), context=sceneRenderer();
+    try {
+      view.render(context.renderer,s,0,.55,25,true);
+      const near=view.cameraState();
+      p.location!.pos.x=-65;
+      const snapshot=JSON.stringify(s);
+      view.render(context.renderer,s,0,.55,25,true);
+      const far=view.cameraState();
+      const depth=(state:typeof far)=>new THREE.Vector3().fromArray(state.position).distanceTo(new THREE.Vector3().fromArray(state.focus));
+      expect(depth(near)).toBeCloseTo(43);
+      expect(depth(far)).toBeGreaterThan(100);
+      expect(far.focus[0]).toBeCloseTo((battle.enemy.pos.x-65)*.5);
+      expect(JSON.stringify(s)).toEqual(snapshot);
+    } finally { view.dispose(); }
+  });
+});

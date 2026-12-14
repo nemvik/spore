@@ -1,7 +1,13 @@
 import * as THREE from 'three';
-import type { Landmark, Obstacle, Patch, Stage, World } from '../game/types';
+import type { Landmark, Obstacle, Patch, Settings, Stage, World } from '../game/types';
 import { groundHeight } from '../game/random';
 import type { ClimateView } from '../game/climate';
+import { cradleIris } from './cell-bloom';
+import { prepareCellWater } from './cell-optics';
+import { ReefGardens } from './reef-gardens';
+import { wovenNest } from './woven-nest';
+import { CreatureCoast, coastObstacle } from './creature-coast';
+import { ReefLight, pleatReefFan, shadeReefGrowth } from './reef-light';
 
 /** Original procedural scenery. All positions are deterministic functions of the seed. */
 export const HABITAT_PALETTES = [
@@ -44,6 +50,9 @@ type HabitatData = {
   oases: OasisRecord[];
   oasisGeometry: THREE.BufferGeometry | null;
   rootPockets: RootPocketRecord[];
+  reefLight: ReefLight | null;
+  gardens?: ReefGardens;
+  coast: CreatureCoast | null;
   floorUniforms: FloorUniforms;
 };
 
@@ -145,7 +154,8 @@ function ribbon(height: number, width: number, phase: number): THREE.BufferGeome
 }
 
 function floor(world: World, parent: THREE.Group, data: HabitatData): void {
-  const geometry = new THREE.PlaneGeometry(600, 600, 94, 94);
+  // Finer coast grid keeps contact shadows, footholds and stems on the hillside.
+  const geometry = data.coast?.ground() ?? new THREE.PlaneGeometry(600, 600, 94, 94);
   geometry.rotateX(-Math.PI / 2);
   const positions = geometry.getAttribute('position');
   const colors: number[] = [];
@@ -154,6 +164,7 @@ function floor(world: World, parent: THREE.Group, data: HabitatData): void {
   const sand = new THREE.Color(0xa99c74);
   const patchColors = world.patches.map(patch => new THREE.Color(patch.color));
   const color = new THREE.Color();
+  const shade = new THREE.Color(0x195352), amber = new THREE.Color(0xbbae4b);
   for (let i = 0; i < positions.count; i++) {
     const x = positions.getX(i), z = positions.getZ(i);
     const h = terrainHeight(x, z, world.stage);
@@ -166,12 +177,26 @@ function floor(world: World, parent: THREE.Group, data: HabitatData): void {
       color.lerp(patchColors[patchIndex], influence * 0.17);
     }
     if (world.stage === 2) color.lerp(sand, THREE.MathUtils.smoothstep(z, 35, 62) * 0.83);
+    if (data.coast) {
+      // Occlusion and directed pools of amber light survive the low shadow preset.
+      const moss = .5 + .21*Math.sin(.53*x + Math.sin(.22*z)) + .29*Math.cos(.42*z + .29*x);
+      const sun = THREE.MathUtils.smoothstep(moss + grain,.33,.92);
+      color.lerp(shade, .78).lerp(amber, sun*.78);
+      for (const o of world.obstacles) {
+        const dx = x-o.pos.x-o.height*.3, dz = z-o.pos.z-o.height*.46;
+        if (Math.abs(dx) >= 1.9*o.radius || Math.abs(dz) >= 1.9*o.radius) continue;
+        const d = Math.hypot(dx,dz);
+        color.multiplyScalar(.32 + .68*THREE.MathUtils.smoothstep(d,.2*o.radius,1.9*o.radius));
+      }
+    }
     colors.push(color.r, color.g, color.b);
   }
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
+  data.coast?.finishGround(geometry);
   const floorMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0.02 });
-  {
+  if (data.reefLight) data.reefLight.finishFloor(floorMaterial);
+  else {
     // World-space interference makes quiet mineral veins and caustic grain without
     // texture assets, added meshes, or geometry tessellation at texture resolution.
     floorMaterial.onBeforeCompile = shader => {
@@ -196,6 +221,22 @@ function floor(world: World, parent: THREE.Group, data: HabitatData): void {
           float vein = pow(1.0 - abs(sin(floorPoint.x * 0.092 + sin(floorPoint.y * 0.081) * 2.4)), 32.0);
           float grain = fract(sin(dot(floor(floorPoint * 4.0), vec2(12.9898, 78.233))) * 43758.5453);
           ${world.stage < 2 ? 'diffuseColor.rgb *= 0.94 + grain * 0.035 + caustic * 0.11 - vein * 0.075;' : `
+            ${data.coast ? `
+              float mottling = sin(floorPoint.x*1.7 + 1.1*sin(floorPoint.y*4.11))
+                             * cos(floorPoint.y*2.7 + 1.5*sin(floorPoint.x*3.22));
+              float pin = fract(sin(dot(floor(floorPoint * 27.), vec2(12.9898, 78.233))) * 43758.5453);
+              diffuseColor.rgb *= .93 + .25*mottling + .17*pin - .08*vein;
+              diffuseColor.rgb += vec3(.064,.037,.014)*pow(abs(mottling),6.);
+            ` : `
+              // At command scale pick out warm clearings and cool gullies.
+              // Apply before drought, oasis and water so live climate always wins.
+              float glade = smoothstep(-.55, .82, waveA * .61 + waveB * .52 + (grain-.5) * .17);
+              vec3 shade = diffuseColor.rgb * vec3(.32, .62, .83) + vec3(.004,.012,.014);
+              vec3 openSoil = diffuseColor.rgb * vec3(1.30,1.16,.83);
+              diffuseColor.rgb = mix(shade,openSoil,glade);
+              float field = sin(floorPoint.x * 2.3 + waveB * 6.) * cos(floorPoint.y * 1.7 + waveA * 8.);
+              diffuseColor.rgb *= .90 + grain * .22 + field * .09;
+            `}
             float soilStress = lumavoraDrought * 0.45;
             for (int n = 0; n < 3; n++) {
               vec4 climatePatchValue = lumavoraClimatePatches[n];
@@ -217,9 +258,11 @@ function floor(world: World, parent: THREE.Group, data: HabitatData): void {
           `}
         `);
     };
-    floorMaterial.customProgramCacheKey = () => `lumavora-climate-floor-v3-stage-${world.stage}`;
+    floorMaterial.customProgramCacheKey = () => `lumavora-climate-floor-v3-stage-${world.stage}-${!!data.coast}`;
   }
-  mesh(geometry, floorMaterial, parent);
+  if (world.stage === 0) prepareCellWater(floorMaterial, parent, hash(world.seed, 9871) * 30);
+  const terrain = mesh(geometry, floorMaterial, parent);
+  if (data.coast) terrain.name = 'coastal-ground';
 
   if (world.stage > 0) {
     const water = mesh(new THREE.PlaneGeometry(600, world.stage === 2 ? 320 : 600, 1, 1),
@@ -363,6 +406,7 @@ function patchFlora(world: World, patch: Patch, data: HabitatData, parent: THREE
         mesh(combine(blooms), tips, node);
       }
     }
+    if (world.stage === 1) shadeReefGrowth(node);
     parent.add(node);
     data.flora.push({ node, patch: patch.id, phase: hash(world.seed, key + 9) * Math.PI * 2, scale });
   }
@@ -429,7 +473,7 @@ function shelfGeometry(radius: number, height: number, phase: number): THREE.Buf
   return geometry;
 }
 
-function obstacle(world: World, rock: Obstacle, parent: THREE.Group): void {
+function obstacle(world: World, rock: Obstacle, parent: THREE.Group, coast: CreatureCoast | null): void {
   const node = new THREE.Group();
   node.position.set(rock.pos.x, rock.pos.y, rock.pos.z);
   node.userData.obstacleId = rock.id;
@@ -445,13 +489,26 @@ function obstacle(world: World, rock: Obstacle, parent: THREE.Group): void {
     const body = mesh(shelfGeometry(r, h, phase), top, node);
     body.material = [top, underside]; body.name = 'shelf-body';
   } else if (rock.kind === 'tree') {
-    const trunk = tube([new THREE.Vector3(), new THREE.Vector3(r * 0.13, h * 0.45, 0), new THREE.Vector3(-r * 0.08, h * 0.76, r * 0.06)], Math.min(r * 0.28, 0.55), 12);
+    const trunk = tube([new THREE.Vector3(), new THREE.Vector3(r * 0.13, h * 0.45, 0), new THREE.Vector3(-r * 0.08, h * (coast ? .95 : .76), r * 0.06)], Math.min(r * 0.28, 0.55), 12);
     const roots: Piece[] = [{ geometry: trunk }];
     for (let i = 0; i < 5; i++) {
       const a = i * Math.PI * 0.4;
       roots.push({ geometry: tube([new THREE.Vector3(Math.cos(a) * r * 0.85, 0.08, Math.sin(a) * r * 0.85), new THREE.Vector3(Math.cos(a) * r * 0.4, h * 0.11, Math.sin(a) * r * 0.4), new THREE.Vector3(0, h * 0.27, 0)], r * 0.1, 7) });
     }
-    mesh(combine(roots), material(0x435a50, 0.035), node);
+    const barkCount = coast ? roots.reduce((n, r) => n + r.geometry.getIndex()!.count, 0) : 0;
+    if(coast){
+      for(let i=0;i<8;i++){
+        const a=phase+i*.7854, span=.5+.4*hash(world.seed,137*i+rock.id);
+        const x=Math.cos(a)*r*.60,z=Math.sin(a)*r*.60;
+        const tip=new THREE.Vector3(x*.92,h*(.78-span*.40),z*.92);
+        roots.push({geometry:tube([new THREE.Vector3(-r*.08,h*.81,r*.06),
+          new THREE.Vector3(x*.78,h*.87,z*.78),new THREE.Vector3(x,h*.75,z),tip],r*.016,9)});
+        const bud=new THREE.SphereGeometry(r*.054,7,5).scale(1,2.4,1).translate(tip.x,tip.y,tip.z);
+        roots.push({geometry:bud});
+      }
+    }
+    const tree = mesh(combine(roots), material(0x435a50, 0.035), node);
+    coast?.trimVines(tree, rock, barkCount);
     const caps: Piece[] = [];
     for (let i = 0; i < 3; i++) {
       const cap = canopy(r * (0.85 - i * 0.13), h * (0.055 + hash(world.seed, rock.id + i) * .035), 9 + (rock.id % 4));
@@ -466,7 +523,9 @@ function obstacle(world: World, rock: Obstacle, parent: THREE.Group): void {
       const a = phase + i * Math.PI * 2 / branchCount, reach = r * (.36 + hash(world.seed, rock.id * 31 + i) * .25), top = h * (0.48 + hash(world.seed, rock.id * 17 + i) * 0.40);
       const tip = new THREE.Vector3(Math.cos(a) * reach, top, Math.sin(a) * reach);
       branches.push({ geometry: tube([new THREE.Vector3(0, 0.05, 0), new THREE.Vector3(tip.x * 0.65, top * 0.55, tip.z * 0.65), tip], r * 0.09, 9) });
-      const g = canopy(r * (0.30 + hash(world.seed, rock.id * 11 + i) * .10), Math.min(r * .22, h * .04), 7 + i % 3);
+      const radius = r * (0.30 + hash(world.seed, rock.id * 11 + i) * .10);
+      const g = canopy(radius, Math.min(r * .22, h * .04), 7 + i % 3);
+      if (world.stage === 1) pleatReefFan(g, radius, a);
       g.rotateZ(Math.sin(phase + i) * .17); g.rotateY(a); g.translate(tip.x, tip.y, tip.z); fans.push({ geometry: g });
     }
     mesh(combine(branches), material(world.stage === 0 ? 0x465d69 : 0x406b70, 0.025), node);
@@ -479,7 +538,7 @@ function obstacle(world: World, rock: Obstacle, parent: THREE.Group): void {
     node.userData.sceneryForm = form;
     const rings = 22, sides = form === 1 ? 24 : 32;
     const positions: number[] = [], colors: number[] = [], indices: number[] = [];
-    const dark = new THREE.Color([0x254c46,0x294955,0x353f53][form]), light = new THREE.Color([0x557360,0x647c81,0x666a7b][form]), shade = new THREE.Color();
+    const dark = new THREE.Color([0x10293d,0x15233c,0x241e46][form]), light = new THREE.Color([0x0dc193,0x2cabed,0x876bdf][form]), shade = new THREE.Color();
     const lobes = form === 0 ? 3 : form === 1 ? 6 : 4;
     const shellPoint = (t: number, a: number): THREE.Vector3 => {
       const pole = t === 0 || t === 1;
@@ -501,7 +560,12 @@ function obstacle(world: World, rock: Obstacle, parent: THREE.Group): void {
         const point = shellPoint(t, a);
         positions.push(point.x, point.y, point.z);
         const rib = Math.pow(0.5 + 0.5 * Math.cos(a * lobes + phase + t), 5);
-        shade.copy(dark).lerp(light, 0.13 + t * 0.19 + rib * 0.24 + Math.sin(t * 38 + a * 2) * 0.035);
+        // Coloured mineral strata baked once; camera-fade material clones
+        // inherit vertex colours without a second shader or extra geometry.
+        const layer = .5 + .5 * Math.sin(t * 38 + a * 2 + phase);
+        const band = .5 + .5 * Math.cos(t * 15 + Math.sin(a * lobes + phase) * .9);
+        shade.copy(dark).lerp(light, .025 + .19 * Math.pow(t, 3) + .11 * rib
+          + .06 * layer + .32 * Math.pow(band, 5) * (.2 + t * t));
         colors.push(shade.r, shade.g, shade.b);
         if (j < rings && i < sides) {
           const b = j * (sides + 1) + i;
@@ -513,7 +577,7 @@ function obstacle(world: World, rock: Obstacle, parent: THREE.Group): void {
     shell.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     shell.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     shell.setIndex(indices); shell.computeVertexNormals();
-    mesh(shell, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.025 }), node);
+    mesh(shell, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.47, metalness: 0.095 }), node);
     const etchings: Piece[] = [];
     for (let j = 0; j < 3; j++) {
       const points: THREE.Vector3[] = [];
@@ -523,7 +587,7 @@ function obstacle(world: World, rock: Obstacle, parent: THREE.Group): void {
       }
       etchings.push({ geometry: tube(points, r * 0.01, 16) });
     }
-    mesh(combine(etchings), material([0x597968,0x759192,0x777e91][form], 0.035), node);
+    mesh(combine(etchings), material([0x00d3d8,0x28bfff,0x996efa][form], 0.24), node);
   } else {
     const layers: Piece[] = [];
     for (let i = 0; i < 4; i++) {
@@ -536,6 +600,7 @@ function obstacle(world: World, rock: Obstacle, parent: THREE.Group): void {
     const cap = canopy(r * 0.48, h * 0.03, 9); cap.translate(0, h * 0.96, 0);
     mesh(cap, material(world.stage === 2 ? 0x8a9a6e : 0x578979, 0.04), node);
   }
+  if(coast) coastObstacle(node,rock,phase);
   // Soft tube ends and membrane ribs must not extend outside the physics cylinder.
   node.traverse(child => {
     if (!(child instanceof THREE.Mesh)) return;
@@ -549,6 +614,7 @@ function obstacle(world: World, rock: Obstacle, parent: THREE.Group): void {
     geometry.computeVertexNormals();
     geometry.computeBoundingSphere();
   });
+  if (world.stage === 1 && rock.kind === 'coral') shadeReefGrowth(node);
   parent.add(node);
 }
 
@@ -596,19 +662,32 @@ function landmark(world: World, mark: Landmark, data: HabitatData, parent: THREE
   let water: THREE.Mesh | null = null;
   if (mark.kind === 'nest') {
     const ribs: Piece[] = [];
-    for (let i = 0; i < 9; i++) {
-      const a = i * Math.PI * 2 / 9;
-      const front = THREE.MathUtils.smoothstep(Math.sin(a), -0.2, 0.65);
-      const lip = 1.5 * (1 - front) + 0.24 * front;
-      ribs.push({ geometry: tube([
-        new THREE.Vector3(Math.cos(a) * 3.1, 0, Math.sin(a) * 3.1),
-        new THREE.Vector3(Math.cos(a + 0.12) * 2.65, 0.1, Math.sin(a + 0.12) * 2.65),
-        new THREE.Vector3(Math.cos(a + 0.24) * 2.3, lip * 0.45, Math.sin(a + 0.24) * 2.3),
-        new THREE.Vector3(Math.cos(a + 0.35) * 2.55, lip, Math.sin(a + 0.35) * 2.55),
-      ], 0.075, 12) });
+    if (world.stage < 2) {
+      const iris = mesh(cradleIris(world.stage === 1), new THREE.MeshStandardMaterial({
+        vertexColors: true, roughness: .32, side: THREE.DoubleSide,
+      }), node);
+      iris.raycast = () => {}; // petals have never blocked feeding
+      iris.name = 'cradle-iris';
+      if (world.stage === 1) iris.position.y = .87;
     }
-    mesh(combine(ribs), structural, node);
-    const petals = canopy(2.15, 0.14, 18); mesh(petals, material(tone, 0.12, 0.32), node);
+    if (data.coast) {
+      // A low weave marks home without hiding the hatchlings.
+      node.add(wovenNest(node.position, true));
+    } else if (world.stage === 2) {
+      for (let i = 0; i < 9; i++) {
+        const a = i * Math.PI * 2 / 9;
+        const front = THREE.MathUtils.smoothstep(Math.sin(a), -0.2, 0.65);
+        const lip = 1.5 * (1 - front) + 0.24 * front;
+        ribs.push({ geometry: tube([
+          new THREE.Vector3(Math.cos(a) * 3.1, 0, Math.sin(a) * 3.1),
+          new THREE.Vector3(Math.cos(a + 0.12) * 2.65, 0.1, Math.sin(a + 0.12) * 2.65),
+          new THREE.Vector3(Math.cos(a + 0.24) * 2.3, lip * 0.45, Math.sin(a + 0.24) * 2.3),
+          new THREE.Vector3(Math.cos(a + 0.35) * 2.55, lip, Math.sin(a + 0.35) * 2.55),
+        ], 0.075, 12) });
+      }
+      mesh(combine(ribs), structural, node);
+      mesh(canopy(2.15, .14, 18), material(tone, .12, .32), node);
+    }
   } else if (mark.kind === 'gate') {
     const reeds: Piece[] = [];
     for (const side of [-1, 1]) {
@@ -648,7 +727,15 @@ function landmark(world: World, mark: Landmark, data: HabitatData, parent: THREE
   const heart = mesh(new THREE.OctahedronGeometry(0.45, 0), glow, node);
   heart.scale.set(0.55, 1.5, 0.55);
   heart.position.y = mark.kind === 'gate' ? 4.8 : 1.4;
-  if (mark.kind === 'nest') heart.position.z = -2.65;
+  if (mark.kind === 'nest') {
+    heart.position.z = -2.65;
+    if (world.stage < 2) {
+      heart.position.x = -1.65;
+      heart.position.z = -1.87;
+      heart.scale.multiplyScalar(.62);
+      halo.position.y = world.stage === 1 ? .46 : -.41;
+    }
+  }
   if (world.stage === 2 && mark.kind !== 'nest') oasisPlants(world, mark, node, data);
   parent.add(node);
   data.landmarks.push({ node, halo, heart, material: glow, kind: mark.kind, id: mark.id, water });
@@ -707,7 +794,7 @@ function updateRootWater(data: HabitatData, climate?: ClimateView): void {
   }
 }
 
-export function createHabitat(world: World, climate?: ClimateView): THREE.Group {
+export function createHabitat(world: World, climate?: ClimateView, coastalView = false): THREE.Group {
   const root = new THREE.Group();
   root.name = `habitat-stage-${world.stage}`;
   const moteCount = world.stage === 2 ? 75 : 115;
@@ -717,6 +804,8 @@ export function createHabitat(world: World, climate?: ClimateView): THREE.Group 
   motes.castShadow = false;
   const data: HabitatData = { flora: [], patches: new Map(), landmarks: [], motes, moteOrigins: [], stage: world.stage, lastEcology: -10,
     tidalSurface: null, oases: [], oasisGeometry: world.stage === 2 ? oasisGeometry() : null, rootPockets: [],
+    coast: coastalView && world.stage === 2 ? new CreatureCoast(world) : null,
+    reefLight: world.stage === 1 ? new ReefLight(hash(world.seed, 9871) * 30) : null,
     floorUniforms: { lumavoraDrought: { value: 0 }, lumavoraShoreline: { value: 54 },
       lumavoraClimatePatches: { value: Array.from({ length: 3 }, (_, i) => new THREE.Vector4(world.patches[i]?.center.x ?? 0, world.patches[i]?.center.z ?? 0, 0, world.patches[i]?.radius ?? 29)) },
       lumavoraOases: { value: Array.from({ length: 7 }, () => new THREE.Vector4(0, 0, 0, 0)) },
@@ -725,8 +814,11 @@ export function createHabitat(world: World, climate?: ClimateView): THREE.Group 
   };
   root.userData.habitat = data;
   floor(world, root, data);
+  if (data.coast) root.add(data.coast.group);
+  if (data.reefLight) root.add(data.reefLight.shafts);
+  if (world.stage < 2) data.gardens = new ReefGardens(world, root);
   for (const patch of world.patches) patchFlora(world, patch, data, root);
-  for (const item of world.obstacles) obstacle(world, item, root);
+  for (const item of world.obstacles) obstacle(world, item, root, data.coast);
   for (const item of world.landmarks) landmark(world, item, data, root);
   if (world.stage === 2) rootWaterSurfaces(root, data);
   const matrix = new THREE.Matrix4();
@@ -756,11 +848,14 @@ const matrix = new THREE.Matrix4();
 const faded = new THREE.Color(0x514f43);
 const newOasisGreen = new THREE.Color(0x9fc685);
 
-export function updateHabitat(group: THREE.Group, world: World, time: number, climate?: ClimateView): void {
+export function updateHabitat(group: THREE.Group, world: World, time: number, climate?: ClimateView, quality: Settings['quality'] = 'medium'): void {
   const data = group.userData.habitat as HabitatData | undefined;
   if (!data) return;
+  data.reefLight?.update(time, quality);
+  data.gardens?.update(time, quality);
   const drought = world.stage === 2 ? unit(climate?.drought) : 0;
   const shoreline = Number.isFinite(climate?.shorelineZ) ? climate!.shorelineZ : 54;
+  data.coast?.update(time, drought, quality === 'low');
   data.floorUniforms.lumavoraDrought.value = drought;
   data.floorUniforms.lumavoraShoreline.value = shoreline;
   group.userData.drought = drought;
@@ -799,8 +894,12 @@ export function updateHabitat(group: THREE.Group, world: World, time: number, cl
   }
   for (const flora of data.flora) {
     const amplitude = data.stage === 2 ? 0.015 : 0.038;
-    flora.node.rotation.z = Math.sin(time * 0.7 + flora.phase) * amplitude;
-    flora.node.rotation.x = Math.cos(time * 0.55 + flora.phase) * amplitude * 0.6;
+    // A broad swell passes between neighbouring fronds. It never substitutes
+    // for the gameplay stream markers, and uses the reduced-motion clock.
+    const swell = data.reefLight && quality !== 'low'
+      ? Math.sin(time * 0.53 - flora.node.position.x * 0.19 + flora.node.position.z * 0.11) * 0.047 : 0;
+    flora.node.rotation.z = Math.sin(time * 0.7 + flora.phase) * amplitude + swell;
+    flora.node.rotation.x = Math.cos(time * 0.55 + flora.phase) * amplitude * 0.6 - swell * 0.4;
   }
   for (const record of data.landmarks) {
     const current = world.landmarks.find(item => item.id === record.id);
@@ -809,6 +908,11 @@ export function updateHabitat(group: THREE.Group, world: World, time: number, cl
     const charge = liveSpring?.support ?? THREE.MathUtils.clamp((current?.charge ?? 0) / (record.kind === 'spring' ? 10 : 1), 0, 1);
     record.node.userData.charge = charge;
     record.material.emissiveIntensity = 0.28 + charge * 1.3 + Math.sin(time * 1.8) * 0.08;
+    if(data.coast&&record.kind==='nest'){
+      record.halo.visible=false;
+      record.heart.position.x=-2.18;
+      record.heart.position.z=-1.52;
+    }
     record.heart.position.y = (record.kind === 'gate' ? 4.8 : 1.4) + Math.sin(time * 1.2) * 0.15;
     record.heart.rotation.y = time * 0.3;
     record.halo.scale.setScalar(1 + Math.sin(time * 1.4) * 0.035 + charge * 0.1);

@@ -2,8 +2,8 @@ const STORAGE_KEY = 'lumavora:interface';
 const TEXT_SCALES = [1, 1.15, 1.3] as const;
 const PANEL_DEFAULTS = {
   'organism-objective': true, 'organism-vitals': true, 'objective-details': false,
-  'tribe-neighbours': true, 'tribe-selection': true,
-  'machine-regions': true, 'machine-selection': true,
+  'tribe-neighbours': false, 'tribe-selection': true,
+  'machine-regions': false, 'machine-selection': true,
   'planet-vehicle': true, 'planet-community': true,
   'space-instruments': true, 'space-navigation': true,
   field: true, city: true, sailing: true, commerce: true,

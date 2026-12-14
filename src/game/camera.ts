@@ -68,12 +68,23 @@ function obstructionLength(focus:Vec3,eye:Vec3,world:World):number {
  return blocked*Math.hypot(dx,dy,dz);
 }
 
+/** At the default 25-unit orbit, frame the coast from 15 m. Keep extra
+ * throw above the default so a player can still pull back to survey a nest. */
+export function coastalCameraZoom(zoom:number):number {
+ return 15 + (zoom-25)*(zoom <= 25 ? .56 : 1.36);
+}
+
+export function coastalCamera(focus:Vec3, yaw:number, pitch:number, zoom:number, world:World):Vec3 {
+ const elevation = .21 + (pitch-.55)*(pitch < .55 ? .32 : 1.58);
+ return compositionCamera(focus, yaw, elevation, coastalCameraZoom(zoom), world, 2.5);
+}
+
 /** Keep the chosen orbit distance and bearing, lifting gently for a clearer view. */
-export function compositionCamera(focus:Vec3,yaw:number,pitch:number,zoom:number,world:World):Vec3 {
+export function compositionCamera(focus:Vec3,yaw:number,pitch:number,zoom:number,world:World,minimumRise=6):Vec3 {
  let best:Vec3|null=null,bestScore=Infinity;
  for(const lift of [0,.12,.24,.36]){
   const elevation=Math.min(1.15,pitch+lift);
-  const requested={x:focus.x+Math.sin(yaw)*zoom*Math.cos(elevation),y:focus.y+Math.max(6,zoom*Math.sin(elevation)),z:focus.z+Math.cos(yaw)*zoom*Math.cos(elevation)};
+  const requested={x:focus.x+Math.sin(yaw)*zoom*Math.cos(elevation),y:focus.y+Math.max(minimumRise,zoom*Math.sin(elevation)),z:focus.z+Math.cos(yaw)*zoom*Math.cos(elevation)};
   // Start lifting before the eye reaches a trunk so entering its padding does
   // not cause a sudden upward correction during ordinary movement or orbiting.
   let height=requested.y;
