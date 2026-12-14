@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Landmark, Obstacle, Patch, Stage, World } from '../game/types';
 import { groundHeight } from '../game/random';
 import type { ClimateView } from '../game/climate';
+import { prepareCellWater, tintCellNest } from './cell-optics';
 
 /** Original procedural scenery. All positions are deterministic functions of the seed. */
 export const HABITAT_PALETTES = [
@@ -219,6 +220,7 @@ function floor(world: World, parent: THREE.Group, data: HabitatData): void {
     };
     floorMaterial.customProgramCacheKey = () => `lumavora-climate-floor-v3-stage-${world.stage}`;
   }
+  if (world.stage === 0) prepareCellWater(floorMaterial, parent, hash(world.seed, 9871) * 30);
   mesh(geometry, floorMaterial, parent);
 
   if (world.stage > 0) {
@@ -479,7 +481,7 @@ function obstacle(world: World, rock: Obstacle, parent: THREE.Group): void {
     node.userData.sceneryForm = form;
     const rings = 22, sides = form === 1 ? 24 : 32;
     const positions: number[] = [], colors: number[] = [], indices: number[] = [];
-    const dark = new THREE.Color([0x254c46,0x294955,0x353f53][form]), light = new THREE.Color([0x557360,0x647c81,0x666a7b][form]), shade = new THREE.Color();
+    const dark = new THREE.Color([0x10293d,0x15233c,0x241e46][form]), light = new THREE.Color([0x59b7a3,0x78a9c5,0xa595d9][form]), shade = new THREE.Color();
     const lobes = form === 0 ? 3 : form === 1 ? 6 : 4;
     const shellPoint = (t: number, a: number): THREE.Vector3 => {
       const pole = t === 0 || t === 1;
@@ -501,7 +503,12 @@ function obstacle(world: World, rock: Obstacle, parent: THREE.Group): void {
         const point = shellPoint(t, a);
         positions.push(point.x, point.y, point.z);
         const rib = Math.pow(0.5 + 0.5 * Math.cos(a * lobes + phase + t), 5);
-        shade.copy(dark).lerp(light, 0.13 + t * 0.19 + rib * 0.24 + Math.sin(t * 38 + a * 2) * 0.035);
+        // Coloured mineral strata baked once; camera-fade material clones
+        // inherit vertex colours without a second shader or extra geometry.
+        const layer = .5 + .5 * Math.sin(t * 38 + a * 2 + phase);
+        const band = .5 + .5 * Math.cos(t * 15 + Math.sin(a * lobes + phase) * .9);
+        shade.copy(dark).lerp(light, .025 + .19 * Math.pow(t, 3) + .11 * rib
+          + .06 * layer + .32 * Math.pow(band, 5) * (.2 + t * t));
         colors.push(shade.r, shade.g, shade.b);
         if (j < rings && i < sides) {
           const b = j * (sides + 1) + i;
@@ -513,7 +520,7 @@ function obstacle(world: World, rock: Obstacle, parent: THREE.Group): void {
     shell.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     shell.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     shell.setIndex(indices); shell.computeVertexNormals();
-    mesh(shell, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.025 }), node);
+    mesh(shell, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.47, metalness: 0.095 }), node);
     const etchings: Piece[] = [];
     for (let j = 0; j < 3; j++) {
       const points: THREE.Vector3[] = [];
@@ -523,7 +530,7 @@ function obstacle(world: World, rock: Obstacle, parent: THREE.Group): void {
       }
       etchings.push({ geometry: tube(points, r * 0.01, 16) });
     }
-    mesh(combine(etchings), material([0x597968,0x759192,0x777e91][form], 0.035), node);
+    mesh(combine(etchings), material([0x609789,0x69a4c4,0x948aca][form], 0.09), node);
   } else {
     const layers: Piece[] = [];
     for (let i = 0; i < 4; i++) {
@@ -608,7 +615,10 @@ function landmark(world: World, mark: Landmark, data: HabitatData, parent: THREE
       ], 0.075, 12) });
     }
     mesh(combine(ribs), structural, node);
-    const petals = canopy(2.15, 0.14, 18); mesh(petals, material(tone, 0.12, 0.32), node);
+    const petals = canopy(2.15, 0.14, 18);
+    const petalMaterial = material(tone, 0.12, 0.32);
+    if (world.stage === 0) tintCellNest(petals, petalMaterial, structural);
+    mesh(petals, petalMaterial, node);
   } else if (mark.kind === 'gate') {
     const reeds: Piece[] = [];
     for (const side of [-1, 1]) {
