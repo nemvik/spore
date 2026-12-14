@@ -1,7 +1,10 @@
 import { resolveCreatureAnatomy, type CreatureAnatomy } from '../game/creature-anatomy';
 import type { CreatureGenome } from '../game/types';
 import type { Settings, Stage } from '../game/types';
-import { midiFrequency, musicPhrase, type MusicPhrase, type ScoreNote } from './music-score';
+import { musicPhrase, type MusicPhrase, type ScoreMood } from './music-score';
+import { playNote } from './music-voices';
+import { SoundEffects, type SfxCue } from './sfx';
+import { AcousticPalette, glide, masterOutput, ScoreRoom } from './sound-room';
 export interface CreatureVoiceRecipe { wave: OscillatorType; frequency: number; gain: number; duration: number; endFrequency?: number }
 /** One deterministic prescription for both world and practice voices. */
 export function creatureVoiceRecipe(g: CreatureGenome, derived?: CreatureAnatomy): CreatureVoiceRecipe | null {
@@ -33,116 +36,220 @@ export class CreatureCommunicationObserver {
   return creatureVoiceRecipe(g,derived);
  }
 }
-/** Original synthesised score. All oscillators are local Web Audio, no downloads. */
+/** The simulation emits facts. Music uses an independent, monotonic clock:
+ * cue changes never reset meter and cannot influence a save, replay or RNG. */
 export class Soundscape {
- private context:AudioContext|null=null;private master:GainNode|null=null;private ambient:GainNode|null=null;private effects:GainNode|null=null;private settings:Settings;
- private musicInput:GainNode|null=null;
- private musicTimer:ReturnType<typeof setInterval>|null=null;
- private musicNotes=new Set<OscillatorNode>();
- private musicRestart=false;
- private musicStage:Stage=0;private paused=false;
- private phrase:MusicPhrase=musicPhrase(0);private phraseNumber=0;private phraseStart=0;private noteIndex=0;
- constructor(settings:Settings){this.settings=settings;}
- start(){
-  if(!this.context){
-   const c=this.context=new AudioContext();
-   this.master=c.createGain();this.master.connect(c.destination);
-   this.ambient=c.createGain();this.ambient.connect(this.master);
-   this.effects=c.createGain();this.effects.connect(this.master);
-   this.musicInput=c.createGain();this.musicInput.connect(this.ambient);
-   // A single quiet echo adds room to the plucked voices without feedback or
-   // infinite tails. Both dry and wet sound obey the existing ambience slider.
-   const echo=c.createDelay(1),wet=c.createGain();echo.delayTime.value=.24;wet.gain.value=.17;
-   this.musicInput.connect(echo);echo.connect(wet);wet.connect(this.ambient);
-   this.resetPhrase();
+  private context?: AudioContext;
+  private master?: GainNode;
+  private ambient?: GainNode;
+  private effects?: GainNode;
+  private duck?: GainNode;
+  private palette?: AcousticPalette;
+  private room?: ScoreRoom;
+  private outgoing?: ScoreRoom;
+  private sfx?: SoundEffects;
+  private voices = new Set<OscillatorNode>();
+  private timer?: ReturnType<typeof setInterval>;
+  private paused = false;
+  private stageId: Stage = 0;
+  private scene: ScoreMood = 'explore';
+  private mood: ScoreMood = 'explore';
+  private threats = false;
+  private dangerUntil = 0;
+  private actionUntil = 0;
+  private arrivalUntil = 0;
+  private moving = false;
+  private phrase!: MusicPhrase;
+  private phraseStart = 0;
+  private phraseNumber = 0;
+  private nextNote = 0;
+  private scheduledThrough = 0;
+  constructor(private settings: Settings) {}
+
+  /** Called by user interaction only. Lack of audio hardware/permission is
+   * never a reason to block playing, saving or opening the settings menu. */
+  start() {
+    if (!this.context) {
+      if (typeof AudioContext === 'undefined') return false;
+      try {
+        const c = this.context = new AudioContext();
+        this.master = c.createGain(); this.ambient = c.createGain(); this.effects = c.createGain();
+        masterOutput(c, this.master);
+        this.ambient.connect(this.master); this.effects.connect(this.master);
+        this.duck = c.createGain(); this.duck.connect(this.ambient);
+        this.sfx = new SoundEffects(c, this.effects);
+        this.update(this.settings);
+        if (this.paused) void c.suspend().catch(() => {});
+      } catch {
+        this.dispose();
+        return false;
+      }
+    }
+    if (!this.paused && this.context.state !== 'running') void this.context.resume().catch(() => {});
+    return true;
   }
-  if(!this.paused)void this.context.resume();
-  this.update(this.settings);
- }
- update(s:Settings){
-  this.settings=s;
-  if(this.master){this.master.gain.value=s.muted?0:s.master;this.ambient!.gain.value=s.ambience;this.effects!.gain.value=s.effects;}
-  this.syncMusic();
- }
- stage(stage:Stage){
-  if(this.musicStage===stage)return;
-  this.musicStage=stage;this.stopMusic();this.resetPhrase();this.syncMusic();
- }
- pause(paused:boolean){
-  this.paused=paused;
-  if(this.context){if(paused)void this.context.suspend();else void this.context.resume();}
-  // The Web Audio clock stops on pause, preserving notes and their position.
-  // No wall-clock queue runs while suspended, so resume never dumps old notes.
-  this.syncMusic();
- }
- private resetPhrase(){
-  this.phraseNumber=0;this.noteIndex=0;this.phrase=musicPhrase(this.musicStage);
-  this.phraseStart=(this.context?.currentTime??0)+.05;
- }
- private stopMusic(){
-  if(this.musicTimer!==null){clearInterval(this.musicTimer);this.musicTimer=null;}
-  for(const note of this.musicNotes)note.stop();
-  this.musicNotes.clear();this.musicRestart=true;
- }
- private syncMusic(){
-  if(!this.context||!this.musicInput)return;
-  if(this.settings.muted||this.settings.master<=0||this.settings.ambience<=0){this.stopMusic();this.resetPhrase();return;}
-  if(this.paused){if(this.musicTimer!==null){clearInterval(this.musicTimer);this.musicTimer=null;}return;}
-  if(this.musicTimer===null){
-   if(this.musicRestart){this.resetPhrase();this.musicRestart=false;}
-   this.scheduleMusic();this.musicTimer=setInterval(()=>this.scheduleMusic(),100);
+  update(s: Settings) {
+    this.settings = s;
+    if (!this.context) return;
+    const master = s.muted ? 0 : s.master;
+    this.master!.gain.value = master;
+    this.ambient!.gain.value = s.ambience;
+    this.effects!.gain.value = s.effects;
+    if (!master || !s.effects) this.stopEffects();
+    this.syncMusic();
   }
- }
- private scheduleMusic(){
-  if(!this.context||!this.musicInput)return;
-  const now=this.context.currentTime,horizon=now+.3;
-  // A throttled tab can miss multiple phrases. Skip them arithmetically rather
-  // than allocating all of the notes that nobody would have heard.
-  const phraseSeconds=this.phrase.beats*60/this.phrase.bpm;
-  if(now>=this.phraseStart+phraseSeconds){
-   const skipped=Math.floor((now-this.phraseStart)/phraseSeconds);
-   this.phraseNumber+=skipped;this.phraseStart+=skipped*phraseSeconds;
-   this.phrase=musicPhrase(this.musicStage,this.phraseNumber);this.noteIndex=0;
+  stage(stage: Stage, replace = false) {
+    if (this.stageId === stage && !replace) return;
+    this.stageId = stage;
+    this.dangerUntil = this.actionUntil = this.arrivalUntil = 0;
+    this.moving = this.threats = false;
+    // Entering a game from the optional title theme gets one crossfade,
+    // not a second launch of the motif before view('explore') arrives.
+    const fromTitle = replace && this.scene === 'title';
+    if (fromTitle) this.scene = 'explore';
+    this.stopEffects(); this.stopMusic((!replace || fromTitle) && !this.paused); this.syncMusic();
   }
-  for(;;){
-   if(this.noteIndex>=this.phrase.notes.length){
-    if(this.phraseStart+phraseSeconds>horizon)break;
-    this.phraseStart+=phraseSeconds;this.phrase=musicPhrase(this.musicStage,++this.phraseNumber);this.noteIndex=0;
-   }
-   const note=this.phrase.notes[this.noteIndex],at=this.phraseStart+note.beat*60/this.phrase.bpm;
-   if(at>horizon)break;
-   this.noteIndex++;
-   if(at>=now)this.scheduleNote(note,at,60/this.phrase.bpm);
+  view(scene: ScoreMood) {
+    if (this.scene === scene) return;
+    const title = scene === 'title' || this.scene === 'title';
+    this.scene = scene;
+    if (title) {
+      this.stopMusic(!this.paused); this.syncMusic();
+    }
   }
- }
- private scheduleNote(note:ScoreNote,at:number,beatSeconds:number){
-  const c=this.context!,o=c.createOscillator(),g=c.createGain();
-  const duration=note.duration*beatSeconds,frequency=midiFrequency(note.midi);
-  o.type=note.instrument==='harp'||note.instrument==='bass'?'triangle':'sine';
-  o.frequency.setValueAtTime(frequency,at);
-  if(note.instrument==='pulse')o.frequency.exponentialRampToValueAtTime(frequency*.45,at+duration);
-  const attack=note.instrument==='bass'?.035:note.instrument==='pulse'?.008:.015;
-  g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(note.gain,at+attack);
-  g.gain.exponentialRampToValueAtTime(.0001,at+duration);
-  o.connect(g);g.connect(this.musicInput!);this.musicNotes.add(o);
-  o.onended=()=>{o.disconnect();g.disconnect();this.musicNotes.delete(o);};
-  o.start(at);o.stop(at+duration+.02);
- }
- voice(recipe:CreatureVoiceRecipe|null){
-  if(!recipe||!this.context||!this.effects||this.settings.muted||this.settings.master<=0||this.settings.effects<=0)return;
-  const c=this.context,t=c.currentTime,o=c.createOscillator(),gain=c.createGain();
-  o.type=recipe.wave;o.frequency.setValueAtTime(recipe.frequency,t);
-  o.frequency.exponentialRampToValueAtTime(recipe.endFrequency??recipe.frequency*.88,t+recipe.duration);
-  gain.gain.setValueAtTime(0,t);gain.gain.linearRampToValueAtTime(recipe.gain,t+.04);
-  gain.gain.exponentialRampToValueAtTime(.0001,t+recipe.duration);
-  o.connect(gain);gain.connect(this.effects);o.onended=()=>{o.disconnect();gain.disconnect();};
-  o.start(t);o.stop(t+recipe.duration+.02);
- }
- play(event:'eat'|'hurt'|'evolve'|'bond'|'click'|'discover'|'death'|'tend'){
-  if(!this.context||!this.effects||this.settings.muted||this.settings.master<=0||this.settings.effects<=0)return;
-  const c=this.context,t=c.currentTime,notes={eat:[440,660],hurt:[150,70],evolve:[261.63,329.63,392,523.25],bond:[392,587.33,783.99],click:[520],discover:[293.66,440,587.33],death:[220,164,110],tend:[349,523,698]}[event];
-  notes.forEach((f,i)=>{const o=c.createOscillator(),g=c.createGain();o.type=event==='hurt'?'triangle':'sine';o.frequency.setValueAtTime(f,t+i*.09);o.frequency.exponentialRampToValueAtTime(f*1.02,t+i*.09+.18);g.gain.setValueAtTime(0,t+i*.09);g.gain.linearRampToValueAtTime(.10,t+i*.09+.014);g.gain.exponentialRampToValueAtTime(.001,t+i*.09+.5);o.connect(g);g.connect(this.effects!);o.onended=()=>{o.disconnect();g.disconnect();};o.start(t+i*.09);o.stop(t+i*.09+.55);});
- }
+  activity(moving: boolean, danger = false, busy = false) {
+    this.moving = moving;
+    this.threats = danger;
+    if (busy && this.context) this.actionUntil = this.context.currentTime + 2;
+    this.room?.motion(moving);
+  }
+  pause(paused: boolean) {
+    if (this.paused === paused) return;
+    this.paused = paused;
+    if (!this.context) return;
+    if (paused) {
+      this.stopEffects();
+      void this.context.suspend().catch(() => {});
+    } else void this.context.resume().catch(() => {});
+    this.syncMusic();
+  }
+  dispose() {
+    this.stopMusic(false); this.stopEffects();
+    if (this.context) void this.context.close().catch(() => {});
+    this.context = this.sfx = this.palette = undefined;
+    this.master = this.ambient = this.effects = this.duck = undefined;
+  }
+  private stopEffects() {
+    this.sfx?.stop();
+    for (const voice of this.voices) voice.stop();
+    this.voices.clear();
+    if (this.duck) {
+      this.duck.gain.cancelScheduledValues(0);
+      this.duck.gain.value = 1;
+    }
+  }
+  private stopClock() {
+    if (this.timer !== undefined) clearInterval(this.timer);
+    this.timer = undefined;
+  }
+  private stopMusic(fade: boolean) {
+    this.stopClock();
+    this.outgoing?.stop(); this.outgoing = undefined;
+    if (fade && this.room) {
+      this.outgoing = this.room; this.outgoing.fade();
+    } else this.room?.stop();
+    this.room = undefined;
+  }
+  private syncMusic() {
+    const c = this.context;
+    if (!c || !this.duck) return;
+    if (this.settings.muted || this.settings.master <= 0 || this.settings.ambience <= 0) {
+      this.stopMusic(false); return;
+    }
+    if (this.paused) { this.stopClock(); return; }
+    if (this.timer !== undefined) return;
+    if (!this.room) {
+      this.palette ??= new AcousticPalette(c);
+      this.room = new ScoreRoom(c, this.duck, this.palette, this.stageId);
+      this.room.motion(this.moving);
+      this.mood = this.currentMood(c.currentTime);
+      this.phraseNumber = this.nextNote = this.scheduledThrough = 0;
+      this.phrase = musicPhrase(this.stageId, 0, this.mood);
+      this.phraseStart = c.currentTime + .05;
+    }
+    this.scheduleMusic();
+    this.timer = setInterval(() => this.scheduleMusic(), 90);
+  }
+  private currentMood(now: number): ScoreMood {
+    if (this.scene !== 'explore') return this.scene;
+    if (this.threats || now < this.dangerUntil) return 'danger';
+    if (now < this.arrivalUntil) return 'arrival';
+    return now < this.actionUntil ? 'engaged' : 'explore';
+  }
+  private scheduleMusic() {
+    const c = this.context, room = this.room;
+    if (!c || !room || this.paused) return;
+    const now = c.currentTime, horizon = now + .44;
+    const beat = 60 / this.phrase.bpm, period = this.phrase.beats * beat;
+    const mood = this.currentMood(now);
+    // Every arrangement of one stage shares meter + tempo. Swap only music
+    // BEYOND the existing lookahead. After a stall, jump over missed bars.
+    const skip = Math.max(0, Math.floor((now - this.phraseStart) / period));
+    if (mood !== this.mood || skip) {
+      this.mood = mood;
+      this.phraseStart += skip * period;
+      this.phraseNumber += skip;
+      this.phrase = musicPhrase(this.stageId, this.phraseNumber, mood);
+      this.nextNote = 0;
+    }
+    while (this.phraseStart <= horizon) {
+      while (this.nextNote < this.phrase.notes.length) {
+        const note = this.phrase.notes[this.nextNote];
+        const at = this.phraseStart + note.beat * beat;
+        if (at > horizon) break;
+        this.nextNote++;
+        if (at >= now && at > this.scheduledThrough && room.active.size < 32)
+          room.track(playNote(c, room.input, note, at, beat));
+      }
+      if (this.phraseStart + period > horizon) break;
+      this.phraseStart += period;
+      this.phrase = musicPhrase(this.stageId, ++this.phraseNumber, mood);
+      this.nextNote = 0;
+    }
+    this.scheduledThrough = horizon;
+  }
+  private dip(seconds: number, level = .62) {
+    if (!this.duck || !this.room || !this.context) return;
+    const gain = this.duck.gain, t = this.context.currentTime;
+    glide(gain, t, level, .027);
+    gain.setTargetAtTime(1, t + seconds, .23);
+  }
+  private canPlay() {
+    const s = this.settings;
+    return !this.paused && !s.muted && s.master > 0 && s.effects > 0;
+  }
+  voice(recipe: CreatureVoiceRecipe | null) {
+    if (!recipe || !this.context || !this.effects || !this.canPlay() || this.voices.size >= 6) return;
+    const c = this.context, t = c.currentTime, o = c.createOscillator(), gain = c.createGain();
+    // Keep the pitches of learned calls and instrument challenges exact.
+    this.dip(Math.min(.72, recipe.duration), .43);
+    o.type = recipe.wave; o.frequency.setValueAtTime(recipe.frequency, t);
+    o.frequency.exponentialRampToValueAtTime(recipe.endFrequency ?? recipe.frequency * .88, t + recipe.duration);
+    gain.gain.setValueAtTime(0, t); gain.gain.linearRampToValueAtTime(recipe.gain, t + .04);
+    gain.gain.exponentialRampToValueAtTime(.0001, t + recipe.duration);
+    o.connect(gain); gain.connect(this.effects); this.voices.add(o);
+    o.onended = () => { o.disconnect(); gain.disconnect(); this.voices.delete(o); };
+    o.start(t); o.stop(t + recipe.duration + .02);
+  }
+  play(cue: SfxCue, pan = 0) {
+    if (!this.context || this.paused) return;
+    const t = this.context.currentTime;
+    if (['hurt','warning','strike','charge','spit','bite'].includes(cue)) this.dangerUntil = t + 4;
+    if (['evolve','gate','success','arrive','growth'].includes(cue)) this.arrivalUntil = t + 4.5;
+    if (['command','pulse','boost','bond','signal','discover','build','eat'].includes(cue)) this.actionUntil = t + 3.2;
+    if (this.canPlay() && this.sfx?.play(cue, this.stageId, pan)
+        && ['evolve','death','discover','warning','signal','gate','jump','growth','success'].includes(cue)) this.dip(.37);
+  }
 }
 
 /** Distinct local instrument voices, with text/shape feedback remaining authoritative. */

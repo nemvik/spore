@@ -156,7 +156,8 @@ import { groundHeight, horizontalDistance, distance, clamp } from './game/random
 import { saveGame, loadGame, loadGames, deleteGame, serializeGame, parseGame } from './game/persistence';
 import { GameRenderer } from './render/renderer';
 import { CreaturePreviewSession, creaturePreviewTarget, PREVIEW_ENVIRONMENT } from './ui/creature-preview';
-import { Soundscape, CreatureCommunicationObserver, MusicObserver, speciesCombatVoiceRecipe } from './render/audio';
+import { SoundDirection, sitePan } from './render/sound-direction';
+import { Soundscape, CreatureCommunicationObserver, MusicObserver } from './render/audio';
 const root=document.querySelector<HTMLDivElement>('#app')!;
 const ui=document.createElement('div');ui.id='ui';
 const hudLayout=new HudLayout(localStorage);hudLayout.attach(ui);
@@ -238,7 +239,26 @@ syncDisplayPreferences();
 let graphics:GameRenderer;
 try{graphics=new GameRenderer(root,settings);}catch(error){root.innerHTML=`<div class="loading"><div><h2>${COPY.webglTitle}</h2><p>${COPY.webglHelp}</p></div></div>`;throw error;}
 const fieldGraphics=new PlanetFieldRenderer();
-root.append(ui);const audio=new Soundscape(settings);const keys=new Set<string>();const foraging=new ForagingControls();const interactionInput=new InputLatch();const simulationClock=new FixedStepClock();let pointerPump=false;let movingPointer=false,draggingPart=false,pointerButton=0,lastPointer={x:0,y:0},pointerTravel=0;
+root.append(ui);const audio=new Soundscape(settings);
+const direction=new SoundDirection(audio);
+let titleMusic = false;
+audio.pause(true);
+
+function syncSound() {
+ const menu = mode === 'menu';
+ const silent = document.hidden || (menu ? !titleMusic : !['game','editor','culture','buildings','ships','won','death'].includes(mode));
+ if (silent) audio.pause(true);
+ if (!silent) {
+  if (menu) audio.stage(0);
+  else direction.enter(state);
+  audio.view(menu ? 'title' : mode === 'won' ? 'arrival' : mode === 'death' ? 'danger' : mode === 'game' ? 'explore' : 'workshop');
+  audio.pause(false);
+ }
+}
+addEventListener('pagehide',e=>{if(e.persisted)audio.pause(true);else audio.dispose();});
+addEventListener('pageshow',e=>{if(e.persisted)syncSound();});
+
+const keys=new Set<string>();const foraging=new ForagingControls();const interactionInput=new InputLatch();const simulationClock=new FixedStepClock();let pointerPump=false;let movingPointer=false,draggingPart=false,pointerButton=0,lastPointer={x:0,y:0},pointerTravel=0;
 const selectionBox=document.createElement('div');selectionBox.id='command-selection';root.append(selectionBox);
 let planetMap=false;
 let returnNotice:{state:GameState;time:number;text:string}|null=null;
@@ -254,7 +274,7 @@ function selectCreature(selection:FeedSelection|null,notice='') {
  if(life?.encounter&&(selection?.kind!=='creature'||selection.id!==life.encounter.target))life.encounter=null;
  updateHud();
 }
-function selectUnits(units:CommandUnitRef[],append=false){const combined=append?[...graphics.commandSelection,...units]:units;graphics.commandSelection=[...new Map(combined.map(u=>[`${u.kind}:${u.id}`,u])).values()];updateHud();}
+function selectUnits(units:CommandUnitRef[],append=false){if(units.length)audio.play('select');const combined=append?[...graphics.commandSelection,...units]:units;graphics.commandSelection=[...new Map(combined.map(u=>[`${u.kind}:${u.id}`,u])).values()];updateHud();}
 function useSquad(key:string, shift:boolean){
  if(control()!=='command'||activeField(state)||navigation(state)?.mode==='global'||(!currentTribe()&&!currentMachines()))return;
  const result=commandGroup(state,currentTribe()?selectedMembers():selectedMachines(),key,shift);
@@ -265,9 +285,11 @@ function useSquad(key:string, shift:boolean){
   const status=ui.querySelector<HTMLElement>('.squad-status');
   if(status){status.textContent=result.message;setTimeout(()=>{if(status.textContent===result.message)status.textContent='';},1600);}
  }
- if(result.selection)audio.play('click');
+ if(!result.selection && result.message)audio.play('click');
 }
-function commandResult(result:TribeAction){audio.voice(chiefObserver.observe(state));audio.voice(domesticationObserver.observe(state));audio.voice(musicObserver.observe(state));if(result.message)announce(state,result.message);updateHud();}
+function commandResult(result:TribeAction,accepted:'build'|'command'='command'){
+ if(!currentTribe()?.music?.active)audio.play(result.ok?accepted:'reject');
+ audio.voice(chiefObserver.observe(state));audio.voice(domesticationObserver.observe(state));audio.voice(musicObserver.observe(state));if(result.message)announce(state,result.message);updateHud();}
 const manualTime=import.meta.env.DEV&&new URLSearchParams(location.search).has('test');
 const escape=(s:unknown)=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const pct=(n:number)=>`${clamp(n,0,100).toFixed(0)}%`;
@@ -279,7 +301,15 @@ function settingsMarkup(){return `${hudLayout.settingsMarkup()}<div class="setti
 addEventListener('pointermove',event=>{
  if(mode==='menu'&&!settings.reducedMotion)graphics.aimPortrait(event.clientX/innerWidth-.5,.5-event.clientY/innerHeight);
 });
-function menu(){ui.innerHTML=mainMenuMarkup(loadGames(),brand(),modalError);}
+function updateThemeButton(){
+ const button=ui.querySelector<HTMLButtonElement>('[data-action="theme"]');
+ if(!button)return;
+ const quiet = settings.muted || !settings.master || !settings.ambience;
+ button.setAttribute('aria-pressed',String(!quiet && titleMusic));
+ button.title=quiet?'Nastavit hlasitost hudby':titleMusic?'Zastavit úvodní motiv':'Přehrát úvodní motiv';
+ button.setAttribute('aria-label',button.title);
+}
+function menu(){ui.innerHTML=mainMenuMarkup(loadGames(),brand(),modalError);updateThemeButton();}
 function hud(){renderHud();hudLayout.apply(ui);}
 function renderHud(){
  ui.toggleAttribute('data-cell', !!activeCell(state));
@@ -605,9 +635,9 @@ function libraryAction(command:string,id:string){
 }
 function renderUI(){ui.dataset.mode=mode;if(mode==='menu')menu();else if(mode==='game')hud();else if(mode==='editor')editor();else if(mode==='library')library();else if(mode==='vehicles')vehicles();else if(mode==='buildings')buildingsUI();else if(mode==='ships')shipsUI();else if(mode==='culture')culturalUI();else if(mode==='pause')pause();else if(mode==='journal')journal();else if(mode==='saves')saves();else if(mode==='help')help();else if(mode==='death')death();else won();}
 let modalReturnAction:string|null=null;
-function switchMode(next:typeof mode){if(next!==mode)saveImportSerial++;if(next!==mode)shipImportSerial++;if(mode==='ships'&&next!=='ships'){shipPreview?.dispose();shipPreview=null;shipStudio=null;}if(next!==mode)vehicleImportSerial++;pendingSpeciesAction=undefined;pointerPump=false;uiPointerHeld=false;keys.clear();interactionInput.clear();foraging.clear();simulationClock.reset();movingPointer=false;draggingPart=false;selectionBox.style.display='none';if(mode==='editor'&&next!=='editor'){creatureTrial.clear();graphics.creaturePreview=null;}if(mode==='culture'&&next!=='culture'){culturalEditor=null;graphics.culturePreview=null;graphics.previewStage=null;}if(mode==='buildings'&&next!=='buildings'){buildingPreview?.dispose();buildingPreview=null;buildingStudio=null;}mode=next;audio.pause(!['game','menu','editor','death','won'].includes(next));renderUI();if(next==='game'||next==='menu'){const target=modalReturnAction?ui.querySelector<HTMLElement>(`[data-action="${CSS.escape(modalReturnAction)}"]`):null;modalReturnAction=null;if(target?.getClientRects().length)target.focus({preventScroll:true});else if(next==='game')graphics.renderer.domElement.focus({preventScroll:true});}}
+function switchMode(next:typeof mode){if(next!==mode)saveImportSerial++;if(next!==mode)shipImportSerial++;if(mode==='ships'&&next!=='ships'){shipPreview?.dispose();shipPreview=null;shipStudio=null;}if(next!==mode)vehicleImportSerial++;pendingSpeciesAction=undefined;pointerPump=false;uiPointerHeld=false;keys.clear();interactionInput.clear();foraging.clear();simulationClock.reset();movingPointer=false;draggingPart=false;selectionBox.style.display='none';if(mode==='editor'&&next!=='editor'){creatureTrial.clear();graphics.creaturePreview=null;}if(mode==='culture'&&next!=='culture'){culturalEditor=null;graphics.culturePreview=null;graphics.previewStage=null;}if(mode==='buildings'&&next!=='buildings'){buildingPreview?.dispose();buildingPreview=null;buildingStudio=null;}mode=next;syncSound();renderUI();if(next==='game'||next==='menu'){const target=modalReturnAction?ui.querySelector<HTMLElement>(`[data-action="${CSS.escape(modalReturnAction)}"]`):null;modalReturnAction=null;if(target?.getClientRects().length)target.focus({preventScroll:true});else if(next==='game')graphics.renderer.domElement.focus({preventScroll:true});}}
 function openModal(next:'pause'|'journal'|'saves'|'help'|'library'){if(mode==='editor')return;if(mode==='menu'||mode==='game'){returnMode=mode;modalReturnAction=(document.activeElement as HTMLElement|null)?.dataset.action??null;}modalError='';switchMode(next);}
-function startNew(){const value=Number((document.getElementById('seed') as HTMLInputElement|null)?.value??481516);if(!Number.isInteger(value)||value<0||value>4294967295)return;try{const library=readCreatureLibrary(localStorage);state=createGame(value,false,true,true,true,true,true,buildNpcDesigns(library.entries,value),true,true,true);}catch(error){openModal('library');modalError=(error as Error).message;library();return;}enableMobilization(state,'birth');enableSpace(state);enableExpedition(state);enableBiosphere(state);enableForeignEcology(state);enableSpaceEconomy(state);enableSpaceEmpires(state);enableSpaceOutfit(state);enableSpaceExpansion(state);enableSpaceCombat(state);enableSpaceWars(state);enableSpaceEvents(state);enableSpaceDiscoveries(state);enableSpaceCore(state);makeCheckpoint(state);resetCommands();returnMode='game';audio.start();audio.stage(0);graphics.yaw=0;graphics.zoom=25;autoSaveTick=0;persistState();switchMode('game');}
+function startNew(){const value=Number((document.getElementById('seed') as HTMLInputElement|null)?.value??481516);if(!Number.isInteger(value)||value<0||value>4294967295)return;try{const library=readCreatureLibrary(localStorage);state=createGame(value,false,true,true,true,true,true,buildNpcDesigns(library.entries,value),true,true,true);}catch(error){openModal('library');modalError=(error as Error).message;library();return;}enableMobilization(state,'birth');enableSpace(state);enableExpedition(state);enableBiosphere(state);enableForeignEcology(state);enableSpaceEconomy(state);enableSpaceEmpires(state);enableSpaceOutfit(state);enableSpaceExpansion(state);enableSpaceCombat(state);enableSpaceWars(state);enableSpaceEvents(state);enableSpaceDiscoveries(state);enableSpaceCore(state);makeCheckpoint(state);resetCommands();returnMode='game';graphics.yaw=0;graphics.zoom=25;autoSaveTick=0;persistState();switchMode('game');}
 function persistState(){const result=saveGame(state);if(!result.ok&&inSpace(state)){state.space!.notice=result.error??COPY.saveFailed;return result;}if(!result.ok){if(navigation(state)&&(activeField(state)||navigation(state)!.mode==='global'))navigation(state)!.notice=result.error??COPY.saveFailed;else announce(state,result.error??COPY.saveFailed);}return result;}
 function save(){const result=persistState();if(inSpace(state)){state.space!.notice=result.ok?COPY.saved:result.error??COPY.saveFailed;if(mode==='game')updateHud();else{modalError=state.space!.notice;renderUI();}return;}if(navigation(state)&&(activeField(state)||navigation(state)!.mode==='global')){navigation(state)!.notice=result.ok?COPY.saved:result.error??COPY.saveFailed;if(mode==='game'){hud();return;}}if(result.ok){announce(state,COPY.saved);if(mode!=='game'){modalError=COPY.saved;renderUI();}}else{modalError=result.error??COPY.saveFailed;if(mode==='game')announce(state,modalError);else renderUI();}}
 let cellAdaptationDraft: CellAdaptation | undefined;
@@ -645,6 +675,10 @@ function attachmentDefaults(g:Blueprint,kind:AdaptationId|VehiclePartId|SeaPartI
  return candidates.reduce((best,c)=>score(c)>score(best)+.05?c:best);
 }
 function action(a:string){if(mode==='editor'){finishEditorInput();finishCreatureGesture();}audio.start();const [command,...rest]=a.split(':');const arg=rest.join(':');
+ if (command==='theme' && mode==='menu') {
+  if (settings.muted || !settings.master || !settings.ambience) { openModal('pause'); return; }
+  titleMusic=!titleMusic && audio.start(); syncSound(); updateThemeButton(); return;
+ }
  const nav=navigation(state);
  if(command==='squad'&&mode==='game'){useSquad(arg,keys.has('ShiftLeft')||keys.has('ShiftRight'));return;}
  if(command==='space-continue'&&mode==='won'&&currentPlanet()){currentPlanet()!.sandbox=true;switchMode('game');ui.querySelector<HTMLDetailsElement>('#space-dock')?.setAttribute('open','');return;}
@@ -655,66 +689,66 @@ function action(a:string){if(mode==='editor'){finishEditorInput();finishCreature
  }
  if(command==='ship-cancel'&&mode==='game'){shipOffer=null;updateHud();return;}
  if(command==='ship-confirm'&&mode==='game'&&shipOffer?.state===state){
-  try{const selected=shipOffer.creation,current=readShipLibrary(localStorage).entries.find(c=>c.id===selected.id);if(JSON.stringify(current)!==JSON.stringify(selected))throw new Error('Návrh se mezitím změnil. Vyber jeho aktuální revizi.');if(buildShip(state,selected)){shipOffer=null;persistState();audio.play('evolve');}}catch(e){if(state.space)state.space.notice=(e as Error).message;}updateHud();return;
+  try{const selected=shipOffer.creation,current=readShipLibrary(localStorage).entries.find(c=>c.id===selected.id);if(JSON.stringify(current)!==JSON.stringify(selected))throw new Error('Návrh se mezitím změnil. Vyber jeho aktuální revizi.');if(buildShip(state,selected)){shipOffer=null;persistState();audio.play('build');}}catch(e){if(state.space)state.space.notice=(e as Error).message;}updateHud();return;
  }
  if(command==='space-event'&&mode==='game'){
   const [kind,planetId,revision]=arg.split('|');
-  if(kind==='resume'&&/^\d+$/.test(revision)&&resumeColony(state,planetId,Number(revision))){persistState();audio.voice({wave:'sine',frequency:520,gain:.07,duration:.45});}
+  if(kind==='resume'&&/^\d+$/.test(revision)&&resumeColony(state,planetId,Number(revision))){persistState();audio.play('success');}
   updateHud();return;
  }
  if(command==='space-war'&&mode==='game'){
   const [kind,empireId,revision]=arg.split('|');
-  if(['declare','peace','invasion','defense'].includes(kind)&&['resin','roots','basalt'].includes(empireId)&&/^\d+$/.test(revision)&&applyWarOrder(state,kind as WarOrder,empireId as EmpireId,Number(revision))){persistState();audio.voice({wave:kind==='peace'?'sine':'sawtooth',frequency:kind==='peace'?480:140,gain:.07,duration:.4});}
+  if(['declare','peace','invasion','defense'].includes(kind)&&['resin','roots','basalt'].includes(empireId)&&/^\d+$/.test(revision)&&applyWarOrder(state,kind as WarOrder,empireId as EmpireId,Number(revision))){persistState();audio.play(kind==='peace'?'success':'warning');}
   updateHud();return;
  }
- if(command==='space-pirate'&&mode==='game'){if(/^\d+$/.test(arg)&&investigatePirates(state,Number(arg))){persistState();audio.voice({wave:'sawtooth',frequency:100,gain:.06,duration:.4});}updateHud();return;}
- if(command==='space-pulse'&&mode==='game'){if(fireSpacePulse(state)){persistState();audio.voice({wave:'triangle',frequency:760,gain:.08,duration:.16});}updateHud();return;}
- if(command==='space-rescue'&&mode==='game'){if(rescueShip(state)){persistState();audio.voice({wave:'sine',frequency:280,gain:.08,duration:.6});}updateHud();return;}
+ if(command==='space-pirate'&&mode==='game'){if(/^\d+$/.test(arg)&&investigatePirates(state,Number(arg))){persistState();audio.play('warning');}updateHud();return;}
+ if(command==='space-pulse'&&mode==='game'){if(fireSpacePulse(state)){persistState();audio.play('pulse');}updateHud();return;}
+ if(command==='space-rescue'&&mode==='game'){if(rescueShip(state)){persistState();audio.play('success');}updateHud();return;}
  if(command==='space-expansion'&&mode==='game'){
   const [kind,empireId,revision]=arg.split('|');
-  if(['alliance','territory'].includes(kind)&&['resin','roots','basalt'].includes(empireId)&&/^\d+$/.test(revision)&&applyExpansionOrder(state,kind as ExpansionKind,empireId as EmpireId,Number(revision))){persistState();audio.voice({wave:'sine',frequency:kind==='alliance'?540:320,gain:.08,duration:.55});}
+  if(['alliance','territory'].includes(kind)&&['resin','roots','basalt'].includes(empireId)&&/^\d+$/.test(revision)&&applyExpansionOrder(state,kind as ExpansionKind,empireId as EmpireId,Number(revision))){persistState();audio.play(kind==='alliance'?'bond':'build');}
   updateHud();return;
  }
  if(command==='space-equipment'&&mode==='game'){
   const [equipment,revision]=arg.split('|');
-  if(EQUIPMENT_IDS.includes(equipment as ShipEquipment)&&/^\d+$/.test(revision)&&buyShipEquipment(state,equipment as ShipEquipment,Number(revision))){persistState();audio.voice({wave:'triangle',frequency:460,gain:.08,duration:.45});}
+  if(EQUIPMENT_IDS.includes(equipment as ShipEquipment)&&/^\d+$/.test(revision)&&buyShipEquipment(state,equipment as ShipEquipment,Number(revision))){persistState();audio.play('part');}
   updateHud();return;
  }
  if(command==='space-empire'&&mode==='game'){
   const [kind,empireId,revision]=arg.split('|');
   if(['contact','accept','accept-survey','complete','treaty'].includes(kind)&&['resin','roots','basalt'].includes(empireId)&&/^\d+$/.test(revision)){
-   if(applyEmpireOrder(state,{kind,empireId} as EmpireOrder,Number(revision))){persistState();audio.voice({wave:'sine',frequency:kind==='treaty'?620:kind==='complete'?520:380,gain:.07,duration:.4});}
+   if(applyEmpireOrder(state,{kind,empireId} as EmpireOrder,Number(revision))){persistState();audio.play(kind==='treaty'?'bond':'success');}
   }updateHud();return;
  }
  if(command==='space-economy'&&mode==='game'){
   const [kind,revision,...origin]=arg.split('|');
   const order:EconomyOrder=kind==='sell'?{kind:'sell',originPlanetId:origin.join('|')}:{kind:kind as Exclude<EconomyOrder['kind'],'sell'>};
-  if(applyEconomyOrder(state,order,Number(revision))){persistState();audio.voice({wave:'triangle',frequency:kind==='sell'?580:kind==='found'?260:390,gain:.07,duration:.35});}updateHud();return;
+  if(applyEconomyOrder(state,order,Number(revision))){persistState();audio.play(kind==='found'?'build':'command');}updateHud();return;
  }
- if(command==='space-climate'&&mode==='game'){if(setClimateTool(state,arg as ClimateTool)){persistState();audio.voice({wave:'sine',frequency:arg==='off'?180:360,gain:.05,duration:.25});}updateHud();return;}
+ if(command==='space-climate'&&mode==='game'){if(setClimateTool(state,arg as ClimateTool)){persistState();audio.play(arg==='off'?'click':'tend');}updateHud();return;}
  if(command==='space-core'&&mode==='game'){
   const [kind,revision]=arg.split('|');
-  if(/^\d+$/.test(revision)&&['contact','diplomacy','challenge','encounter','root'].includes(kind)&&applyCoreOrder(state,kind as CoreOrder,Number(revision))){persistState();audio.voice({wave:kind==='challenge'?'sawtooth':'sine',frequency:kind==='root'?880:kind==='encounter'?660:240,gain:.07,duration:.6});}updateHud();return;
+  if(/^\d+$/.test(revision)&&['contact','diplomacy','challenge','encounter','root'].includes(kind)&&applyCoreOrder(state,kind as CoreOrder,Number(revision))){persistState();audio.play(kind==='challenge'?'warning':kind==='root'?'success':'signal');}updateHud();return;
  }
  if(command==='space-discovery'&&mode==='game'){
   const [kind,revision,relicId]=arg.split('|');
   if(/^\d+$/.test(revision)&&(['contact','share','accept-patronage','accept-ecology','support'].includes(kind)||kind==='relic'&&['passage','memory'].includes(relicId))){
    const order:DiscoveryOrder=kind==='relic'?{kind,relicId:relicId as 'passage'|'memory'}:{kind:kind as Exclude<DiscoveryOrder['kind'],'relic'>};
-   if(applyDiscoveryOrder(state,order,Number(revision))){persistState();audio.voice({wave:'sine',frequency:kind==='relic'?740:kind==='support'?620:420,gain:.07,duration:.5});}
+   if(applyDiscoveryOrder(state,order,Number(revision))){persistState();audio.play(kind==='relic'?'discover':'signal');}
   }updateHud();return;
  }
  if(command==='space-wormhole'&&mode==='game'){
-  if(/^\d+$/.test(arg)&&enterWormhole(state,Number(arg))){persistState();spaceSelected=null;audio.voice({wave:'sine',frequency:120,gain:.09,duration:.8});switchMode('game');}else updateHud();return;
+  if(/^\d+$/.test(arg)&&enterWormhole(state,Number(arg))){persistState();spaceSelected=null;audio.play('jump');switchMode('game');}else updateHud();return;
  }
  if(command==='space-jump'&&mode==='game'){
-  if(jumpToSystem(state,arg)){persistState();spaceSelected=null;audio.voice({wave:'sine',frequency:160,gain:.1,duration:.7});switchMode('game');}else updateHud();return;
+  if(jumpToSystem(state,arg)){persistState();spaceSelected=null;audio.play('jump');switchMode('game');}else updateHud();return;
  }
  if(['space-scan','space-collect','space-release'].includes(command)&&mode==='game'){
-  const tool=command.slice(6) as 'scan'|'collect'|'release';if(useSpecimenTool(state,tool,arg,spaceBand)){if(tool==='collect')spaceSelected=null;if(tool==='release')spaceSelected=arg;persistState();audio.voice({wave:'triangle',frequency:tool==='scan'?680:tool==='collect'?220:330,gain:.06,duration:.35});}updateHud();return;
+  const tool=command.slice(6) as 'scan'|'collect'|'release';if(useSpecimenTool(state,tool,arg,spaceBand)){if(tool==='collect')spaceSelected=null;if(tool==='release')spaceSelected=arg;persistState();audio.play(tool==='scan'?'pulse':tool==='collect'?'discover':'tend');}updateHud();return;
  }
  if(command.startsWith('space-')&&mode==='game'){
   const changed=command==='space-launch'?launchShip(state):command==='space-up'?changeSpaceScale(state,'up'):command==='space-down'?changeSpaceScale(state,'down'):false;
-  if(changed){persistState();audio.voice({wave:'sine',frequency:command==='space-down'?220:440,gain:.08,duration:.5});graphics.yaw=0;graphics.pitch=.5;graphics.zoom=25;switchMode('game');}else updateHud();return;
+  if(changed){persistState();audio.play(!inSpace(state)?'land':command==='space-launch'?'boost':'jump');graphics.yaw=0;graphics.pitch=.5;graphics.zoom=25;switchMode('game');}else updateHud();return;
  }
  if(inSpace(state)&&mode==='game'&&!['pause','saves','save','export','close','menu','help','journal','load','delete'].includes(command))return;
  if(command==='vehicle-open'&&['menu','pause','game'].includes(mode)){if(mode==='menu'||mode==='game')returnMode=mode;modalError='';switchMode('vehicles');return;}
@@ -760,7 +794,7 @@ function action(a:string){if(mode==='editor'){finishEditorInput();finishCreature
  if(command==='military'&&mode==='game'&&activeField(state)&&nav?.mode==='local'){if(arg==='camera'){fieldGraphics.towerView=null;fieldGraphics.warView=true;fieldGraphics.cityView=false;}else if(arg.startsWith('deploy,')){const c=cityAt(state);if(c)deployMachine(state,c,Number(arg.split(',')[1]));}else militaryOrder(state,arg as import('./game/military').Deployment['order']);updateHud();return;}
  if(command==='conversion'&&mode==='game'&&activeField(state)&&nav?.mode==='local'){const changed=conversionAction(state,arg);if(changed){audio.play('evolve');persistState();}updateHud();const focus=arg==='offer'?document.querySelector<HTMLElement>('.conversion-confirm button'):document.querySelector<HTMLElement>('#conversion-panel h3');focus?.focus({preventScroll:true});return;}
  if(command==='trade'&&mode==='game'&&activeField(state)&&nav?.mode==='local'){const paid=tradeAction(state,arg);if(paid){audio.play('evolve');persistState();}updateHud();if(arg==='offer')document.querySelector<HTMLButtonElement>('.trade-confirm button')?.focus({preventScroll:true});else (paid?document.querySelector<HTMLElement>('#trade-panel h3'):document.querySelector<HTMLElement>('#trade-panel button[data-action="trade:offer"]:not([disabled])')??document.querySelector<HTMLElement>('#trade-panel h3'))?.focus({preventScroll:true});return;}
- if(command==='city-econ'&&mode==='game'&&activeField(state)&&nav?.mode==='local'){const paid=cityEconomyAction(state,arg);if(paid){audio.play('evolve');persistState();}updateHud();if(!['confirm','cancel'].includes(arg)&&document.querySelector('.city-confirm:not([hidden])'))document.querySelector<HTMLButtonElement>('.city-confirm button:not([disabled])')?.focus({preventScroll:true});return;}
+ if(command==='city-econ'&&mode==='game'&&activeField(state)&&nav?.mode==='local'){const paid=cityEconomyAction(state,arg);if(paid){audio.play('build');persistState();}updateHud();if(!['confirm','cancel'].includes(arg)&&document.querySelector('.city-confirm:not([hidden])'))document.querySelector<HTMLButtonElement>('.city-confirm button:not([disabled])')?.focus({preventScroll:true});return;}
  if(command==='city-found'&&mode==='game'&&activeField(state)){
   const name=(document.getElementById('city-name') as HTMLInputElement|null)?.value??'';
   if(foundCity(state,name)){audio.play('evolve');persistState();switchMode('game');}else updateHud();return;
@@ -799,8 +833,8 @@ function action(a:string){if(mode==='editor'){finishEditorInput();finishCreature
  else if(command==='medium'&&mode==='editor'&&state.stage>0&&['1','2'].includes(arg)){graphics.previewStage=Number(arg) as 1|2;editor();}
  else if(command==='category'){category=arg as Category|VehicleCategory;editor();}
  else if(command==='select'){editingBody=false;selected=arg;creatureEdit.selection={kind:'part',partId:arg};editor();}
- else if(command==='add'&&skeletonMode&&creatureAvailable()){addCreaturePart(arg as AdaptationId);}
- else if(command==='add') {const kind=arg as AdaptationId|VehiclePartId|SeaPartId;const spec=editorAdaptation(kind);if(spec.stage>editorLimitStage()||!spec.eligible)return;edit(g=>{const placement=attachmentDefaults(g,kind),id=g.kind==='organism'?creatureIds(toGenome(g),'part'):`part-${state.player.generation}-${++partSerial}-${state.tick}`;if(g.kind==='vehicle'){if(g.carrier==='boat')g.parts.push({id,kind:kind as SeaPartId,...placement,scale:1,mirrored:false});else g.parts.push({id,kind:kind as VehiclePartId,...placement,scale:1,mirrored:false});}else g.parts.push({id,kind:kind as AdaptationId,...placement,scale:1,mirrored:['legs','fins'].includes(kind)});selected=id;editingBody=false;});}
+ else if(command==='add'&&skeletonMode&&creatureAvailable()){const count=draft.parts.length;addCreaturePart(arg as AdaptationId);if(draft.parts.length>count)audio.play('part');}
+ else if(command==='add') {const kind=arg as AdaptationId|VehiclePartId|SeaPartId;const spec=editorAdaptation(kind);if(spec.stage>editorLimitStage()||!spec.eligible)return;edit(g=>{const placement=attachmentDefaults(g,kind),id=g.kind==='organism'?creatureIds(toGenome(g),'part'):`part-${state.player.generation}-${++partSerial}-${state.tick}`;if(g.kind==='vehicle'){if(g.carrier==='boat')g.parts.push({id,kind:kind as SeaPartId,...placement,scale:1,mirrored:false});else g.parts.push({id,kind:kind as VehiclePartId,...placement,scale:1,mirrored:false});}else g.parts.push({id,kind:kind as AdaptationId,...placement,scale:1,mirrored:['legs','fins'].includes(kind)});selected=id;editingBody=false;});audio.play('part');}
  else if(command==='remove'){edit(g=>{if(g.kind==='organism')g.parts=g.parts.filter(p=>p.id!==selected);else if(g.carrier==='boat')g.parts=g.parts.filter(p=>p.id!==selected);else g.parts=g.parts.filter(p=>p.id!==selected);selected=g.parts.at(-1)?.id??null;if(g.kind==='organism')creatureEdit.selection=selected?{kind:'part',partId:selected}:null;});}
  else if(command==='spine-select'&&mode==='editor'&&draft.kind==='organism'){selectedSpine=clamp(Math.round(Number(arg)),0,6);editingBody=true;editor();}
  else if(command==='spine-preset'&&mode==='editor'&&draft.kind==='organism'&&Object.hasOwn(BODY_PRESETS,arg)){editingBody=true;edit(g=>{if(g.kind==='organism'){const nodes=BODY_PRESETS[arg as keyof typeof BODY_PRESETS].nodes();if(nodes)g.spine=nodes;else delete g.spine;}});}
@@ -811,7 +845,7 @@ function action(a:string){if(mode==='editor'){finishEditorInput();finishCreature
  else if(command==='confirm-editor'&&vehicleEditing&&draft.kind==='vehicle'){try{saveVehicleCreation(localStorage,draft,vehicleEditing.description,vehicleEditing.original);vehicleEditing=null;modalError='Vozidlo uloženo do knihovny.';switchMode('vehicles');}catch(error){editorMessage=(error as Error).message;editor();}}
  else if(command==='confirm-editor'&&libraryEditing&&draft.kind==='organism'){try{saveCreation(localStorage,toGenome(draft),libraryEditing.description,libraryEditing.original);libraryEditing=null;modalError='Tvor uložen do knihovny.';switchMode('library');}catch(error){editorMessage=(error as Error).message;editor();}}
  else if(command==='cell-adaptation'&&mode==='editor'&&draft.kind==='organism'&&canChooseCellAdaptation(state,toGenome(draft),arg as CellAdaptation)){cellAdaptationDraft=cellAdaptationDraft===arg?undefined:arg as CellAdaptation;editor();}
- else if(command==='confirm-editor'){if(draft.kind==='vehicle'){const result=draft.carrier==='boat'?{ok:buyBoat(state,seaCommand(state,navigation(state)!.selectedCell),draft),message:navigation(state)?.notice}:buildMachine(state,draft);if(result.ok){vehicleLibraryBuild=false;persistState();audio.play('evolve');switchMode('game');}else{editorMessage=result.message??MACHINE_COPY.badBlueprint;editor();}}else{const result=evolve(state,toGenome(draft),cellAdaptationDraft);if(result.ok){vehicleLibraryBuild=false;persistState();audio.play('evolve');switchMode('game');}else{editorMessage=result.errors.join(' ');editor();}}}
+ else if(command==='confirm-editor'){if(draft.kind==='vehicle'){const result=draft.carrier==='boat'?{ok:buyBoat(state,seaCommand(state,navigation(state)!.selectedCell),draft),message:navigation(state)?.notice}:buildMachine(state,draft);if(result.ok){vehicleLibraryBuild=false;persistState();audio.play('build');switchMode('game');}else{audio.play('reject');editorMessage=result.message??MACHINE_COPY.badBlueprint;editor();}}else{const result=evolve(state,toGenome(draft),cellAdaptationDraft);if(result.ok){vehicleLibraryBuild=false;persistState();audio.play('evolve');switchMode('game');}else{audio.play('reject');editorMessage=result.errors.join(' ');editor();}}}
  else if(command.startsWith('tribe-')&&mode==='game'&&currentTribe()){
   const tribe=currentTribe()!,ids=selectedMembers();
   if(command==='tribe-animals'){chiefOpen=false;animalsOpen=true;updateHud();return;}
@@ -852,7 +886,7 @@ function action(a:string){if(mode==='editor'){finishEditorInput();finishCreature
  else if(command.startsWith('machine-')&&mode==='game'&&currentMachines()){
   const m=currentMachines()!,ids=selectedMachines(),append=keys.has('ShiftLeft')||keys.has('ShiftRight');
   if(command==='machine-editor'&&(arg==='tank'||arg==='air'))openVehicleEditor(arg);
-  else if(command==='machine-next'){if(continueToPlanetEra(state)){resetCommands();persistState();audio.stage(state.stage);switchMode('game');}}
+  else if(command==='machine-next'){if(continueToPlanetEra(state)){resetCommands();persistState();audio.stage(state.stage);audio.play('evolve');switchMode('game');}}
   else if(command==='machine-all')selectUnits(m.fleet.map(u=>({kind:'machine',id:u.id})));
   else if(command==='machine-select'){const id=Number(arg);if(m.fleet.some(u=>u.id===id))selectUnits([{kind:'machine',id}],append);}
   else if(command==='machine-home')graphics.focusCommand(machineHome(state));
@@ -877,7 +911,7 @@ function action(a:string){if(mode==='editor'){finishEditorInput();finishCreature
   else if(command==='planet-remove')commandResult(removePlanetLife(state,Number(arg)));
  }
  else if(command==='save')save();
- else if(command==='load'){try{state=loadGame(arg);enableMobilization(state);enableSpace(state);enableExpedition(state);enableBiosphere(state);enableForeignEcology(state);enableSpaceEconomy(state);enableLineageHistory(state);enableSpaceEmpires(state);enableSpaceOutfit(state);enableSpaceExpansion(state);enableSpaceCombat(state);enableSpaceWars(state);enableSpaceEvents(state);enableSpaceDiscoveries(state);enableSpaceCore(state);enableNeighbourSocieties(state);resetCommands();autoSaveTick=state.tick;audio.stage(state.stage);switchMode(state.deathReason?'death':(awaitingOrganismVictory(state)||awaitingPlanetVictory(state))?'won':'game');returnMode='game';}catch(e){modalError=(e as Error).message;renderUI();}}
+ else if(command==='load'){try{state=loadGame(arg);enableMobilization(state);enableSpace(state);enableExpedition(state);enableBiosphere(state);enableForeignEcology(state);enableSpaceEconomy(state);enableLineageHistory(state);enableSpaceEmpires(state);enableSpaceOutfit(state);enableSpaceExpansion(state);enableSpaceCombat(state);enableSpaceWars(state);enableSpaceEvents(state);enableSpaceDiscoveries(state);enableSpaceCore(state);enableNeighbourSocieties(state);resetCommands();autoSaveTick=state.tick;switchMode(state.deathReason?'death':(awaitingOrganismVictory(state)||awaitingPlanetVictory(state))?'won':'game');returnMode='game';}catch(e){modalError=(e as Error).message;renderUI();}}
  else if(command==='delete'){if(confirm(COPY.confirmDelete)){try{deleteGame(arg);modalError='';}catch(error){modalError=error instanceof Error?error.message:COPY.deleteFailed;}saves();}}
  else if(command==='export'){try{const blob=new Blob([serializeGame(state)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`lumavora-${state.seed}-gen${state.player.generation}.json`;try{a.click();}finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}modalError='';}catch(error){modalError=error instanceof Error?error.message:COPY.exportFailed;}renderUI();}
  else if(command==='recover'){state=recoverGeneration(state);resetCommands();autoSaveTick=state.tick;persistState();switchMode('game');}
@@ -905,7 +939,7 @@ ui.addEventListener('change',async e=>{const input=e.target as HTMLInputElement|
  if(input.id==='library-description'&&libraryEditing){libraryEditing.description=input.value;return;}
  if(input.id==='import-creature'){const file=(input as HTMLInputElement).files?.[0];if(!file)return;try{if(file.size>CREATURE_FILE_LIMIT)throw new Error('Soubor tvora je příliš velký (maximum 128 KiB).');const result=importCreation(localStorage,await file.text());modalError=result.duplicate?'Tento tvor už v knihovně je.':'Tvor importován.';}catch(error){modalError=(error as Error).message;}if(mode==='library')library();return;}
  if(input.id==='atlas-cell'){action('atlas-select:'+input.value);return;}
- if(input.id==='import-save'&&mode==='saves'){const file=(input as HTMLInputElement).files?.[0];if(!file)return;const serial=++saveImportSerial,session=state;const current=()=>mode==='saves'&&serial===saveImportSerial&&state===session;try{if(file.size>8*1024*1024)throw new Error(COPY.importTooLarge);const text=await file.text();if(!current())return;const imported=parseGame(text);enableMobilization(imported);enableSpace(imported);enableExpedition(imported);enableBiosphere(imported);enableForeignEcology(imported);enableSpaceEconomy(imported);enableLineageHistory(imported);enableSpaceEmpires(imported);enableSpaceOutfit(imported);enableSpaceExpansion(imported);enableSpaceCombat(imported);enableSpaceWars(imported);enableSpaceEvents(imported);enableSpaceDiscoveries(imported);enableSpaceCore(imported);enableNeighbourSocieties(imported);imported.id=`line-${imported.seed}-${Date.now()}`;if(imported.checkpoint){const checkpoint=JSON.parse(imported.checkpoint);checkpoint.id=imported.id;imported.checkpoint=JSON.stringify(checkpoint);}const result=saveGame(imported);if(!result.ok)throw new Error(result.error);state=imported;resetCommands();autoSaveTick=state.tick;audio.stage(state.stage);returnMode='game';switchMode(state.deathReason?'death':(awaitingOrganismVictory(state)||awaitingPlanetVictory(state))?'won':'game');}catch(error){if(!current())return;modalError=(error as Error).message;saves();}return;}
+ if(input.id==='import-save'&&mode==='saves'){const file=(input as HTMLInputElement).files?.[0];if(!file)return;const serial=++saveImportSerial,session=state;const current=()=>mode==='saves'&&serial===saveImportSerial&&state===session;try{if(file.size>8*1024*1024)throw new Error(COPY.importTooLarge);const text=await file.text();if(!current())return;const imported=parseGame(text);enableMobilization(imported);enableSpace(imported);enableExpedition(imported);enableBiosphere(imported);enableForeignEcology(imported);enableSpaceEconomy(imported);enableLineageHistory(imported);enableSpaceEmpires(imported);enableSpaceOutfit(imported);enableSpaceExpansion(imported);enableSpaceCombat(imported);enableSpaceWars(imported);enableSpaceEvents(imported);enableSpaceDiscoveries(imported);enableSpaceCore(imported);enableNeighbourSocieties(imported);imported.id=`line-${imported.seed}-${Date.now()}`;if(imported.checkpoint){const checkpoint=JSON.parse(imported.checkpoint);checkpoint.id=imported.id;imported.checkpoint=JSON.stringify(checkpoint);}const result=saveGame(imported);if(!result.ok)throw new Error(result.error);state=imported;resetCommands();autoSaveTick=state.tick;returnMode='game';switchMode(state.deathReason?'death':(awaitingOrganismVictory(state)||awaitingPlanetVictory(state))?'won':'game');}catch(error){if(!current())return;modalError=(error as Error).message;saves();}return;}
  if(input.dataset.setting){const key=input.dataset.setting as keyof Settings;const value=input.type==='checkbox'?(input as HTMLInputElement).checked:key==='quality'?input.value:Number(input.value);settings={...settings,[key]:value};try{localStorage.setItem('lumavora:settings',JSON.stringify(settings));}catch{}audio.update(settings);graphics.setQuality(settings);syncDisplayPreferences();return;}
  if(mode==='editor'&&(input.dataset.genome||input.dataset.part||input.dataset.spine||input.dataset.creature)){applyEditorInput(input);if(input.type!=='range'&&input.type!=='number')finishEditorInput();}
 });
@@ -958,7 +992,7 @@ addEventListener('keydown',e=>{if(mode==='game'&&e.code==='F6'){e.preventDefault
  if(mode==='game'&&currentMachines()){if((e.ctrlKey||e.metaKey)&&e.code==='KeyA'){e.preventDefault();action('machine-all');return;}if(e.code==='KeyH'){action('machine-home');return;}if(e.code==='KeyG'){action('machine-next');return;}}
  if(mode==='game'&&currentTribe()){if((e.ctrlKey||e.metaKey)&&e.code==='KeyA'){e.preventDefault();action('tribe-all');return;}if(e.code==='Backspace'){e.preventDefault();action('tribe-home');return;}if(e.code==='KeyH'){action('tribe-home');return;}if(e.code==='KeyT'){action('tribe-ability');return;}if(e.code==='KeyG'){action('tribe-next');return;}}
  if(e.code==='Tab'&&mode==='game'){action('editor');return;}if(e.code==='KeyJ'&&mode==='game'){action('journal');return;}if(e.code==='KeyG'&&mode==='game'){action('gate');return;}if(mode==='game'){keys.add(e.code);if(!['KeyQ','KeyV'].includes(e.code)||creatureLand()||e.code==='KeyV'&&activeCreatureStage(state))interactionInput.keyDown(e.code);}
-});addEventListener('keyup',e=>{keys.delete(e.code);interactionInput.keyUp(e.code);});addEventListener('blur',()=>{pointerPump=false;uiPointerHeld=false;pendingSpeciesAction=undefined;keys.clear();interactionInput.clear();foraging.clear();simulationClock.reset();creatureTrial.suspend();if(mode==='editor'){finishCreatureGesture(true);finishEditorInput();editor();}if(mode==='game')openModal('pause');});document.addEventListener('visibilitychange',()=>{pointerPump=false;uiPointerHeld=false;pendingSpeciesAction=undefined;keys.clear();interactionInput.clear();foraging.clear();simulationClock.reset();creatureTrial.suspend();audio.pause(document.hidden||!['game','menu','editor','death','won'].includes(mode));if(document.hidden&&mode==='game')openModal('pause');});addEventListener('resize',()=>graphics.resize());
+});addEventListener('keyup',e=>{keys.delete(e.code);interactionInput.keyUp(e.code);});addEventListener('blur',()=>{pointerPump=false;uiPointerHeld=false;pendingSpeciesAction=undefined;keys.clear();interactionInput.clear();foraging.clear();simulationClock.reset();creatureTrial.suspend();if(mode==='editor'){finishCreatureGesture(true);finishEditorInput();editor();}if(mode==='game')openModal('pause');});document.addEventListener('visibilitychange',()=>{pointerPump=false;uiPointerHeld=false;pendingSpeciesAction=undefined;keys.clear();interactionInput.clear();foraging.clear();simulationClock.reset();creatureTrial.suspend();syncSound();if(document.hidden&&mode==='game')openModal('pause');});addEventListener('resize',()=>graphics.resize());
 let shipDrag:{x:number;y:number;button:number;distance:number}|null=null;
 ui.addEventListener('contextmenu',e=>{if(mode==='ships')e.preventDefault();});
 ui.addEventListener('pointerdown',e=>{if(mode==='ships'&&(e.target as HTMLElement).id==='ship-viewport'){shipDrag={x:e.clientX,y:e.clientY,button:e.button,distance:0};(e.target as HTMLElement).setPointerCapture(e.pointerId);}});
@@ -985,7 +1019,7 @@ function finishPointer(e:PointerEvent){const wasMoving=movingPointer,wasDragging
   if(pickedBody)ui.querySelector('.body-shape')?.scrollIntoView({block:'nearest'});
  }
  else if(wasMoving&&mode==='game'&&!inSpace(state)&&!inCommerce(state)&&!atSea(state)&&!activeField(state)&&navigation(state)?.mode!=='global'&&e.type==='pointerup'){
-  if(control()==='body'&&pointerButton===0&&pointerTravel<6){const hit=graphics.pickWorld(state,e.clientX,e.clientY);foraging.select(state,hit);selectCreature(hit);}
+  if(control()==='body'&&pointerButton===0&&pointerTravel<6){const hit=graphics.pickWorld(state,e.clientX,e.clientY);foraging.select(state,hit);if(hit)audio.play('select',e.clientX/innerWidth-0.5);selectCreature(hit);}
   else if(currentMachines()){
    const m=currentMachines()!,append=e.shiftKey;
    if(pointerButton===0){if(pointerTravel>=6)selectUnits(graphics.selectCommand(state,{left:commandStart.x,top:commandStart.y,right:e.clientX,bottom:e.clientY}).filter(u=>u.kind==='machine'),append);else{const hit=graphics.pickCommand(state,e.clientX,e.clientY);selectUnits(hit?.kind==='machine'?[hit]:[],append);}}
@@ -993,7 +1027,7 @@ function finishPointer(e:PointerEvent){const wasMoving=movingPointer,wasDragging
   }
   else if(currentTribe()){
    const append=e.shiftKey;
-   if(pointerButton===0&&buildChoice&&pointerTravel<6){const pos=graphics.commandGround(state,e.clientX,e.clientY);if(pos){const result=buildTribeHut(state,buildChoice.kind,buildChoice.tool,pos,selectedMembers());if(result.ok)buildChoice=null;commandResult(result);}}
+   if(pointerButton===0&&buildChoice&&pointerTravel<6){const pos=graphics.commandGround(state,e.clientX,e.clientY);if(pos){const result=buildTribeHut(state,buildChoice.kind,buildChoice.tool,pos,selectedMembers());if(result.ok)buildChoice=null;commandResult(result,'build');}}
    else if(pointerButton===0&&!buildChoice){
     if(pointerTravel>=6)selectUnits(graphics.selectCommand(state,{left:commandStart.x,top:commandStart.y,right:e.clientX,bottom:e.clientY}),append);
     else{const hit=graphics.pickCommand(state,e.clientX,e.clientY);selectUnits(hit?.kind==='member'?[hit]:[],append);}
@@ -1012,7 +1046,7 @@ function finishPointer(e:PointerEvent){const wasMoving=movingPointer,wasDragging
 canvas.addEventListener('pointerup',finishPointer);canvas.addEventListener('pointercancel',finishPointer);canvas.addEventListener('lostpointercapture',finishPointer);
 let fieldAutosaveFrames=0;
 const ecologyAudioTimes = new WeakMap<object, number>();
-function tick(input:Input){if(mode!=='game')return;if(inSpace(state)){const beforeAction=state.space!.expedition?.nextAction??0,shipHealth=state.space!.ship!.health,beforeEvent=state.space!.events?.nextAction??0;step(state,input);const incident=state.space!.events?.actions.find(row=>row.serial>=beforeEvent&&(row.kind==='quarantine'||row.kind==='pirate'));if(incident){persistState();audio.voice({wave:incident.kind==='pirate'?'sawtooth':'triangle',frequency:incident.kind==='pirate'?100:240,gain:.07,duration:.45});}if(state.space!.ship!.health<shipHealth)audio.voice({wave:'sawtooth',frequency:state.space!.ship!.health===0?65:120,gain:.08,duration:.2});else if(shipHealth===0&&state.space!.ship!.health>0){persistState();audio.voice({wave:'sine',frequency:580,gain:.08,duration:.5});}const expedition=state.space!.expedition;if(expedition?.version===2&&expedition.biosphere.version===2&&state.space!.elapsed-(ecologyAudioTimes.get(expedition)??-1)>=.6){const events=expedition.actions.filter(row=>row.serial>=beforeAction&&(row.kind==='birth'||row.kind==='death'));if(events.length){audio.play(events.some(row=>row.kind==='death')?'hurt':'tend');ecologyAudioTimes.set(expedition,state.space!.elapsed);}}if(++fieldAutosaveFrames>=1800){persistState();fieldAutosaveFrames=0;}return;}if(navigation(state)?.mode==='global')return;if(inCommerce(state)||atSea(state)||activeField(state)){const towers=cityAt(state)?.economy?.buildings.filter(b=>b.kind==='tower').map(b=>({id:b.id,cooldown:b.defense!.cooldown}))??[];step(state,input);if(towers.some(t=>(cityAt(state)?.economy?.buildings.find(b=>b.id===t.id)?.defense?.cooldown??0)>t.cooldown))audio.voice({wave:'triangle',frequency:160,gain:.07,duration:.18});if(++fieldAutosaveFrames>=1800){persistState();fieldAutosaveFrames=0;}return;}chiefObserver.observe(state);domesticationObserver.observe(state);musicObserver.observe(state);if(state.player.genome.version===2)worldVoice.observe(state.player.genome,state.player.creatureActions?.communicationSerial??0);const before={speciesCue:state.creatureStage?.cue,meals:state.player.meals,bonds:state.player.bonds.length,health:state.player.health,oxygen:state.player.oxygen,discovered:state.campaign.discoveries.length,parts:(activeCell(state)??discoveryState(state))?.parts.length??0,restored:state.world.patches.reduce((n,p)=>n+p.restored,0),cooldown:state.player.cooldown,recharge:state.player.abilityRecharge};step(state,input);audio.voice(chiefObserver.observe(state));audio.voice(domesticationObserver.observe(state));audio.voice(musicObserver.observe(state));if(state.creatureStage?.cue&&state.creatureStage.cue!==before.speciesCue){const cue=state.creatureStage.cue;if(COMBAT_ACTIONS.some(a=>a===cue.action))audio.voice(speciesCombatVoiceRecipe(cue.action as typeof COMBAT_ACTIONS[number]));else audio.play(cue.success?'bond':'hurt');}if(state.player.genome.version===2)audio.voice(worldVoice.observe(state.player.genome,state.player.creatureActions?.communicationSerial??0));if(state.stage===1){const measured=(state.player.oxygen-before.oxygen)*60;oxygenReading={world:state.world,rate:state.player.oxygen>=99.95&&measured>=0?0:oxygenReading?.world===state.world?oxygenReading.rate*.8+measured*.2:measured};}if(state.player.meals>before.meals)audio.play('eat');if(state.player.bonds.length>before.bonds)audio.play('bond');if(state.player.health<before.health-1)audio.play('hurt');if(state.campaign.discoveries.length>before.discovered||((activeCell(state)??discoveryState(state))?.parts.length??0)>before.parts)audio.play('discover');if(state.world.patches.reduce((n,p)=>n+p.restored,0)>before.restored)audio.play('tend');if(input.pulse&&(state.journey.legacy?before.cooldown<=0&&state.player.cooldown>0:state.player.abilityRecharge>before.recharge))audio.play('discover');if(state.deathReason){audio.play('death');switchMode('death');}else if(awaitingOrganismVictory(state)||awaitingPlanetVictory(state)){persistState();audio.play('evolve');switchMode('won');}if(state.tick-autoSaveTick>=1800){persistState();autoSaveTick=state.tick;}}
+function tick(input:Input){if(mode!=='game')return;if(inSpace(state)){const wasInTransit=!!state.space!.leg,from={...state.space!.location!.pos},couldBoost=state.space!.ship!.energy>1,beforeAction=state.space!.expedition?.nextAction??0,shipHealth=state.space!.ship!.health,beforeEvent=state.space!.events?.nextAction??0;step(state,input);direction.flight(state,input,wasInTransit,from,couldBoost);const incident=state.space!.events?.actions.find(row=>row.serial>=beforeEvent&&(row.kind==='quarantine'||row.kind==='pirate'));if(incident){persistState();audio.play('warning');}if(state.space!.ship!.health<shipHealth)audio.play(state.space!.ship!.health===0?'death':'hurt');else if(shipHealth===0&&state.space!.ship!.health>0){persistState();audio.play('success');}const expedition=state.space!.expedition;if(expedition?.version===2&&expedition.biosphere.version===2&&state.space!.elapsed-(ecologyAudioTimes.get(expedition)??-1)>=.6){const events=expedition.actions.filter(row=>row.serial>=beforeAction&&(row.kind==='birth'||row.kind==='death'));if(events.length){audio.play(events.some(row=>row.kind==='death')?'hurt':'tend');ecologyAudioTimes.set(expedition,state.space!.elapsed);}}if(++fieldAutosaveFrames>=1800){persistState();fieldAutosaveFrames=0;}return;}if(navigation(state)?.mode==='global')return;if(inCommerce(state)||atSea(state)||activeField(state)){const towers=cityAt(state)?.economy?.buildings.filter(b=>b.kind==='tower').map(b=>({id:b.id,cooldown:b.defense!.cooldown}))??[];step(state,input);if(towers.some(t=>(cityAt(state)?.economy?.buildings.find(b=>b.id===t.id)?.defense?.cooldown??0)>t.cooldown))audio.play('strike');if(++fieldAutosaveFrames>=1800){persistState();fieldAutosaveFrames=0;}return;}chiefObserver.observe(state);domesticationObserver.observe(state);musicObserver.observe(state);if(state.player.genome.version===2)worldVoice.observe(state.player.genome,state.player.creatureActions?.communicationSerial??0);const before={tier:cellTier(state),speciesCue:state.creatureStage?.cue,meals:state.player.meals,bonds:state.player.bonds.length,health:state.player.health,oxygen:state.player.oxygen,discovered:state.campaign.discoveries.length,parts:(activeCell(state)??discoveryState(state))?.parts.length??0,restored:state.world.patches.reduce((n,p)=>n+p.restored,0),cooldown:state.player.cooldown,recharge:state.player.abilityRecharge};step(state,input);direction.body(state,input);audio.voice(chiefObserver.observe(state));audio.voice(domesticationObserver.observe(state));audio.voice(musicObserver.observe(state));if(state.creatureStage?.cue&&state.creatureStage.cue!==before.speciesCue){const cue=state.creatureStage.cue;if(COMBAT_ACTIONS.some(a=>a===cue.action))audio.play(cue.action as typeof COMBAT_ACTIONS[number]);else audio.play(cue.success?'signal':'reject');}if(state.player.genome.version===2)audio.voice(worldVoice.observe(state.player.genome,state.player.creatureActions?.communicationSerial??0));if(state.stage===1){if(before.oxygen>=24&&state.player.oxygen<24)audio.play('warning');const measured=(state.player.oxygen-before.oxygen)*60;oxygenReading={world:state.world,rate:state.player.oxygen>=99.95&&measured>=0?0:oxygenReading?.world===state.world?oxygenReading.rate*.8+measured*.2:measured};}if(state.player.meals>before.meals)audio.play(cellTier(state)>before.tier?'growth':'eat',sitePan(state,graphics.yaw));if(state.player.bonds.length>before.bonds)audio.play('bond');if(state.player.health<before.health-1)audio.play('hurt');if(state.campaign.discoveries.length>before.discovered||((activeCell(state)??discoveryState(state))?.parts.length??0)>before.parts)audio.play('discover');if(state.world.patches.reduce((n,p)=>n+p.restored,0)>before.restored)audio.play('tend');if(input.pulse&&(state.journey.legacy?before.cooldown<=0&&state.player.cooldown>0:state.player.abilityRecharge>before.recharge))audio.play('pulse');if(state.deathReason){audio.play('death');switchMode('death');}else if(awaitingOrganismVictory(state)||awaitingPlanetVictory(state)){persistState();audio.play('evolve');switchMode('won');}if(state.tick-autoSaveTick>=1800){persistState();autoSaveTick=state.tick;}}
 let previous=performance.now(),uiTime=0;const frameTimes:number[]=[];
 function frame(now:number){const elapsed=(now-previous)/1000;previous=now;const dt=Math.min(.05,elapsed);const speciesCue=state.creatureStage?.cue,speciesEncounter=state.creatureStage?.encounter;const steps=simulationClock.advance(now,mode==='game'&&!manualTime);for(let i=0;i<steps&&mode==='game';i++)tick(inputState());
  if(mode==='game'&&navigation(state)?.mode!=='global'&&control()==='command')graphics.panCommand((keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0),dt);
