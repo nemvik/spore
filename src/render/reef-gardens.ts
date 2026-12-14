@@ -17,12 +17,17 @@ function forest(world: World, tide: THREE.IUniform<number>) {
   const beds = [
     [-9, -4, 7], [10, -9, 8], [-15, -20, 12], [5, -24, 9], [-8, 5, 6], [8, 6, 6],
     [-1, 16, 5], [-8, -39, 7], [13, -57, 8],
-    ...world.obstacles.filter(o => o.pos.y < -3).map(o => [o.pos.x, o.pos.z, o.radius * 1.6]),
+    [-12, -69, 13], [14, -66, 12],
   ];
-  for (const [x0, z0, h] of beds) {
+  const nurseryCount = beds.length;
+  beds.push(...world.obstacles.filter(o => o.pos.y < -3).map(o => [o.pos.x, o.pos.z, o.radius * 1.6]));
+  let nurseryIndices = 0;
+  for (const [index, [x0, z0, h]] of beds.entries()) {
+    if (index === nurseryCount) nurseryIndices = indices.length;
     const coral = roll() < (reef ? .67 : .21);
-    for (let blade = 0; blade < 14; blade++) {
-      const a = blade * 2.4, radius = .65 + Math.sqrt(blade / 14) * 4.1;
+    const count = index < nurseryCount ? 14 : 8;
+    for (let blade = 0; blade < count; blade++) {
+      const a = blade * 2.4, radius = .65 + Math.sqrt(blade / count) * 4.1;
       const x = x0 + Math.cos(a) * radius, z = z0 + Math.sin(a) * radius;
       const bottom = groundHeight(x, z, world.stage) - .32;
       const length = h * (.43 + .65 * roll()) * (1.2 - radius * .14);
@@ -36,6 +41,7 @@ function forest(world: World, tide: THREE.IUniform<number>) {
         c.copy(deep).lerp(crown, Math.min(1, .02 + t * t * .38)).multiplyScalar(light * brightness);
         rgb.push(c.r, c.g, c.b);
       };
+      let last = 0;
       for (let j = 0; j <= 10; j++) {
         const t = j / 10, breadth = Math.sin(Math.PI * (.04 + t * .95)) * wide;
         const k = pos.length / 3;
@@ -44,13 +50,13 @@ function forest(world: World, tide: THREE.IUniform<number>) {
         p(t, 0, .06 * breadth, 1.15 * luminous);
         p(t, .27 * breadth, 0, .58 * luminous);
         if (j) {
-          const last = k - (j > 2 ? 11 : 3);
           indices.push(last, k, k + 1, last, k + 1, last + 1, last + 1, k + 1, k + 2, last + 1, k + 2, last + 2);
         }
+        last = k;
         if (j <= 1 || j === 10) continue;
         for (const side of [-1, 1]) {
           const b = pos.length / 3;
-          const reach = side * breadth * (.72 + roll() * .58);
+          const reach = side * breadth * (.72 + roll() * .58) * (1 + .26 * Math.sin(t * 11 + a));
           p(t, 0, 0, .49);
           p(t, reach * .64, .04 * length, .32);
           p(t, reach * .49, .10 * length, .76);
@@ -61,6 +67,7 @@ function forest(world: World, tide: THREE.IUniform<number>) {
     }
   }
   const geo = new THREE.BufferGeometry();
+  geo.userData.nurseryIndices = nurseryIndices || indices.length;
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(rgb, 3));
   geo.setIndex(indices);
@@ -162,6 +169,6 @@ export class ReefGardens {
     this.time.value = quality === 'low' ? 0 : time;
     this.snow.visible = quality !== 'low';
     if (this.beams) this.beams.visible = this.snow.visible;
-    this.plants.geometry.setDrawRange(0, quality === 'low' ? 9 * 14 * 4 * (10 + 8) * 3 : Infinity);
+    this.plants.geometry.setDrawRange(0, quality === 'low' ? this.plants.geometry.userData.nurseryIndices : Infinity);
   }
 }

@@ -74,6 +74,41 @@ try {
     if (phase === 'city') assert.ok(metrics.fieldCamera?.cityView); else assert.equal(metrics.selection[0].id, phase==='tribe'?2:14);
     await page.screenshot({path:output+'/'+phase+'-'+quality+'.png'});
     await writeFile(output+'/'+phase+'-'+quality+'.json',JSON.stringify({fixture,inputSHA,actions,quality,reducedMotion,viewport,metrics,errors},null,2));
+    if (phase !== 'city' && process.env.SOCIETY_ORDERS === '1') {
+      // Exercise actual keyboard, pointer capture, and Shift-modified UI paths.
+      const current = async () => page.evaluate(() => JSON.parse(window.render_game_to_text()));
+      const live = s => phase==='tribe' ? s.tribe.members : s.machines.fleet;
+      const snapshot = s => live(s).filter(u => metrics.selection.some(ref => ref.id===u.id)).map(u => u.orders);
+      const slot = page.locator('[data-action="squad:1"]');
+      await page.keyboard.press('Shift+Digit1');
+      assert.equal(await slot.getAttribute('aria-pressed'),'true');
+      await page.keyboard.press('Escape');
+      assert.deepEqual((await current()).commandSelection,[]);
+      await slot.click();
+      assert.deepEqual((await current()).commandSelection,metrics.selection);
+      const orders = [];
+      for(const [x,y] of [[.69,.51],[.64,.63]]){
+        if(orders.length)await page.keyboard.down('Shift');
+        await page.mouse.click(viewport.width*x,viewport.height*y,{button:'right'});
+        await page.keyboard.up('Shift');
+        const issued=snapshot(await current());
+        assert.ok(issued.every(q => q.length===orders.length+1),JSON.stringify(issued));
+        orders.push(issued);
+      }
+      await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+      await page.screenshot({path:output+'/'+phase+'-orders-'+quality+'.png'});
+      await act(phase==='tribe'?'tribe-stop':'machine-stop');
+      assert.ok(snapshot(await current()).every(queue=>!queue.length));
+      await page.keyboard.press('KeyI');
+      const single=(await current()).commandSelection;
+      assert.equal(single.length,1);
+      await page.keyboard.press('Shift+KeyI');
+      const all=(await current()).commandSelection;
+      assert.equal(all.length,live(await current()).length);
+      await page.keyboard.press('Digit1');
+      assert.deepEqual((await current()).commandSelection,metrics.selection);
+      await writeFile(output+'/'+phase+'-orders-'+quality+'.json',JSON.stringify({inputSHA,orders,single,all,errors},null,2));
+    }
     await page.close();
     assert.deepEqual(errors,[]);
   }

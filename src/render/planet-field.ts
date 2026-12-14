@@ -1,3 +1,4 @@
+import { civicArchetype } from './civic-craft';
 import { liveTowers, towerTarget, towerOnline, TOWER_RANGE } from '../game/city-defense';
 import { fieldRaid } from '../game/defense';
 import { MilitaryPresentation } from './military';
@@ -47,10 +48,10 @@ export class PlanetFieldRenderer {
     if (this.identity !== field || this.cityIdentity !== current || this.cityLayout!==layout) {
       if(this.identity!==field){this.cityView=false;this.towerView=null;}
       this.dispose(); this.identity = field; this.cityIdentity = current;this.cityLayout=layout;
-      this.scene.background = new THREE.Color(cell.biome === 'tundra' ? '#bbcdd0' : '#a9c9cf');
-      this.scene.fog = new THREE.Fog(this.scene.background, 74, 185);
-      this.scene.add(new THREE.HemisphereLight(0xccecff, 0x373f59, 1.65));
-      const light = new THREE.DirectionalLight(0xffdda6, 2.4); light.position.set(-50, 60, 35); this.scene.add(light);
+      this.scene.background = new THREE.Color(cell.biome === 'tundra' ? '#a3c8d6' : '#efbb85');
+      this.scene.fog = new THREE.Fog(this.scene.background, 76, 195);
+      this.scene.add(new THREE.HemisphereLight(0xa8ddff, 0x534065, 1.65));
+      const light = new THREE.DirectionalLight(0xffcf81, 3.15); light.position.set(-56, 35, 18); this.scene.add(light);
       this.terrainDetails = civicLandscape(this.scene, field, cell, s.seed, current, quality);
       const city=cityAt(s);
       if(city){
@@ -58,8 +59,8 @@ export class PlanetFieldRenderer {
         const mesh=(g:THREE.BufferGeometry,color:string,x:number,y:number,z:number)=>{const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color,roughness:.8}));m.position.set(x,y,z);this.scene.add(m);return m;};
         // Terrain-following square is traversable; only the circular hall is solid.
         this.scene.add(civicPlaza(p,ownerColor(s,city),s.seed,cell));
-        mesh(new THREE.CylinderGeometry(2.5,2.5,5,12),'#d0ac83',hall.x,floor+2.5,hall.z);
-        mesh(new THREE.ConeGeometry(2.5,3,12),'#216e77',hall.x,floor+6.5,hall.z);
+        const landmark=civicArchetype('hall',hall.radius,quality==='low');
+        landmark.position.set(hall.x,floor,hall.z); this.scene.add(landmark);
         if (quality !== 'low') {
           this.windows = hallWindows();
           this.windows.position.set(hall.x,floor+3.1,hall.z);
@@ -70,7 +71,7 @@ export class PlanetFieldRenderer {
         emblem.material.emissive.copy(emblem.material.color); emblem.material.emissiveIntensity = .42;
         for(const b of city.economy?.buildings??[]) {
           const q=cityLot(city,b.lot)!,y=fieldGround(s.seed,cell,q.x,q.z);
-          const model=createBuilding(b.kind,b.appearance,(x,z)=>fieldGround(s.seed,cell,q.x+x,q.z+z)-y);model.position.set(q.x,y,q.z);this.scene.add(model);
+          const model=createBuilding(b.kind,b.appearance,(x,z)=>fieldGround(s.seed,cell,q.x+x,q.z+z)-y,quality==='low');model.position.set(q.x,y,q.z);this.scene.add(model);
           if(b.kind==='tower'){
             const bar=mesh(new THREE.BoxGeometry(3,.25,.25),'#9af0c2',q.x,y+8,q.z);
             const range=mesh(new THREE.TorusGeometry(TOWER_RANGE,.07,4,64),ownerColor(s,city),q.x,y+.2,q.z);range.rotation.x=-Math.PI/2;

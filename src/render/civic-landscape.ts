@@ -11,6 +11,7 @@ import type { Detail } from './command-style';
  * no per-pixel noise, shadow maps or additional simulation/selection entities. */
 export function civicLandscape(scene: THREE.Scene, field: FieldLocation, cell: AtlasCell, seed: number, city: City | null | undefined, quality: Detail) {
   const segments = quality === 'low' ? 64 : quality === 'high' ? 128 : 96;
+  scene.add(fieldHorizon(cell,seed,quality));
   const ground = new THREE.PlaneGeometry(156,156,segments,segments);
   ground.rotateX(-Math.PI/2);
   const position = ground.getAttribute('position');
@@ -18,22 +19,29 @@ export function civicLandscape(scene: THREE.Scene, field: FieldLocation, cell: A
   const base = new THREE.Color(biomeStyle[cell.biome].color);
   const shade = new THREE.Color(0x17304b), sun = new THREE.Color(0xe4c782);
   const vegetation = cell.biome === 'rainforest' || cell.biome === 'grassland';
-  const blue = new THREE.Color(vegetation ? 0x18505a : 0x325574);
+  const blue = new THREE.Color(vegetation ? 0x054051 : 0x325574);
   const sample = new THREE.Color();
   const footprints = city ? [cityHall(city.address.position), ...(city.economy?.buildings ?? []).map(b =>
     ({ ...cityLot(city,b.lot)!, radius: CITY_BUILDINGS[b.kind].radius }))] : [];
+  if (city && quality!=='low') scene.add(inlaidPaths(cell,seed,city.address.position,footprints));
   for (let i=0;i<position.count;i++) {
     const x = position.getX(i), z = position.getZ(i), y = fieldGround(seed,cell,x,z);
     position.setY(i,y);
     const swale = Math.sin(.095*x+Math.cos(.27*z))*.5 + Math.cos(.17*z-.08*x)*.3 + Math.sin(.6*z+.24*x)*.2;
     const vein = Math.sin(.46*x+.3*z)*Math.cos(.28*z-.19*x);
-    sample.copy(base).lerp(blue, .40 - .25*swale).lerp(sun, .06+.055*vein).multiplyScalar(.69 + .12*swale + .05*vein);
+    const band=Math.cos(.21*x-.15*z+Math.sin(.19*z)+swale);
+    sample.copy(base).lerp(blue, (vegetation ? .77 : .40) - .17*swale).lerp(sun, .07+.05*vein)
+      .multiplyScalar(.67 + .19*swale + .07*vein + .085*band);
+    if(vegetation)sample.lerp(shade,.13+.14*band);
     for (const p of footprints) {
       const dx = x-p.x, dz = z-p.z;
-      if (Math.abs(dx)>9 || Math.abs(dz)>9) continue;
+      if (Math.abs(dx)>15 || Math.abs(dz)>9) continue;
       const pad = 1 - THREE.MathUtils.smoothstep(Math.hypot(dx,dz),p.radius,p.radius+2.2);
-      const shadow = 1 - THREE.MathUtils.smoothstep(Math.hypot(dx-1.6,dz+1.1),p.radius*.7,p.radius+2.3);
-      sample.lerp(sun,.45*pad).lerp(shade,.74*shadow);
+      const reach=p===footprints[0] ? 11 : 5;
+      const along=THREE.MathUtils.clamp((dx-.32*dz)/1.1024,0,reach);
+      const shadow=1-THREE.MathUtils.smoothstep(Math.hypot(dx-along,dz+.32*along),p.radius*.73,p.radius+1);
+      const contact=1-THREE.MathUtils.smoothstep(Math.hypot(dx,dz),p.radius*.93,p.radius+1);
+      sample.lerp(sun,.35*pad).lerp(shade,.76*shadow+.21*contact).multiplyScalar(1-.27*shadow-.22*contact);
     }
     colors.setXYZ(i,sample.r,sample.g,sample.b);
   }
@@ -43,11 +51,11 @@ export function civicLandscape(scene: THREE.Scene, field: FieldLocation, cell: A
   // Real decoration footprint and height, one batch instead of ~60 isolated calls.
   const sites = fieldDecorations(field,cell);
   if (!sites.length) return null;
-  const geo = vegetation ? new THREE.ConeGeometry(1,1,6) : new THREE.DodecahedronGeometry(1);
+  const geo = vegetation ? canopy(quality==='low') : new THREE.DodecahedronGeometry(1);
   const points = geo.getAttribute('position');
   const tint = new THREE.BufferAttribute(new Float32Array(points.count*3),3);
-  const low = new THREE.Color(vegetation ? 0x174252 : 0x4e5e71);
-  const high = new THREE.Color(vegetation ? 0xa2c971 : 0xe7c991);
+  const low = new THREE.Color(vegetation ? 0x092b45 : 0x4e5e71);
+  const high = new THREE.Color(vegetation ? 0x69c991 : 0xe7c991);
   for (let i=0;i<points.count;i++) {
     sample.copy(low).lerp(high,THREE.MathUtils.clamp(.5 + points.getY(i)*(vegetation ? .95 : .53),0,1));
     tint.setXYZ(i,sample.r,sample.g,sample.b);
@@ -90,8 +98,117 @@ export function civicPlaza(origin:{x:number;y:number;z:number}, owner:string, se
 
 /** The hall is the landmark, not a second goal. One draw for all inset windows. */
 export function hallWindows() {
-  const geometry = new THREE.CylinderGeometry(2.435,2.435,1.3,12,1,true,0,.24);
-  const mesh = new THREE.InstancedMesh(geometry,new THREE.MeshBasicMaterial({color:0xffdf91}),12);
+  const geometry = new THREE.CylinderGeometry(2.082,2.082,1.58,4,1,true,0,.24);
+  const mesh = new THREE.InstancedMesh(geometry,new THREE.MeshBasicMaterial({color:0xffbc53,toneMapped:false}),12);
   for (let i=0;i<12;i++) mesh.setMatrixAt(i,new THREE.Matrix4().makeRotationY((i+.5)*Math.PI/6-.12));
   return mesh;
+}
+
+/** One indexed, continuous ridge beyond the playable square. The bottom
+ * row follows the original boundary; the slopes never cover interior lots. */
+function fieldHorizon(cell:AtlasCell,seed:number,quality:Detail) {
+  const rim=new THREE.Group(), simple=quality==='low';
+  rim.name='field-horizon';
+  const geometry=new THREE.BufferGeometry();
+  const segments=simple ? 96 : 224;
+  const xyz:number[]=[], rgb:number[]=[], idx:number[]=[];
+  const base=new THREE.Color(0x0d3348),peak=new THREE.Color(0x789894),shade=new THREE.Color(0x282e50);
+  const clouds=new THREE.Color(0xefbd89),sample=new THREE.Color();
+  const courses=[0,5,12,16,24,32,49,61,73,102];
+  for(let i=0;i<segments;i++){
+    const a=2*Math.PI*i/segments,x=Math.sin(a),z=Math.cos(a),e=1/Math.max(Math.abs(x),Math.abs(z));
+    const r=78*e,y=fieldGround(seed,cell,r*x,r*z);
+    const fold=2*Math.cos(a*11+seed%47)+Math.sin(a*23+1.1)+Math.sin(a*41)*1.5;
+    const h=12+7*Math.cos(a*7)+fold*1.6;
+    const hr=20+8*Math.cos(a*6+4)+Math.sin(a*15)*6-fold;
+    const profile=[y-.13,y+1+fold*.5,h*.34,h*.57,h*.65,h,3,hr,hr*.65,2];
+    for(let j=0;j<courses.length;j++){
+      const radius=r+courses[j],k=xyz.length/3;
+      xyz.push(radius*x,profile[j],radius*z);
+      if (j<=5) sample.copy(base).lerp(peak,.18+.08*fold+.36*(j===3||j===5?1:0));
+      else sample.copy(shade).lerp(clouds,.27+.04*fold);
+      sample.multiplyScalar(.62+.07*fold+.16*Math.sin(a*32));
+      rgb.push(sample.r,sample.g,sample.b);
+      if(j>0){
+        const next=(k+courses.length)%(segments*courses.length);
+        idx.push(k-1,k,next-1,k,next,next-1);
+      }
+    }
+  }
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
+  geometry.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
+  geometry.setIndex(idx);
+  rim.add(new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide})));
+  const sky=new THREE.SphereGeometry(172,simple?24:48,26);
+  const points=sky.getAttribute('position');
+  const colors=new THREE.BufferAttribute(new Float32Array(points.count*3),3);
+  const zenith=new THREE.Color(0x142444),high=new THREE.Color(0x307482);
+  for(let i=0;i<points.count;i++){
+    const elevation=points.getY(i)/172;
+    const dawn=new THREE.Color(cell.biome==='tundra'?0xa9d2dc:0xf9bd86);
+    sample.copy(dawn).lerp(high,THREE.MathUtils.smoothstep(elevation,-.25,.25))
+      .lerp(zenith,THREE.MathUtils.smoothstep(elevation,.05,.68));
+    colors.setXYZ(i,sample.r,sample.g,sample.b);
+  }
+  sky.setAttribute('color',colors);
+  const dome=new THREE.Mesh(sky,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.BackSide,fog:false,depthWrite:false}));
+  dome.renderOrder=-5;
+  dome.onBeforeRender=(_r,_s,camera)=>{dome.matrixWorld.setPosition(camera.position);};
+  rim.add(dome);
+  return rim;
+}
+
+/** A minimum spanning tree of paved seams joining the real occupied lots,
+ * not potential plots or nav hints. One draw including both stone borders. */
+function inlaidPaths(cell:AtlasCell,seed:number,origin:{x:number;z:number},sites:{x:number;z:number;radius:number}[]) {
+  const linked=[{...origin,radius:CITY_SQUARE_RADIUS}],remaining=sites.slice();
+  const xyz:number[]=[], rgb:number[]=[], idx:number[]=[];
+  const courses=[-1,-.89,-.74,-.08,.08,.74,.89,1];
+  const colors=[0x132730,0xd19352,0x353c3e,0xb4966d,0xc3a77a,0x373e42,0xd19352,0x132730].map(t=>new THREE.Color(t));
+  while (remaining.length) {
+    let best=Infinity,from=linked[0],end=0;
+    for(const a of linked)for(let i=0;i<remaining.length;i++){
+      const b=remaining[i],distance=Math.hypot(b.x-a.x,b.z-a.z);
+      if(distance<best){best=distance;from=a;end=i;}
+    }
+    const to=remaining.splice(end,1)[0]; linked.push(to);
+    if(best<1)continue;
+    const dx=(to.x-from.x)/best,dz=(to.z-from.z)/best;
+    const width=to===sites[0] ? 1.22 : .78;
+    const length=best-to.radius-from.radius;
+    const n=Math.max(2,Math.ceil(length*1.4));
+    for(let j=0;j<=n;j++){
+      const along=from.radius-.3+(length+.6)*j/n;
+      for(let i=0;i<courses.length;i++){
+        const across=courses[i]*width;
+        const x=from.x+dx*along+dz*across,z=from.z+dz*along-dx*across;
+        const k=xyz.length/3,back=k-courses.length;
+        xyz.push(x,fieldGround(seed,cell,x,z)+.047,z);
+        const c=colors[i],v=j%3===0 ? .63 : 1;
+        rgb.push(c.r*v,c.g*v,c.b*v);
+        if(i>0&&j>0)idx.push(k-1,k,back,back,back-1,k-1);
+      }
+    }
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));geo.setIndex(idx);
+  const mesh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}));
+  mesh.name='civic-paving';
+  return mesh;
+}
+
+/** Fanned tiers with a visible trunk, instanced once per real site. */
+function canopy(simple:boolean) {
+  const geom=new THREE.BufferGeometry(), xyz:number[]=[], idx:number[]=[];
+  const rows=[[.16,-.5],[.13,-.25],[.94,-.23],[.5,-.05],[1,.02],[.45,.19],[.71,.23],[0,.5]];
+  const n=simple?5:7;
+  for(let j=0;j<rows.length;j++)for(let i=0;i<n;i++){
+    const a=i*Math.PI*2/n+j*.18,[r,y]=rows[j];
+    const k=j*n+i,l=j*n+(i+1)%n;
+    xyz.push(r*Math.sin(a),y+.034*r*Math.cos(3*a),r*Math.cos(a));
+    if(j)idx.push(k-n,l-n,k,l-n,l,k);
+  }
+  geom.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));geom.setIndex(idx);
+  return geom;
 }

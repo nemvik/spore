@@ -97,8 +97,8 @@ export function wovenFlag(width: number, height: number, fabric: THREE.MeshStand
 
 /** One indexed roof. Corrugated overlapping courses, amber binding and inlaid
  * ridge stripes read from a command camera without adding any draw calls. */
-export function canopyGeometry(workshop: boolean): THREE.BufferGeometry {
-  const segments = workshop ? 32 : 40;
+export function canopyGeometry(workshop: boolean, industrial = false, simple = false): THREE.BufferGeometry {
+  const segments = simple ? 16 : workshop ? 32 : 48;
   const rows = [
     [1, 0, 0x4a2d37], [.99, .075, 0xf5a961], [.86, .21, 0xbb503c],
     [.86, .22, 0x6a3440], [.89, .26, 0xe9874f], [.67, .46, 0xb94f42],
@@ -108,14 +108,18 @@ export function canopyGeometry(workshop: boolean): THREE.BufferGeometry {
   ];
   const positions: number[] = [], colors: number[] = [], indices: number[] = [];
   for (const [j, [radius, height, color]] of rows.entries()) {
-    const tint = new THREE.Color(color);
+    const forged = [0x12202c,0xffca68,0x345868,0x121f2b,0x14867e,0x173144,0x091928,
+      0x79c4b1,0x21646c,0x122532,0xffc364,0xa65d2e,0x231e35,0xffb03f];
+    const tint = new THREE.Color(industrial ? forged[j] : color);
     for (let i=0; i<segments; i++) {
       const a = i * 2 * Math.PI / segments;
       const square = workshop ? Math.SQRT1_2 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))) : 1;
       const crease = i % (workshop ? 8 : 4) === 0;
-      const r = radius * (workshop ? 2.55 : 2.15) * square * (crease ? 1.035 : i % 2 ? .98 : 1);
-      positions.push(r * Math.sin(a), (height - .5) * (workshop ? 1.25 : 1.8), r * Math.cos(a) * (workshop ? .83 : 1));
-      const k = crease ? 1.24 : i%2 ? .78 : 1;
+      const r = radius * (workshop ? 2.90 : 2.36) * square * (crease ? 1.035 : i % 2 ? .98 : 1);
+      const flute=Math.cos(a*(industrial?4:8));
+      const lift=(industrial ? 0 : flute*.13*radius);
+      positions.push(r * Math.sin(a), (height - .5) * (workshop ? 1.25 : 1.8)+lift, r * Math.cos(a) * (workshop ? .83 : 1));
+      const k = industrial && i%4===0 ? .35 : crease ? 1.42 : i%2 ? .54 : 1;
       colors.push(tint.r*k, tint.g*k, tint.b*k);
       if (j > 0) {
         const p = (j-1)*segments+i, q = (j-1)*segments+(i+1)%segments;
@@ -130,18 +134,32 @@ export function canopyGeometry(workshop: boolean): THREE.BufferGeometry {
   return geo;
 }
 
-/** One terrain-conforming ground patch. Its fade is in vertex alpha, not a
- * texture or an extra light. No rigid projected disk clipping through slopes. */
-export function lodgeShadow(parent: THREE.Group): THREE.Mesh {
-  const geo = new THREE.RingGeometry(.01, 3.35, 32, 4);
+/** Seed-shaped copper inlays mark the existing traversable area around
+ * a home without adding more commands, occupants or collision geometry. */
+export function lodgeShadow(parent: THREE.Group, industrial = false): THREE.Mesh {
+  const rows = [
+    [.01,0x192036,.87],[1.68,0x241d24,.95],[2.13,0x18202d,.95],
+    [2.26,0x5e4430,.96],[2.43,0xe6984a,.94],[2.54,0x272d3e,.97],
+    [2.63,0x202c38,.94],[3.07,0x816248,.76],[3.27,0xd78d48,.70],
+    [3.38,0x183143,.78],[3.96,0x273b42,.46],[4.62,0x18374a,.20],[5.16,0x182135,0],
+  ];
+  const sides=48;
+  const geo = new THREE.RingGeometry(.01, 5.2, sides, rows.length-1);
   geo.rotateX(-Math.PI/2);
-  const position = geo.getAttribute('position'), colors = new THREE.BufferAttribute(new Float32Array(position.count*4),4);
-  for (let i=0;i<position.count;i++) {
-    const distance = Math.hypot(position.getX(i), position.getZ(i));
-    colors.setXYZW(i,.012,.02,.055,.62 * (1 - THREE.MathUtils.smoothstep(distance,1.3,3.35)));
+  const position=geo.getAttribute('position'), colors=new THREE.BufferAttribute(new Float32Array(position.count*4),4);
+  const ink=new THREE.Color();
+  for(let i=0;i<position.count;i++){
+    const row=Math.floor(i/(sides+1)), col=i%(sides+1), angle=col*2*Math.PI/sides;
+    const [base,color,alpha]=rows[row];
+    const k=industrial ? 8 : 6, wave=Math.cos(k*angle);
+    const r=base+(industrial ? .09 : .21)*wave*Math.min(1,Math.max(0,(row-3)*.33));
+    position.setXYZ(i,r*Math.cos(angle),0,-r*Math.sin(angle));
+    const joint=(col%4===0 && row>=4 && row<9);
+    ink.setHex(joint ? 0x152832 : industrial && row===7 ? 0x298581 : color);
+    colors.setXYZW(i,ink.r,ink.g,ink.b,alpha);
   }
-  geo.setAttribute('color', colors);
-  const shade = new THREE.Mesh(geo,new THREE.MeshBasicMaterial({ vertexColors:true,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2 }));
-  shade.name = 'lodge-contact'; shade.raycast = () => {}; parent.add(shade);
+  geo.setAttribute('color',colors);
+  const shade=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));
+  shade.name='lodge-contact';shade.raycast=()=>{};shade.renderOrder=-2;parent.add(shade);
   return shade;
 }

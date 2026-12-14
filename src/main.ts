@@ -121,6 +121,8 @@ import { tribeHudMarkup, type TribeBuildChoice } from './ui/tribe';
 import { activeTribe, tribeHome, issueTribeOrder, stopTribeUnits, recruitTribeMember, buildTribeHut, equipTribeUnits, useTribeAbility, type TribeAction } from './game/tribe';
 import { TRIBE_COPY } from './game/tribe-copy.cs';
 import type { ToolId } from './game/era-types';
+import { commandGroup } from './ui/command-groups';
+import './ui/command-groups.css';
 import type { CommandUnitRef } from './render/command-picking';
 import { controlModelFor, worldStageFor } from './game/stage';
 import { ERA_COPY } from './game/era-copy.cs';
@@ -252,6 +254,18 @@ function selectCreature(selection:FeedSelection|null,notice='') {
  updateHud();
 }
 function selectUnits(units:CommandUnitRef[],append=false){const combined=append?[...graphics.commandSelection,...units]:units;graphics.commandSelection=[...new Map(combined.map(u=>[`${u.kind}:${u.id}`,u])).values()];updateHud();}
+function useSquad(key:string, shift:boolean){
+ if(control()!=='command'||activeField(state)||navigation(state)?.mode==='global'||(!currentTribe()&&!currentMachines()))return;
+ const result=commandGroup(state,currentTribe()?selectedMembers():selectedMachines(),key,shift);
+ if(result.focus)graphics.focusCommand(result.focus);
+ if(result.selection){buildChoice=null;selectUnits(result.selection);}
+ else if(result.message){
+  updateHud();
+  const status=ui.querySelector<HTMLElement>('.squad-status');
+  if(status){status.textContent=result.message;setTimeout(()=>{if(status.textContent===result.message)status.textContent='';},1600);}
+ }
+ if(result.selection)audio.play('click');
+}
 function commandResult(result:TribeAction){audio.voice(chiefObserver.observe(state));audio.voice(domesticationObserver.observe(state));audio.voice(musicObserver.observe(state));if(result.message)announce(state,result.message);updateHud();}
 const menuPreview=createGame(481516,false,true,true);
 const manualTime=import.meta.env.DEV&&new URLSearchParams(location.search).has('test');
@@ -610,6 +624,7 @@ function attachmentDefaults(g:Blueprint,kind:AdaptationId|VehiclePartId|SeaPartI
 }
 function action(a:string){if(mode==='editor'){finishEditorInput();finishCreatureGesture();}audio.start();const [command,...rest]=a.split(':');const arg=rest.join(':');
  const nav=navigation(state);
+ if(command==='squad'&&mode==='game'){useSquad(arg,keys.has('ShiftLeft')||keys.has('ShiftRight'));return;}
  if(command==='space-continue'&&mode==='won'&&currentPlanet()){currentPlanet()!.sandbox=true;switchMode('game');ui.querySelector<HTMLDetailsElement>('#space-dock')?.setAttribute('open','');return;}
  if(command==='ship-open'&&['menu','pause','game'].includes(mode)){shipReturn=mode as 'menu'|'pause'|'game';shipStudio=new ShipStudio(localStorage,mode==='game'&&state.stage===5&&!inSpace(state)&&!state.space?.ship);switchMode('ships');return;}
  if(command==='ship'&&mode==='ships'&&shipStudio){
@@ -913,6 +928,9 @@ addEventListener('keydown',e=>{if(mode==='game'&&e.code==='F6'){e.preventDefault
  if(mode==='game'&&currentPlanet()){
   if(e.code==='KeyM'){action('planet-map');return;}if(e.code==='Space'){action('planet-tool');return;}if(e.code==='KeyT'){action('planet-sample');return;}
   if(e.code==='KeyV'){const fleet=activeMachines(state)!.fleet.filter(v=>v.health>0),index=fleet.findIndex(v=>v.id===currentPlanet()!.activeMachine);action('planet-vehicle:'+fleet[(index+1)%fleet.length].id);return;}
+ }
+ if(mode==='game'&&(currentTribe()||currentMachines())&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&(e.code==='KeyI'||/^Digit[1-4]$/.test(e.code))){
+  e.preventDefault();useSquad(e.code==='KeyI'?'idle':e.code.slice(-1),e.shiftKey);return;
  }
  if(mode==='game'&&currentMachines()){if((e.ctrlKey||e.metaKey)&&e.code==='KeyA'){e.preventDefault();action('machine-all');return;}if(e.code==='KeyH'){action('machine-home');return;}if(e.code==='KeyG'){action('machine-next');return;}}
  if(mode==='game'&&currentTribe()){if((e.ctrlKey||e.metaKey)&&e.code==='KeyA'){e.preventDefault();action('tribe-all');return;}if(e.code==='Backspace'){e.preventDefault();action('tribe-home');return;}if(e.code==='KeyH'){action('tribe-home');return;}if(e.code==='KeyT'){action('tribe-ability');return;}if(e.code==='KeyG'){action('tribe-next');return;}}

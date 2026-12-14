@@ -100,7 +100,7 @@ export class CellWake {
     const heat = 1 - THREE.MathUtils.clamp(age, 0, 1);
     const color = contact?.kind === 'hurt' ? 0xff3820 : contact?.kind === 'growth' ? 0xffbd36 : 0x9cffac;
     this.glow(start.x, start.y - .39 * scale, start.z, 5.2 * scale, 0x0fbffb, .29);
-    if (heat > 0) this.glow(start.x, start.y, start.z, 6 * scale, color, .62 * heat);
+    if (heat > 0) this.glow(start.x, start.y, start.z, 6 * scale, color, .42 * heat);
     if (contact && age >= 0 && age < 1 && !reduced) {
       const growth = contact.kind === 'growth', bite = contact.kind === 'mouth';
       for (let i = 0; i < 32; i++) {
@@ -108,7 +108,7 @@ export class CellWake {
         const d = bite ? .47 * heat : (growth ? 4.7 : 2.8) * (1 - heat ** 3) * scale * (.38 + .62 * size);
         const v = bite ? heat : 1;
         this.glow(start.x + (contact.pos.x - start.x) * v + d * Math.cos(a), start.y + d * .45 * Math.sin(a * .5) + age * .43,
-          start.z + (contact.pos.z - start.z) * v + d * Math.sin(a), .15 + size * .29, color, heat);
+          start.z + (contact.pos.z - start.z) * v + d * Math.sin(a), .12 + size * .24, color, heat * (bite ? .6 : .81));
       }
     }
     if (needle && !cellCanHunt(s, needle)) {

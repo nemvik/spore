@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { activeCell, cellCanHunt, cellScale, cellTier } from '../game/cell-growth';
+import { CellOutflow } from './cell-outflow';
 import { CellWake } from './cell-wake';
 import { lineBlocked, type InteractionTarget } from '../game/interactions';
 import type { GameState } from '../game/types';
@@ -37,13 +38,14 @@ function discoverySite(index: number) {
 export class CellPresentation {
   group=new THREE.Group();
   private readonly wake = new CellWake();
+  private readonly outflow = new CellOutflow();
   private sites=[0, 1, 2].map(discoverySite);
-  private cue=new THREE.Mesh(new THREE.RingGeometry(.8,1,40),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,side:THREE.DoubleSide,depthWrite:false}));
+  private cue=new THREE.Mesh(new THREE.RingGeometry(.955,1,64),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,side:THREE.DoubleSide,depthWrite:false}));
   private threat=new THREE.Mesh(new THREE.RingGeometry(1.2,1.35,40),new THREE.MeshBasicMaterial({color:0xee8474,transparent:true,opacity:.8,side:THREE.DoubleSide}));
   constructor(){
     for (const site of this.sites) this.group.add(site.node);
     this.cue.rotation.x=this.threat.rotation.x=-Math.PI/2;
-    this.group.add(this.cue,this.threat,this.wake.lights);
+    this.group.add(this.cue,this.threat,this.wake.lights,this.outflow.lens);
   }
   update(s:GameState,reducedMotion:boolean,target:InteractionTarget|null=null){
     const cell=activeCell(s);this.group.visible=!!cell;if(!cell)return;
@@ -75,6 +77,7 @@ export class CellPresentation {
       }
     }
     this.wake.update(s,reducedMotion,target,nearest);
+    this.outflow.update(s,reducedMotion);
     this.threat.visible=!!nearest;if(nearest){this.threat.position.set(nearest.pos.x,nearest.pos.y-.5,nearest.pos.z);this.threat.material.color.setHex(cellCanHunt(s,nearest)?0xbdf5aa:0xee8474);}
   }
 }

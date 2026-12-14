@@ -1,3 +1,4 @@
+import { CommandRoute } from './command-route';
 import { commandRing, drapeOverlay, wovenFlag, type Detail } from './command-style';
 import * as THREE from 'three';
 import type { GameState, Vec3 } from '../game/types';
@@ -11,7 +12,7 @@ import type { CommandPickVolume, CommandUnitRef } from './command-picking';
 
 const COLOR = { amber: 0xe4bb70, metal: 0x76867c, dark: 0x33473f, stone: 0x949782, neutral: 0xc98c71, owned: 0xaadfb2, selected: 0xd5f6bb, plant: 0x85b77c };
 type Bar = { group: THREE.Group; fill: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; width: number };
-type UnitView = { group: THREE.Group; body: THREE.Group; ring: THREE.Mesh; shadow: THREE.Mesh; health: Bar; cargo: THREE.Group; key: string; radius: number; center: THREE.Vector3; time: number; previous: Vec3; speed: number };
+type UnitView = { route?: CommandRoute; group: THREE.Group; body: THREE.Group; ring: THREE.Mesh; shadow: THREE.Mesh; health: Bar; cargo: THREE.Group; key: string; radius: number; center: THREE.Vector3; time: number; previous: Vec3; speed: number };
 type RegionView = { banner: ReturnType<typeof wovenFlag>; group: THREE.Group; accent: THREE.MeshStandardMaterial; ring: THREE.Mesh; progress: Bar; health: Bar; pips: THREE.Mesh[]; empty: THREE.MeshStandardMaterial; filled: THREE.MeshStandardMaterial; plants: THREE.Group; key: string };
 type SpringView = { group: THREE.Group; accent: THREE.MeshStandardMaterial; glow: THREE.Mesh<THREE.CylinderGeometry, THREE.MeshBasicMaterial>; ring: THREE.Mesh; progress: Bar };
 
@@ -121,12 +122,12 @@ export class FleetPresentation {
     this.retire(this.units, new Set(living.map(unit => unit.id)));
     this.retire(this.regions, new Set(machines.regions.map(region => region.id)));
     this.retire(this.springs, new Set(machines.springs.map(spring => spring.id)));
-    for (const unit of living) this.updateUnit(unit, designs.get(unit.blueprint)!, selectedIds.has(unit.id), time, reducedMotion);
+    for (const unit of living) this.updateUnit(state, unit, designs.get(unit.blueprint)!, selectedIds.has(unit.id), time, reducedMotion);
     for (const region of [...machines.regions].sort((a, b) => a.id - b.id)) this.updateRegion(region, machines.archetype, reducedMotion || quality === 'low' ? 0 : time);
     for (const spring of [...machines.springs].sort((a, b) => a.id - b.id)) this.updateSpring(spring, time, reducedMotion);
   }
 
-  private updateUnit(unit: MachineUnit, blueprint: VehicleBlueprint, selected: boolean, time: number, reducedMotion: boolean): void {
+  private updateUnit(state: GameState, unit: MachineUnit, blueprint: VehicleBlueprint, selected: boolean, time: number, reducedMotion: boolean): void {
     const key = `${unit.blueprint}:${JSON.stringify(blueprint)}`; let view = this.units.get(unit.id);
     if (view && view.key !== key) { this.remove(view.group); this.units.delete(unit.id); view = undefined; }
     if (!view) {
@@ -143,6 +144,9 @@ export class FleetPresentation {
     }
     const ground = groundHeight(unit.pos.x, unit.pos.z, 2), stats = vehicleStats(blueprint), air = blueprint.carrier === 'air';
     view.group.position.set(unit.pos.x, unit.pos.y, unit.pos.z); view.group.rotation.y = unit.heading;
+    if (view.route || (selected && unit.orders.length)) {
+      (view.route ??= new CommandRoute()).update(view.group,unit,state,selected,view.radius);
+    }
     view.body.position.y = air ? 0 : ground - unit.pos.y + Number(view.body.userData.groundClearance);
     view.ring.visible = selected; if (selected) drapeOverlay(view.ring, unit.pos, unit.heading, 2, .06); drapeOverlay(view.shadow, unit.pos, unit.heading, 2, .04);
     const top = (view.body.userData.bounds as THREE.Box3).max.y + view.body.position.y;
