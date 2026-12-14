@@ -8,7 +8,7 @@ import { speciesGroundClearance } from '../game/anatomy';
 import { ecologyTaxon } from '../game/ecology-catalog';
 import type { EcologyTaxon } from '../game/ecology-catalog';
 import { livingRootStrength } from '../game/climate';
-import { biomeLife } from '../game/planet';
+import { biomeLife, planetVehicle } from '../game/planet';
 import { groundHeight } from '../game/random';
 import { animateSpeciesModel, createSpeciesModel, disposeObject } from './organism';
 
@@ -79,14 +79,56 @@ export class PlanetPresentation {
   private mothers = new Map<number, Marker>();
   private nursery: Marker | null = null;
   private disposed = false;
+  private pointer?: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+
+  // A short, world-space compass aligned with the actual ground. This is a
+  // bearing, not a pathfinder or a promise that a biological action is legal.
+  private bearing(from?: Vec3, to?: Vec3, nursery = false): void {
+    const dx = from && to ? to.x - from.x : 0, dz = from && to ? to.z - from.z : 0;
+    const distance = Math.hypot(dx, dz);
+    if (!from || !to || distance <= 6) {
+      if (this.pointer) this.pointer.visible = false;
+      return;
+    }
+    if (!this.pointer) {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(36), 3).setUsage(THREE.DynamicDrawUsage));
+      geometry.setIndex([0,1,2,2,1,3,2,3,4,4,3,5,6,7,8,8,7,9,8,9,10,10,9,11]);
+      const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, transparent: true, opacity: .9, depthWrite: false });
+      material.forceSinglePass = true;
+      this.pointer = new THREE.Mesh(geometry, material);
+      this.pointer.name = 'planet-bearing';
+      this.pointer.raycast = () => {};
+      this.pointer.frustumCulled = false;
+      this.group.add(this.pointer);
+    }
+    this.pointer.visible = true;
+    this.pointer.material.color.setHex(nursery ? 0xffd484 : 0x7dffed);
+    const points = this.pointer.geometry.getAttribute('position');
+    const height = Math.max(.39, from.y - groundHeight(from.x, from.z, 2) - .8);
+    const put = (i: number, along: number, across: number) => {
+      const x = from.x + (along * dx - across * dz) / distance;
+      const z = from.z + (along * dz + across * dx) / distance;
+      points.setXYZ(i, x, groundHeight(x, z, 2) + height, z);
+    };
+    for (let k = 0; k < 2; k++) {
+      const a = 3.1 + k * 1.45, i = k * 6;
+      put(i, a, -1.1); put(i + 1, a + .46, -1.1);
+      put(i + 2, a + .81, 0); put(i + 3, a + 1.27, 0);
+      put(i + 4, a, 1.1); put(i + 5, a + .46, 1.1);
+    }
+    points.needsUpdate = true;
+  }
+
 
   constructor() { this.group.name = 'planet-life'; this.group.visible = false; }
 
-  update(state: GameState, time: number, reducedMotion = false, quality: Settings['quality'] = 'medium'): void {
+  update(state: GameState, time: number, reducedMotion = false, quality: Settings['quality'] = 'medium', focus = 1): void {
     if (this.disposed) return;
     const planet = state.planet;
     this.group.visible = state.stage === 5 && planet?.version === 2;
     if (!this.group.visible || !planet || planet.version !== 2) { this.clear(); return; }
+    this.bearing(planetVehicle(state)?.pos, focus === 0 ? planet.nursery.pos : planet.biomes.find(b => b.id === focus)?.pos, focus === 0);
     this.retire(this.biomes, new Set(planet.biomes.map(b => b.id)));
     const living = planet.populations.filter(c => c.vitality > 0 && c.abundance > 0 && ecologyTaxon(c.key)?.species);
     this.retire(this.populations, new Set(living.map(c => c.id)));
@@ -185,6 +227,7 @@ export class PlanetPresentation {
     for (const [id, view] of views) if (!ids.has(id)) { this.remove(view.group); views.delete(id); }
   }
   private clear(): void {
+    if (this.pointer) { this.pointer.removeFromParent(); disposeObject(this.pointer); this.pointer = undefined; }
     for (const views of [this.biomes, this.populations, this.roots, this.mothers]) { for (const view of views.values()) this.remove(view.group); views.clear(); }
     if (this.nursery) { this.remove(this.nursery.group); this.nursery = null; }
   }

@@ -8,7 +8,7 @@ import { emptyPlanet } from '../src/game/era-types';
 import { ecologyTaxon } from '../src/game/ecology-catalog';
 import { speciesById } from '../src/game/content';
 import { buildMachine, createMachines } from '../src/game/machines';
-import { biomeLife, createPlanet } from '../src/game/planet';
+import { biomeLife, createPlanet, planetVehicle } from '../src/game/planet';
 import { groundHeight } from '../src/game/random';
 import { createGame } from '../src/game/simulation';
 import { createTribe } from '../src/game/tribe';
@@ -237,4 +237,26 @@ describe('planet biological presentation', () => {
       view.update({ ...s, planet: undefined }, 4); expect(view.group.visible).toBe(false); expect(view.group.children).toHaveLength(0);
     } finally { view.dispose(); }
   });
+});
+
+it('uses a single ground compass for the selected habitat without steering the actual vehicle', () => {
+  const s = fixture(), view = new PlanetPresentation(), vehicle = planetVehicle(s)!;
+  const home = s.planet.nursery.pos, biome = s.planet.biomes[0];
+  Object.assign(vehicle.pos, home, { x: home.x - 12 });
+  const start = JSON.stringify(s);
+  view.update(s, 1, true, 'low', 0);
+  const marker = view.group.getObjectByName('planet-bearing') as THREE.Mesh;
+  const points = marker.geometry.getAttribute('position');
+  expect(points.getX(9)).toBeGreaterThan(points.getX(3));
+  expect(points.getZ(9)).toBeCloseTo(home.z);
+  expect(points.getY(9)).toBeGreaterThan(groundHeight(points.getX(9), points.getZ(9), 2));
+  expect(JSON.stringify(s)).toEqual(start);
+  Object.assign(vehicle.pos, biome.pos, { z: biome.pos.z + 12 });
+  view.update(s, 2, true, 'medium', biome.id);
+  expect(view.group.getObjectByName('planet-bearing')).toBe(marker);
+  expect(points.getZ(9)).toBeLessThan(points.getZ(3));
+  Object.assign(vehicle.pos, biome.pos); view.update(s, 3);
+  expect(marker.visible).toBe(false);
+  const dispose = vi.spyOn(marker.geometry, 'dispose');
+  view.dispose(); expect(dispose).toHaveBeenCalledOnce();
 });

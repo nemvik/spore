@@ -31,7 +31,7 @@ export function objectiveNextMarkup(s: GameState, guide: ReturnType<typeof journ
       const dx = guide.target.x - s.player.pos.x, dz = guide.target.z - s.player.pos.z;
       const bearing = Math.round((Math.atan2(dx, -dz) + yaw) * 180 / Math.PI);
       const pointer = Math.hypot(dx, dz) < 3 ? '◎' : `<span aria-hidden="true" class="quest-bearing" style="transform:rotate(${bearing}deg)">↑</span>`;
-      course = `<div class="quest-location">${pointer} Cíl na mapě · ${escapeHtml(guide.location)}</div>`;
+      course = `<div class="quest-location">${pointer} Cíl na mapě · ${escapeHtml(guide.location).replace(/([QC]) (↑|↓)/g,'$1\u00a0$2')}</div>`;
     }
     return `<div class="quest-next">${growth}<p>${escapeHtml(guide.instruction)}</p>${course}</div>`;
   }

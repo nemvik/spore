@@ -95,6 +95,7 @@ export class GameRenderer {
  private migrationCues:MigrationCues|null=null;
  private cellPresentation=new CellPresentation();private foodCues=new FoodCues();private reefFilterCues:ReefFilterCues|null=null;
  private creatureLife=new CreatureStagePresentation();private settlement=new SettlementPresentation();private fleet=new FleetPresentation();private planet=new PlanetPresentation();
+ planetFocus=1;
  commandSelection:CommandUnitRef[]=[];commandFocus:Vec3|null=null;
  private bondMeshes:THREE.Group[]=[];private bondKey='';private contact=new ContactShadows();private partnerLight=new THREE.PointLight(0xd6f1b0,0,24,1.7);private pulse:THREE.Mesh;private marker=new THREE.Group();private markerBrackets:THREE.Mesh;private markerStem:THREE.Line;private markerTip:THREE.Mesh;private markerArrow:THREE.Mesh;private settings:Settings;private lastHeading=0;
  private editorDistance=10;
@@ -151,7 +152,7 @@ export class GameRenderer {
   if(this.worldRef!==s.world||this.lastStage!==s.stage)this.rebuild(s);else this.syncObstacles(s.world);
   this.settlement.update(s,this.commandSelection,s.world.time,this.settings.reducedMotion,this.settings.quality);
   this.fleet.update(s,vehicle?[{kind:'machine',id:vehicle.id}]:this.commandSelection,s.world.time,this.settings.reducedMotion,this.settings.quality);
-  this.planet.update(s,s.world.time,this.settings.reducedMotion,this.settings.quality);
+  this.planet.update(s,s.world.time,this.settings.reducedMotion,this.settings.quality,this.planetFocus);
   this.creatureLife?.update(s,this.settings.reducedMotion);
   if(commanding&&!this.commandFocus)this.commandFocus={...tribeHome(tribe!)};
   // Render the retained ecology in its own habitat; the control model still
