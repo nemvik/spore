@@ -1,3 +1,4 @@
+import { commandRing, drapeOverlay, wovenFlag, type Detail } from './command-style';
 import * as THREE from 'three';
 import type { GameState, Vec3 } from '../game/types';
 import type { AmberSpring, MachineRegion, MachineUnit } from '../game/era-types';
@@ -11,7 +12,7 @@ import type { CommandPickVolume, CommandUnitRef } from './command-picking';
 const COLOR = { amber: 0xe4bb70, metal: 0x76867c, dark: 0x33473f, stone: 0x949782, neutral: 0xc98c71, owned: 0xaadfb2, selected: 0xd5f6bb, plant: 0x85b77c };
 type Bar = { group: THREE.Group; fill: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; width: number };
 type UnitView = { group: THREE.Group; body: THREE.Group; ring: THREE.Mesh; shadow: THREE.Mesh; health: Bar; cargo: THREE.Group; key: string; radius: number; center: THREE.Vector3; time: number; previous: Vec3; speed: number };
-type RegionView = { group: THREE.Group; accent: THREE.MeshStandardMaterial; ring: THREE.Mesh; progress: Bar; health: Bar; pips: THREE.Mesh[]; empty: THREE.MeshStandardMaterial; filled: THREE.MeshStandardMaterial; plants: THREE.Group; key: string };
+type RegionView = { banner: ReturnType<typeof wovenFlag>; group: THREE.Group; accent: THREE.MeshStandardMaterial; ring: THREE.Mesh; progress: Bar; health: Bar; pips: THREE.Mesh[]; empty: THREE.MeshStandardMaterial; filled: THREE.MeshStandardMaterial; plants: THREE.Group; key: string };
 type SpringView = { group: THREE.Group; accent: THREE.MeshStandardMaterial; glow: THREE.Mesh<THREE.CylinderGeometry, THREE.MeshBasicMaterial>; ring: THREE.Mesh; progress: Bar };
 
 const material = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: .72, metalness: .16 });
@@ -35,14 +36,6 @@ function bar(parent: THREE.Group, name: string, width: number, color: number, z:
 }
 function fillBar(bar: Bar, fraction: number): void {
   const value = THREE.MathUtils.clamp(fraction, 0, 1); bar.fill.scale.x = Math.max(.001, value); bar.fill.position.x = -(1 - value) * bar.width / 2;
-}
-function drape(node: THREE.Mesh, origin: Vec3, heading: number, offset: number): void {
-  const vertices = node.geometry.getAttribute('position'), cos = Math.cos(heading), sin = Math.sin(heading);
-  for (let i = 0; i < vertices.count; i++) {
-    const x = vertices.getX(i) + node.position.x, z = vertices.getZ(i) + node.position.z;
-    vertices.setY(i, groundHeight(origin.x + cos * x + sin * z, origin.z - sin * x + cos * z, 2) + offset - origin.y - node.position.y);
-  }
-  vertices.needsUpdate = true; node.geometry.computeBoundingSphere();
 }
 function alignGroundBar(bar: Bar, origin: Vec3, heading = 0): void {
   const cos = Math.cos(heading), sin = Math.sin(heading); let height = -Infinity;
@@ -81,13 +74,14 @@ function regionModel(identity: MachineRegion['identity']): RegionView {
     mesh(group, new THREE.OctahedronGeometry(.65), accent, 0, 11.3);
   }
   const flagX = -3.35; mesh(group, new THREE.CylinderGeometry(.08, .12, 5.2, 6), metal, flagX, 2.6, -1.8);
-  const flag = mesh(group, new THREE.BoxGeometry(1.35, .8, .1), accent, flagX + .6, 4.65, -1.8); flag.name = 'ownership-flag';
+  const banner = wovenFlag(1.35,.8,accent);
+  banner.flag.name = 'ownership-flag'; banner.flag.position.set(flagX+.6,4.65,-1.8); group.add(banner.flag);
   const outline = ring(group, 3.85, COLOR.neutral); outline.name = 'region-ring';
   const progress = bar(group, 'region-progress', 4, COLOR.plant, 4.35), health = bar(group, 'region-health', 4, COLOR.neutral, 4.78);
   const pips = Array.from({ length: 3 }, (_, i) => {
     const pip = mesh(group, new THREE.BoxGeometry(.5, .35, .5), empty, (i - 1) * .8, .45, 3.5); pip.name = `region-delivery-${i + 1}`; return pip;
   });
-  return { group, accent, ring: outline, progress, health, pips, empty, filled, plants, key: identity };
+  return { group, banner, accent, ring: outline, progress, health, pips, empty, filled, plants, key: identity };
 }
 
 function springModel(): SpringView {
@@ -108,6 +102,7 @@ function springModel(): SpringView {
 export class FleetPresentation {
   readonly group = new THREE.Group();
   private units = new Map<number, UnitView>();
+  private readonly pickCenter = new THREE.Vector3();
   private regions = new Map<number, RegionView>();
   private springs = new Map<number, SpringView>();
   private volumes: CommandPickVolume[] = [];
@@ -115,7 +110,7 @@ export class FleetPresentation {
 
   constructor() { this.group.name = 'fleet'; this.group.visible = false; }
 
-  update(state: GameState, selected: readonly CommandUnitRef[], time: number, reducedMotion = false): void {
+  update(state: GameState, selected: readonly CommandUnitRef[], time: number, reducedMotion = false, quality: Detail = 'medium'): void {
     if (this.disposed) return;
     const machines = state.machines; this.volumes = [];
     this.group.visible = state.stage >= 4 && machines?.version === 2;
@@ -127,7 +122,7 @@ export class FleetPresentation {
     this.retire(this.regions, new Set(machines.regions.map(region => region.id)));
     this.retire(this.springs, new Set(machines.springs.map(spring => spring.id)));
     for (const unit of living) this.updateUnit(unit, designs.get(unit.blueprint)!, selectedIds.has(unit.id), time, reducedMotion);
-    for (const region of [...machines.regions].sort((a, b) => a.id - b.id)) this.updateRegion(region, machines.archetype);
+    for (const region of [...machines.regions].sort((a, b) => a.id - b.id)) this.updateRegion(region, machines.archetype, reducedMotion || quality === 'low' ? 0 : time);
     for (const spring of [...machines.springs].sort((a, b) => a.id - b.id)) this.updateSpring(spring, time, reducedMotion);
   }
 
@@ -137,7 +132,7 @@ export class FleetPresentation {
     if (!view) {
       const group = new THREE.Group(), body = createMachine(blueprint); group.name = `machine-unit-${unit.id}`; group.add(body); this.group.add(group);
       const bounds = body.userData.bounds as THREE.Box3, size = bounds.getSize(new THREE.Vector3()), radius = Math.max(1, Math.hypot(size.x, size.z) * .5);
-      const outline = ring(group, radius + .2, COLOR.selected); outline.name = 'selection-ring';
+      const outline = commandRing(group, radius + .2, 0xa2ffed);
       const shadowGeometry = new THREE.CircleGeometry(radius * .72, 24); shadowGeometry.rotateX(-Math.PI / 2);
       const shadow = mesh(group, shadowGeometry, new THREE.MeshBasicMaterial({ color: 0x183329, transparent: true, opacity: blueprint.carrier === 'air' ? .12 : .22, depthWrite: false, side: THREE.DoubleSide }));
       shadow.name = 'ground-contact'; shadow.castShadow = false; shadow.raycast = () => {};
@@ -149,7 +144,7 @@ export class FleetPresentation {
     const ground = groundHeight(unit.pos.x, unit.pos.z, 2), stats = vehicleStats(blueprint), air = blueprint.carrier === 'air';
     view.group.position.set(unit.pos.x, unit.pos.y, unit.pos.z); view.group.rotation.y = unit.heading;
     view.body.position.y = air ? 0 : ground - unit.pos.y + Number(view.body.userData.groundClearance);
-    view.ring.visible = selected; drape(view.ring, unit.pos, unit.heading, .06); drape(view.shadow, unit.pos, unit.heading, .04);
+    view.ring.visible = selected; if (selected) drapeOverlay(view.ring, unit.pos, unit.heading, 2, .06); drapeOverlay(view.shadow, unit.pos, unit.heading, 2, .04);
     const top = (view.body.userData.bounds as THREE.Box3).max.y + view.body.position.y;
     if (air) view.health.group.position.y = top + .4; else alignGroundBar(view.health, unit.pos, unit.heading);
     view.health.group.visible = selected || unit.health < stats.durability;
@@ -158,19 +153,20 @@ export class FleetPresentation {
     const elapsed = time - view.time;
     if (elapsed > 0) view.speed = Math.min(40, Math.hypot(unit.pos.x - view.previous.x, unit.pos.z - view.previous.z) / elapsed);
     animateMachine(view.body, reducedMotion ? 0 : time + unit.id * .17, reducedMotion ? 0 : view.speed, !reducedMotion && (unit.intent === 'work' || unit.intent === 'attack'));
-    view.time = time; view.previous = { ...unit.pos };
-    const center = view.center.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), unit.heading);
-    center.add(new THREE.Vector3(unit.pos.x, unit.pos.y + view.body.position.y, unit.pos.z));
+    view.time = time; view.previous.x = unit.pos.x; view.previous.y = unit.pos.y; view.previous.z = unit.pos.z;
+    const center = this.pickCenter.copy(view.center).applyAxisAngle(THREE.Object3D.DEFAULT_UP, unit.heading);
+    center.x += unit.pos.x; center.y += unit.pos.y + view.body.position.y; center.z += unit.pos.z;
     this.volumes.push({ target: { kind: 'machine', id: unit.id }, center: { x: center.x, y: center.y, z: center.z }, radius: view.radius });
   }
 
-  private updateRegion(region: MachineRegion, archetype: 'restoration' | 'predator' | 'migration'): void {
+  private updateRegion(region: MachineRegion, archetype: 'restoration' | 'predator' | 'migration', time: number): void {
     let view = this.regions.get(region.id);
     if (view && view.key !== region.identity) { this.remove(view.group); this.regions.delete(region.id); view = undefined; }
     if (!view) { view = regionModel(region.identity); view.group.name = `machine-region-${region.id}`; this.group.add(view.group); this.regions.set(region.id, view); }
     const ground = groundHeight(region.pos.x, region.pos.z, 2), owned = region.owner === 'player', color = owned ? COLOR.owned : COLOR.neutral;
     view.group.position.set(region.pos.x, ground, region.pos.z); view.accent.color.setHex(color); view.accent.emissive.setHex(color); view.accent.emissiveIntensity = owned ? .2 : region.alarm > 0 ? .25 : 0;
-    (view.ring.material as THREE.MeshBasicMaterial).color.setHex(color); drape(view.ring, view.group.position, 0, .06);
+    (view.ring.material as THREE.MeshBasicMaterial).color.setHex(color); drapeOverlay(view.ring, view.group.position, 0, 2, .06);
+    view.banner.update(time + region.id * .23);
     const maxHealth = region.identity === 'terraces' ? 320 : 240;
     const progress = archetype === 'restoration' ? region.soil / 100 : archetype === 'predator' ? 1 - region.health / maxHealth : region.relation / 100;
     view.progress.group.userData.metric = archetype === 'restoration' ? 'soil' : archetype === 'predator' ? 'damage' : 'relation';
@@ -191,7 +187,7 @@ export class FleetPresentation {
     view.group.position.set(spring.pos.x, ground, spring.pos.z);
     view.accent.color.setHex(color); view.accent.emissive.setHex(color); view.accent.emissiveIntensity = owned ? .5 : .25;
     view.glow.material.color.setHex(color); view.glow.material.opacity = (owned ? .24 : .14) + (reducedMotion ? 0 : .025 * Math.sin(time * 2 + spring.id));
-    (view.ring.material as THREE.MeshBasicMaterial).color.setHex(color); drape(view.ring, view.group.position, 0, .06);
+    (view.ring.material as THREE.MeshBasicMaterial).color.setHex(color); drapeOverlay(view.ring, view.group.position, 0, 2, .06);
     alignGroundBar(view.progress, view.group.position); fillBar(view.progress, spring.progress); view.progress.fill.material.color.setHex(color);
     this.volumes.push({ target: { kind: 'spring', id: spring.id }, center: { x: spring.pos.x, y: ground + 1.5, z: spring.pos.z }, radius: 2 });
   }

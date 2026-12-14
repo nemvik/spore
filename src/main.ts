@@ -987,7 +987,7 @@ function frame(now:number){const elapsed=(now-previous)/1000;previous=now;const 
  else if(mode!=='menu'&&mode!=='editor'&&mode!=='culture'&&navigation(state)?.mode==='global'){graphics.renderer.domElement.style.visibility='hidden';}
  else if(mode!=='menu'&&mode!=='editor'&&mode!=='culture'&&inCommerce(state)){graphics.renderer.domElement.style.visibility='visible';commerceGraphics.render(graphics.renderer,state,graphics.yaw,graphics.pitch,graphics.zoom,settings.reducedMotion);}
  else if(mode!=='menu'&&mode!=='editor'&&mode!=='culture'&&atSea(state)){graphics.renderer.domElement.style.visibility='visible';seaGraphics.render(graphics.renderer,state,graphics.yaw,graphics.pitch,graphics.zoom);}
- else if(mode!=='menu'&&mode!=='editor'&&mode!=='culture'&&activeField(state)){graphics.renderer.domElement.style.visibility='visible';fieldGraphics.render(graphics.renderer,state,graphics.yaw,graphics.pitch,graphics.zoom);}
+ else if(mode!=='menu'&&mode!=='editor'&&mode!=='culture'&&activeField(state)){graphics.renderer.domElement.style.visibility='visible';fieldGraphics.render(graphics.renderer,state,graphics.yaw,graphics.pitch,graphics.zoom,settings.reducedMotion,settings.quality);}
  else {fieldGraphics.dispose();graphics.renderer.domElement.style.visibility='visible';graphics.render(mode==='menu'?menuPreview:state,document.hidden?0:dt,mode==='editor'||mode==='culture'?'editor':mode==='menu'?'menu':'game',mode==='culture'?state.player.genome:mode==='editor'?(draft.kind==='organism'?creaturePreview().genome:draft):undefined,currentFeedSelection());}
  if(mode==='game'&&elapsed<.5){frameTimes.push(elapsed*1000);if(frameTimes.length>12000)frameTimes.shift();}
  requestAnimationFrame(frame);

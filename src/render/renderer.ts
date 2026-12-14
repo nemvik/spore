@@ -152,8 +152,8 @@ export class GameRenderer {
   if(mode==='editor'&&draft){this.renderEditor(draft,this.previewStage??s.stage,s.journey.legacy,!!s.journey.reefEvolution&&!s.journey.legacy);return;}
   if(mode==='menu'){this.renderPortrait(s.player.genome);return;}
   if(this.worldRef!==s.world||this.lastStage!==s.stage)this.rebuild(s);else this.syncObstacles(s.world);
-  this.settlement.update(s,this.commandSelection,s.world.time,this.settings.reducedMotion);
-  this.fleet.update(s,vehicle?[{kind:'machine',id:vehicle.id}]:this.commandSelection,s.world.time,this.settings.reducedMotion);
+  this.settlement.update(s,this.commandSelection,s.world.time,this.settings.reducedMotion,this.settings.quality);
+  this.fleet.update(s,vehicle?[{kind:'machine',id:vehicle.id}]:this.commandSelection,s.world.time,this.settings.reducedMotion,this.settings.quality);
   this.planet.update(s,s.world.time,this.settings.reducedMotion);
   this.creatureLife?.update(s,this.settings.reducedMotion);
   if(commanding&&!this.commandFocus)this.commandFocus={...tribeHome(tribe!)};
