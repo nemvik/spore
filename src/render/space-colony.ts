@@ -13,10 +13,26 @@ export class SpaceColonyView {
   private quarantine = new THREE.Group();
   private lamp: THREE.MeshStandardMaterial;
   constructor(readonly id: string, colony: Colony, ground: number) {
-    const shell = new THREE.MeshStandardMaterial({ color: '#e5cf9e', roughness: .75, metalness: .12 });
+    const shell = new THREE.MeshStandardMaterial({ color: '#e5cf9e', roughness: .55, metalness: .22 });
     const dark = new THREE.MeshStandardMaterial({ color: '#354e53', roughness: .75 });
-    const glass = new THREE.MeshStandardMaterial({ color: SPACE_PRODUCTS[colony.product].color, roughness: .28, metalness: .35 });
+    const glass = new THREE.MeshStandardMaterial({ color: SPACE_PRODUCTS[colony.product].color, roughness: .17, metalness: .46 });
     this.lamp = new THREE.MeshStandardMaterial({ color: '#9cecc0', emissive: '#58b58a', emissiveIntensity: .5 });
+    // Cut a service band and lit ports into the existing walls. One shared
+    // material, no extra draw calls. Windows inherit the real status lamp.
+    shell.onBeforeCompile = shader => {
+      shader.uniforms.workshopLamp = {value:this.lamp.color};
+      shader.vertexShader = 'varying vec2 facade;\n' + shader.vertexShader.replace(
+        '#include <begin_vertex>', '#include <begin_vertex>\nfacade = uv;');
+      shader.fragmentShader = 'varying vec2 facade; uniform vec3 workshopLamp;\n' +
+        shader.fragmentShader.replace('#include <color_fragment>', `
+          #include <color_fragment>
+          float strip = 1.-smoothstep(.125,.14,abs(facade.y-.62));
+          float windowMask = (1.-smoothstep(.065,.085,abs(facade.y-.62))) *
+            (1.-smoothstep(.27,.34,abs(fract(facade.x*10.)-.5)));
+          diffuseColor.rgb *= (1.-.76*strip) * (.58+.42*facade.y);
+          totalEmissiveRadiance += workshopLamp * windowMask * .92;
+        `);
+    };
     const mesh = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, parent = this.group) => {
       const body = new THREE.Mesh(geometry, material); body.position.set(x, y, z); parent.add(body); return body;
     };

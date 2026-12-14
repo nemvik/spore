@@ -40,6 +40,7 @@ export class SpaceRenderer {
   private discoveries: SpaceDiscoveriesView | null = null;
   private core: SpaceCoreView | null = null;
   private orbit: OrbitalLight | null = null;
+  private haze = new THREE.Fog('#789eb0', 24, 76);
   private key = ''; private focus = new THREE.Vector3(); private lastPos = new THREE.Vector3(); private size = new THREE.Vector2();
   dispose() { this.orbit?.dispose(); this.orbit = null; disposeObject(this.scene); this.scene.clear(); this.ship = null; this.globe = null; this.star = null; this.beacon = null; this.surface = null; this.beam = null; this.colony = null; this.embassy = null; this.outfit = null; this.allies = null; this.combat = null; this.discoveries = null; this.core = null; this.homeAtlas = false; this.key = ''; }
   cameraState() { return { position: this.camera.position.toArray(), focus: this.focus.toArray(), ship: this.ship?.position.toArray() ?? null, globe: this.globe?.position.toArray() ?? null, renderedHomeAtlas: this.homeAtlas, foreignSurface: this.surface?.world.id ?? null }; }
@@ -85,7 +86,7 @@ export class SpaceRenderer {
     const key = JSON.stringify([p.homePlanetId, l.planetId, p.ship.creation, !!p.discoveries, !!p.core, quality]); if (this.key !== key) this.build(s, quality, key);
     this.outfit!.sync(p, p.elapsed, reducedMotion);
     const world = activeForeignPlanet(s), system = planetSystem(p.homePlanetId, l.planetId)!;
-    if (world && (!this.surface || this.surface.world !== world)) { if (this.surface) { this.scene.remove(this.surface.group); this.surface.dispose(); } this.surface = new ForeignSurfaceView(world,system); this.scene.add(this.surface.group); }
+    if (world && (!this.surface || this.surface.world !== world)) { if (this.surface) { this.scene.remove(this.surface.group); this.surface.dispose(); } this.surface = new ForeignSurfaceView(world,system,this.orbit!.terrainMap); this.scene.add(this.surface.group); }
     if (!world && this.surface) { this.scene.remove(this.surface.group); this.surface.dispose(); this.surface = null; }
     if (this.surface && p.expedition) { const targets=foreignSpecimenTargets(s); this.surface.sync(p.expedition,targets.find(t=>t.life.id===selected)?.life.id ?? targets[0]?.life.id ?? null,world!.elapsed,reducedMotion); }
     const settlement = world ? p.economy?.colonies.find(item => item.planetId === world.id) : null;
@@ -134,8 +135,18 @@ export class SpaceRenderer {
       position.needsUpdate = true; this.beam!.geometry.computeBoundingSphere();
       (this.beam!.material as THREE.LineBasicMaterial).color.set(climateTool === 'warm' ? '#ffc275' : climateTool === 'cool' ? '#9aceff' : '#b9ecd3');
     } else (this.beam!.material as THREE.LineBasicMaterial).color.set('#97eddc');
+    // Project the actual flight position and active climate tool onto the ground.
+    // No fabricated effects on another planet, in transit, or while the tool is off.
+    if (this.surface) {
+      this.surface.setLighting(this.ship!.position, !!settlement, !p.leg && climateTool !== 'off'
+        ? (this.beam!.material as THREE.LineBasicMaterial).color : null, reducedMotion ? 0 : p.elapsed);
+    }
+    this.scene.fog = this.surface?.group.visible && quality !== 'low' ? this.haze : null;
+    if (this.scene.fog) this.haze.color.copy(this.scene.background as THREE.Color);
     this.star!.visible = l.scale === 'system' || p.leg?.to.scale === 'system';
     this.beacon!.position.copy(offset); this.beacon!.position.y -= l.scale === 'surface' ? 0 : 1;
+    // The local relief can occlude half the landing ring at baseline y=0.
+    if (world) this.beacon!.position.y += foreignGround(world.seed, 0, 0) + .16;
     this.focus.copy(this.ship!.position); const battle = activeSpaceBattle(p);
     if (battle) this.focus.lerp(this.combat!.enemy.position, .5);
     // Ease away during scale changes only. Both endpoints and player input

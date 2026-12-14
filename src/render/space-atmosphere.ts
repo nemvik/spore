@@ -205,6 +205,9 @@ export class OrbitalLight {
     }
   }
 
+  // The planet owns this texture; its surface borrows it without another upload.
+  get terrainMap() { return this.map; }
+
   /** Flight-only finishes. Keep editor geometry, part transforms and paid colors. */
   finishShip(ship: THREE.Group) {
     ship.traverse(node => {

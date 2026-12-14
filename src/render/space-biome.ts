@@ -75,12 +75,49 @@ export class ForeignSurfaceView {
   readonly group = new THREE.Group(); private bodies = new Map<string, THREE.Group>();
   private selection: THREE.Mesh;
   private groundMaterial: THREE.MeshStandardMaterial;
-  constructor(readonly world: ForeignPlanet, system: StarSystem) {
+  private projection = {value:new THREE.Vector4()};
+  private tool = {value:new THREE.Vector4()};
+  constructor(readonly world: ForeignPlanet, system: StarSystem, terrainMap: THREE.Texture | null = null) {
     const terrain = new THREE.PlaneGeometry(170, 170, 40, 40); terrain.rotateX(-Math.PI / 2);
     const positions = terrain.getAttribute('position');
     for (let i = 0; i < positions.count; i++) positions.setY(i, foreignGround(world.seed, positions.getX(i), positions.getZ(i)));
     terrain.computeVertexNormals();
     this.groundMaterial = new THREE.MeshStandardMaterial({ color: system.living ? '#3b756b' : system.color, roughness: 1 });
+    if (terrainMap) this.groundMaterial.onBeforeCompile = shader => {
+      shader.uniforms.strata = { value:terrainMap };
+      shader.uniforms.seedOffset = { value:(world.seed % 977) / 977 };
+      shader.uniforms.projection = this.projection;
+      shader.uniforms.tool = this.tool;
+      shader.vertexShader = 'varying vec3 terrainPoint;\n' + shader.vertexShader.replace(
+        '#include <begin_vertex>', '#include <begin_vertex>\nterrainPoint = position;');
+      shader.fragmentShader = `
+        varying vec3 terrainPoint;
+        uniform sampler2D strata;
+        uniform float seedOffset;
+        uniform vec4 projection, tool;
+      ` + shader.fragmentShader.replace('#include <color_fragment>', `
+        #include <color_fragment>
+        vec2 ground = terrainPoint.xz;
+        vec2 uvRock = ground*.014 + seedOffset;
+        float basin = texture2D(strata, uvRock).r;
+        float flecks = texture2D(strata, uvRock*8.4 + basin*.12).r;
+        float crest = sin(terrainPoint.y*19. + basin*6. + flecks*.63);
+        float relief = clamp(.65*basin + .25*flecks + .10*crest,0.,1.);
+        diffuseColor.rgb *= mix(vec3(.35,.47,.58),vec3(1.34,1.18,.92),relief);
+        diffuseColor.rgb += vec3(.08,.065,.035)*smoothstep(.59,.87,flecks);
+
+        // Soft contact under the hull, fading at altitude. The colony uses its
+        // real workshop center and no footprint when absent.
+        vec2 delta = ground-projection.xz;
+        vec2 shadow = (delta - projection.y*vec2(.21,.10))/vec2(2.4,1.55);
+        diffuseColor.rgb *= 1.-.63*exp(-dot(shadow,shadow))*exp(-.105*projection.y);
+        float radius = length(ground-vec2(-7.,-5.));
+        diffuseColor.rgb *= 1.-projection.w*.62*(1.-smoothstep(3.75,5.55,radius));
+        float distanceToTool = length(delta);
+        float wave = 1.-smoothstep(.0,.13,abs(distanceToTool-tool.w));
+        diffuseColor.rgb += tool.rgb*(.55*exp(-distanceToTool*.98) + .36*wave);
+      `);
+    };
     this.group.add(new THREE.Mesh(terrain, this.groundMaterial));
     const seed = world.seed;
     for (let i = 0; i < 18; i++) {
@@ -90,6 +127,10 @@ export class ForeignSurfaceView {
     }
     this.selection = new THREE.Mesh(new THREE.TorusGeometry(1.9, .055, 5, 36), new THREE.MeshBasicMaterial({ color: '#ffe0a3' }));
     this.selection.rotation.x = -Math.PI / 2; this.selection.visible = false; this.group.add(this.selection);
+  }
+  setLighting(ship: THREE.Vector3, settled: boolean, beam: THREE.Color | null, time: number) {
+    this.projection.value.set(ship.x, ship.y, ship.z, settled ? 1 : 0);
+    this.tool.value.set(beam?.r ?? 0, beam?.g ?? 0, beam?.b ?? 0, 1.15 + .18*Math.sin(time*2.6));
   }
   sync(expedition: SpaceExpedition, selected: string | null, time: number, reducedMotion: boolean) {
     if (expedition.version === 2) this.groundMaterial.color.copy(foreignClimateColors(this.world).ground);
