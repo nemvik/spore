@@ -4,15 +4,15 @@ import type { Settings } from '../game/types';
 /** Scattered light is anchored to the water column, never to the HUD or actors.
  * One depth-tested batch, with empty space between shafts. Angle follows the
  * key light at (-25, 60, 25); its foot is fixed in world coordinates. */
-function waterColumns(phase: number, clock: THREE.IUniform<number>): THREE.Mesh {
+export function waterColumns(phase: number, clock: THREE.IUniform<number>, micro = false): THREE.Mesh {
   const anchors: number[] = [], profiles: number[] = [], indices: number[] = [];
   for (let row = -5; row <= 5; row++) for (let col = -5; col <= 5; col++) {
     const n = (row + 5) * 11 + col + 5;
-    const x = col * 21 + 7 * Math.cos(n * 7.9 + phase);
-    const z = row * 22 + 7 * Math.sin(n * 2.4 - phase);
-    const width = 4.8 + 1.7 * Math.sin(n * 5.2 + phase);
+    const x = n === 60 ? 1 : n === 49 ? -5 : col * 21 + 7 * Math.cos(n * 7.9 + phase);
+    const z = n === 60 ? -11 : n === 49 ? -16 : row * 22 + 7 * Math.sin(n * 2.4 - phase);
+    const width = n === 60 ? 6.4 : 6.1 + 1.9 * Math.sin(n * 5.2 + phase);
     for (const height of [0, 1]) for (const side of [-1, 1]) {
-      anchors.push(x - 8 * height, -6.5 + 19.5 * height, z + 8 * height);
+      anchors.push(x - 12 * height, -6.5 + 19.5 * height, z + 5 * height);
       profiles.push(side, height, width);
     }
     const a = n * 4;
@@ -45,13 +45,13 @@ function waterColumns(phase: number, clock: THREE.IUniform<number>): THREE.Mesh 
                       + 0.6 * (1.0 - smoothstep(0.0, 0.08, abs(vShaft.x - 0.32)));
         float haze = smoothstep(7.0, 23.0, vShaft.z) * (1.0 - smoothstep(36.0, 78.0, vShaft.z));
         float height = smoothstep(0.0, 0.34, vShaft.y) * (1.0 - smoothstep(0.80, 1.0, vShaft.y));
-        gl_FragColor = vec4(vec3(0.36, 0.86, 0.89), (0.128 * plume + 0.047 * strands) * haze * height);
+        gl_FragColor = vec4(vec3(0.06, 0.85, 0.81), (0.205 * plume + 0.084 * strands) * haze * height);
         #include <colorspace_fragment>
       }`,
   });
   mat.forceSinglePass = true;
   const shafts = new THREE.Mesh(geo, mat);
-  shafts.name = 'reef-scattered-light';
+  shafts.name = micro ? 'cell-scattered-light' : 'reef-scattered-light';
   shafts.raycast = () => {};
   shafts.renderOrder = -1;
   return shafts;
@@ -94,7 +94,7 @@ export class ReefLight {
           vec2 sand = vReefBed + reefPhase;
           float swell = sin(sand.x * 0.27 + sand.y * 0.11 + 1.8 * sin(sand.y * 0.25));
           float pool = smoothstep(-1.0, 1.0, 0.7 * swell + 0.45 * cos(sand.x * 0.16 - sand.y * 0.17));
-          diffuseColor.rgb *= vec3(0.26, 0.25, 0.51) * (0.50 + pool);
+          diffuseColor.rgb *= vec3(.09, .11, .33) * (.25 + 2.4 * pool * pool);
           diffuseColor.rgb += vec3(0.004, 0.005, 0.015);
           if (reefDetail > 0.0) {
             // Animated, refracted arcs; fade the lattice before it aliases at a distance.
@@ -111,7 +111,7 @@ export class ReefLight {
             }
             diffuseColor.rgb *= 1.0 + bed * nearBed * 0.085;
             float light = (0.28 + lace * (0.17 + glint)) * (0.11 + 0.89 * pool) * nearBed;
-            diffuseColor.rgb += vec3(0.028, 0.108, 0.111) * light;
+            diffuseColor.rgb += vec3(.038, .175, .165) * light;
           }
         `);
     };

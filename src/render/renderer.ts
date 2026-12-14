@@ -1,6 +1,7 @@
-import { tidalPortraitFragment } from './tidal-portrait';
+import { TidalPortrait } from './tidal-portrait';
 import { syncAnimalMarker } from './domestication';
 import { cellScale, cellCameraZoom, cellFoodScale } from '../game/cell-growth';
+import { planktonFruit } from './cell-bloom';
 import { CellPresentation } from './cell-growth';
 import { setCellMembrane, syncCellWater } from './cell-optics';
 import { worldSpecies } from '../game/npc-genome';
@@ -87,8 +88,7 @@ export class GameRenderer {
  private editorScene=new THREE.Scene();private editorCamera=new THREE.PerspectiveCamera(40,1,.1,200);private editorModel:THREE.Group|null=null;private editorKey='';private editorFloor=new THREE.Group();
  private previewTarget=new THREE.Mesh(new THREE.SphereGeometry(.24,16,10),new THREE.MeshStandardMaterial({color:0xeac887,roughness:.6}));
  private editorLights:THREE.Light[]=[];
- private portraitScene=new THREE.Scene();private portraitCamera=new THREE.PerspectiveCamera(36,1,.1,80);private portraitModel:THREE.Group|null=null;private portraitKey='';private portraitTime={value:0};
- private portraitDetail={value:1};private portraitAspect={value:1};
+ private portrait=new TidalPortrait();
  private presentationTime=0;private cameraReady=false;private cameraDestination=new THREE.Vector3();private raycaster=new THREE.Raycaster();private pointer=new THREE.Vector2();private occlusionRay=new THREE.Ray();private occlusionPoint=new THREE.Vector3();private occlusionRight=new THREE.Vector3();private occlusionUp=new THREE.Vector3();private occlusionTargets=Array.from({length:5},()=>new THREE.Vector3());private playerOcclusionRadius=2;private occluders:Occluder[]=[];private nextBoundsUpdate=0;
  private obstacleContours:ObstacleContours|null=null;
  private migrationCues:MigrationCues|null=null;
@@ -107,15 +107,6 @@ export class GameRenderer {
   this.editorScene.background=new THREE.Color(0x112d38);this.editorScene.fog=new THREE.FogExp2(0x112d38,.045);this.editorScene.add(new THREE.HemisphereLight(0xe4fff7,0x243b4d,1.6));const a=new THREE.DirectionalLight(0xffe9c4,2.4);a.position.set(-6,10,8);this.editorScene.add(a);const b=new THREE.DirectionalLight(0x67ccd9,1.7);b.position.set(5,2,-6);this.editorScene.add(b);this.editorLights=this.editorScene.children.filter((node):node is THREE.Light=>node instanceof THREE.Light);this.previewTarget.visible=false;this.editorScene.add(this.previewTarget);
   const floor=new THREE.Mesh(new THREE.CircleGeometry(18,80),new THREE.MeshStandardMaterial({color:0x16353e,roughness:.92}));floor.rotation.x=-Math.PI/2;this.editorFloor.add(floor);this.editorFloor.position.y=-2;this.editorScene.add(this.editorFloor);
   for(let i=1;i<=3;i++){const ring=new THREE.Mesh(new THREE.TorusGeometry(2+i*1.5,.013,4,100),new THREE.MeshBasicMaterial({color:0x386067,transparent:true,opacity:.5}));ring.rotation.x=-Math.PI/2;ring.position.y=.02;this.editorFloor.add(ring);}
-  this.portraitScene.background=new THREE.Color(0x102d3b);
-  this.portraitScene.add(new THREE.HemisphereLight(0xb4e8da,0x0c2539,1.2));
-  const portraitKey=new THREE.DirectionalLight(0xf9e6bd,2.4);portraitKey.position.set(-3,5,6);this.portraitScene.add(portraitKey);
-  const portraitRim=new THREE.DirectionalLight(0x64d8d5,2.2);portraitRim.position.set(6,1,-5);this.portraitScene.add(portraitRim);
-  const backdrop=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({
-   uniforms:{portraitTime:this.portraitTime,aspect:this.portraitAspect,detail:this.portraitDetail},depthWrite:false,depthTest:false,toneMapped:false,
-   vertexShader:'varying vec2 backdropUV; void main(){backdropUV=uv;gl_Position=vec4(position.xy,1.0,1.0);}',
-   fragmentShader:tidalPortraitFragment,
-  }));backdrop.frustumCulled=false;backdrop.renderOrder=-1000;this.portraitScene.add(backdrop);
   this.pulse=new THREE.Mesh(new THREE.TorusGeometry(1,.05,5,64),new THREE.MeshBasicMaterial({color:0xbaedb7,transparent:true,opacity:.8}));this.pulse.rotation.x=-Math.PI/2;this.scene.add(this.pulse);
   this.markerBrackets=new THREE.Mesh(targetBracketGeometry(),new THREE.MeshBasicMaterial({color:0xd8eab8,side:THREE.DoubleSide,transparent:true,opacity:.9,depthTest:false,depthWrite:false}));this.markerBrackets.position.y=-.38;this.markerBrackets.renderOrder=4;this.marker.add(this.markerBrackets);
   const stemGeometry=new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute([0,0,0,0,1,0],3)).setAttribute('lineDistance',new THREE.Float32BufferAttribute([0,1],1));
@@ -125,8 +116,8 @@ export class GameRenderer {
   this.markerArrow=new THREE.Mesh(new THREE.ConeGeometry(.19,.55,4),depthMaterial);this.marker.add(this.markerArrow);this.scene.add(this.marker);
   this.scene.add(this.contact.mesh,this.partnerLight,this.foodCues.group,this.cellPresentation.group);this.resize();this.setQuality(settings);
  }
- setQuality(s:Settings){this.settings=s;this.portraitDetail.value=s.quality==='low'?0:s.quality==='medium'?1:2;this.renderer.setPixelRatio(Math.min(devicePixelRatio,s.quality==='low'?1:s.quality==='medium'?1.5:2));this.renderer.shadowMap.enabled=s.quality==='high';this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;this.sun.shadow.mapSize.set(1024,1024);this.resize();}
- resize(){this.renderer.setSize(innerWidth,innerHeight);this.camera.aspect=innerWidth/innerHeight;this.camera.updateProjectionMatrix();this.editorCamera.aspect=innerWidth/innerHeight;this.editorCamera.updateProjectionMatrix();this.portraitCamera.aspect=innerWidth/innerHeight;this.portraitAspect.value=this.portraitCamera.aspect;this.portraitCamera.updateProjectionMatrix();}
+ setQuality(s:Settings){this.settings=s;this.renderer.setPixelRatio(Math.min(devicePixelRatio,s.quality==='low'?1:s.quality==='medium'?1.5:2));this.renderer.shadowMap.enabled=s.quality==='high';this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;this.sun.shadow.mapSize.set(1024,1024);this.resize();}
+ resize(){this.renderer.setSize(innerWidth,innerHeight);this.camera.aspect=innerWidth/innerHeight;this.camera.updateProjectionMatrix();this.editorCamera.aspect=innerWidth/innerHeight;this.editorCamera.updateProjectionMatrix();this.portrait.resize(innerWidth/innerHeight);}
  private rebuild(s:GameState){
   this.migrationCues?.dispose();this.migrationCues=null;this.reefFilterCues?.dispose();this.reefFilterCues=null;
   if(s.stage===1&&s.journey.reefEvolution&&!s.journey.legacy){this.reefFilterCues=new ReefFilterCues();this.scene.add(this.reefFilterCues.group);}
@@ -135,7 +126,7 @@ export class GameRenderer {
   this.obstacleContours=new ObstacleContours(s.world);this.worldGroup.add(this.obstacleContours.group);
   if(s.world.stage===2){this.migrationCues=new MigrationCues();this.worldGroup.add(this.migrationCues.mesh);}
   this.creatureMeshes.forEach(m=>{this.scene.remove(m);disposeObject(m);});this.creatureMeshes.clear();this.resources.forEach(m=>{this.scene.remove(m);disposeObject(m);});this.resources.clear();
-  const backgrounds=[0x102744,0x134556,0x8bafaa],fogs=[0x204461,0x24586a,0xabc4b1];this.scene.background=new THREE.Color(backgrounds[s.world.stage]);this.scene.fog=new THREE.FogExp2(fogs[s.world.stage],s.world.stage===2?.008:.012);this.focus.set(s.player.pos.x,s.player.pos.y,s.player.pos.z);this.sun.intensity=s.world.stage===2?2.6:1.9;
+  const backgrounds=[0x04152c,0x063249,0x8bafaa],fogs=[0x08203c,0x10556b,0xabc4b1];this.scene.background=new THREE.Color(backgrounds[s.world.stage]);this.scene.fog=new THREE.FogExp2(fogs[s.world.stage],s.world.stage===2?.008:s.world.stage===1?.021:.026);this.focus.set(s.player.pos.x,s.player.pos.y,s.player.pos.z);this.sun.intensity=s.world.stage===2?2.6:1.9;
  }
  private resourceMesh(r:Resource){
   const g=new THREE.Group();const colors={algae:0xaff0b5,mineral:0xabdcea,nectar:0xf4c285,meat:0xe4969e,detritus:0xc3afe2};const mat=new THREE.MeshStandardMaterial({color:colors[r.kind],emissive:colors[r.kind],emissiveIntensity:.25,roughness:.42,metalness:.12});
@@ -151,7 +142,7 @@ export class GameRenderer {
   const tribe=activeTribe(s),commanding=control==='command'&&!!tribe,vehicle=control==='vehicle'?planetVehicle(s):null,remote=commanding||!!vehicle;
   this.presentationTime+=Math.max(0,Math.min(.1,dt));
   if(mode==='editor'&&draft){this.renderEditor(draft,this.previewStage??s.stage,s.journey.legacy,!!s.journey.reefEvolution&&!s.journey.legacy);return;}
-  if(mode==='menu'){this.renderPortrait(s.player.genome);return;}
+  if(mode==='menu'){this.portrait.update(this.presentationTime,this.settings);this.renderer.render(this.portrait.scene,this.portrait.camera);return;}
   if(this.worldRef!==s.world||this.lastStage!==s.stage)this.rebuild(s);else this.syncObstacles(s.world);
   this.settlement.update(s,this.commandSelection,s.world.time,this.settings.reducedMotion,this.settings.quality);
   this.fleet.update(s,vehicle?[{kind:'machine',id:vehicle.id}]:this.commandSelection,s.world.time,this.settings.reducedMotion,this.settings.quality);
@@ -171,7 +162,7 @@ export class GameRenderer {
   this.migrationCues?.update(s,this.settings.reducedMotion?0:t);
   if (s.stage === 0) syncCellWater(this.worldGroup!, this.settings, t);
   setCellMembrane(model, s.stage === 0 && this.settings.quality !== 'low');
-  this.cellPresentation.update(s,this.settings.reducedMotion);this.foodCues.update(s,this.settings.reducedMotion?0:t);
+  this.foodCues.update(s,this.settings.reducedMotion?0:t);
   const bondKey=p.bonds.map(b=>b.species).join('|');if(bondKey!==this.bondKey){this.bondMeshes.forEach(m=>{this.scene.remove(m);disposeObject(m);});this.bondMeshes=p.bonds.map(b=>{const m=createSpeciesModel(worldSpecies(s.world,b.species));m.scale.multiplyScalar(.45);this.scene.add(m);return m;});this.bondKey=bondKey;}
   this.bondMeshes.forEach((m,i)=>{const bond=p.bonds[i],spec=worldSpecies(s.world,bond.species);const phase=t*.8+i*Math.PI;const side=bond.benefit==='shield'?1:bond.benefit==='recycle'?-.6:Math.cos(phase)*1.6;const behind=bond.benefit==='shield'?.2:bond.benefit==='recycle'?-1:Math.sin(phase)*1.6;
    m.visible=!remote;m.position.set(p.pos.x+side*Math.cos(p.heading)+behind*Math.sin(p.heading),p.pos.y+(bond.benefit==='light'?1.1:bond.benefit==='recycle'?.85:.15),p.pos.z-side*Math.sin(p.heading)+behind*Math.cos(p.heading));m.rotation.y=p.heading;animateSpeciesModel(m,t,speed*.3,spec);const strength=.7+bond.loyalty*.003;m.scale.setScalar(spec.size*.45*strength);setPartnerActivity(m,s.journey.legacy?bond.loyalty>0:partnerActive(bond));
@@ -180,7 +171,9 @@ export class GameRenderer {
   const pulse=abilityPulse(s);this.pulse.visible=!!pulse&&!this.settings.reducedMotion;if(pulse){this.pulse.position.set(p.pos.x,p.pos.y-.7,p.pos.z);this.pulse.scale.setScalar(1+pulse.progress*(pulse.radius-1));const material=this.pulse.material as THREE.MeshBasicMaterial;material.color.setHex(pulse.color);material.opacity=(1-pulse.progress)*.5;}
   if(remote)this.pulse.visible=false;
   // The HUD and action handlers use this same pure selection, including depth and obstruction.
-  this.updateInteractionMarker(control==='body'?(selection?feedTarget(s,selection):primaryInteraction([feedTarget(s),bondTarget(s),tendTarget(s)])):null,p.pos);
+  const interaction=control==='body'?(selection?feedTarget(s,selection):primaryInteraction([feedTarget(s),bondTarget(s),tendTarget(s)])):null;
+  this.updateInteractionMarker(interaction,p.pos);
+  this.cellPresentation.update(s,this.settings.reducedMotion,interaction);
   const focus=vehicle?{...vehicle.pos,y:Math.min(vehicle.pos.y,groundHeight(vehicle.pos.x,vehicle.pos.z,2)+5)}:(commanding&&this.commandFocus?this.commandFocus:p.pos);
   this.target.set(focus.x,focus.y+.5,focus.z);this.focus.lerp(this.target,1-Math.exp(-dt*7));
   const desired=control==='command'?overheadCamera(this.target,this.yaw,THREE.MathUtils.clamp(this.zoom,18,60),s.world):compositionCamera(this.target,this.yaw,this.pitch,cellCameraZoom(s,this.zoom),s.world);this.cameraDestination.set(desired.x,desired.y,desired.z);
@@ -255,20 +248,7 @@ export class GameRenderer {
   if(this.creatureHandles)for(const node of this.creatureHandles.children){node.children[0].quaternion.copy(this.editorCamera.quaternion);}
   this.renderer.render(this.editorScene,this.editorCamera);
  }
- private renderPortrait(g:Genome){const key=JSON.stringify(g);if(key!==this.portraitKey){if(this.portraitModel){this.portraitScene.remove(this.portraitModel);disposeObject(this.portraitModel);}this.portraitModel=createOrganism(g);applyLivingFinish(this.portraitModel,'player');this.portraitScene.add(this.portraitModel);this.portraitKey=key;}
-  const time=this.settings.reducedMotion?0:this.presentationTime;this.portraitTime.value=time;
-  const model=this.portraitModel!;
-  setCellMembrane(model, g.version === 1 && this.settings.quality !== 'low');
-  model.scale.setScalar(1.6);model.position.set(2.35,.12+Math.sin(time*.6)*.055,0);model.rotation.y=-.95+Math.sin(time*.18)*.06;
-  animateOrganism(model,time,.3,0,0,0);this.portraitCamera.position.set(0,2.1,10.4);this.portraitCamera.lookAt(0,.15,0);
-  if(g.version===2){
-   const bounds=creaturePresentationBounds(model.userData.creatureAnatomy.bounds);model.updateMatrixWorld(true);bounds.center.applyMatrix4(model.matrixWorld);
-   const halfFov=Math.atan(Math.tan(THREE.MathUtils.degToRad(this.portraitCamera.fov/2))*Math.min(1,this.portraitCamera.aspect));
-   const distance=bounds.radius*model.scale.x/Math.sin(halfFov)*1.08;
-   this.portraitCamera.position.set(-.15,.18,1).normalize().multiplyScalar(distance).add(bounds.center);this.portraitCamera.lookAt(bounds.center);
-  }
-  this.renderer.render(this.portraitScene,this.portraitCamera);
- }
+ aimPortrait(x:number,y:number){this.portrait.aim(x,y);}
  private editorRay(x:number,y:number):boolean{const rect=this.renderer.domElement.getBoundingClientRect();if(!rect.width||!rect.height)return false;this.pointer.set((x-rect.left)/rect.width*2-1,1-(y-rect.top)/rect.height*2);this.editorCamera.updateMatrixWorld(true);this.raycaster.setFromCamera(this.pointer,this.editorCamera);return true;}
  pickCreatureHandle(x:number,y:number):CreatureHandle|null {if(!this.creatureHandles||!this.editorRay(x,y))return null;this.creatureHandles.updateMatrixWorld(true);for(const hit of this.raycaster.intersectObject(this.creatureHandles,true)){let n:THREE.Object3D|null=hit.object;while(n){if(n.userData.creatureHandle)return n.userData.creatureHandle as CreatureHandle;n=n.parent;}}return null;}
  beginCreatureDrag(x:number,y:number,h:CreatureHandle):CreatureDrag|null {if(!this.editorRay(x,y))return null;return startCreatureDrag(this.raycaster.ray,new THREE.Vector3(h.point.x,h.point.y,h.point.z),this.editorCamera.getWorldDirection(new THREE.Vector3()),new THREE.Matrix4(),h.side);}
@@ -339,7 +319,7 @@ export class GameRenderer {
   this.resources.forEach((m,id)=>{if(!resourceIds.has(id)){this.occluders=this.occluders.filter(item=>item.node!==m);this.scene.remove(m);disposeObject(m);this.resources.delete(id);}});
   for(const r of s.world.resources){
    let m=this.resources.get(r.id);
-   if(!m){m=this.resourceMesh(r);this.resources.set(r.id,m);this.scene.add(m);this.occluders.push({node:m,bounds:new THREE.Box3(),opacity:1,resource:true,materials:null});this.nextBoundsUpdate=0;}
+   if(!m){m=s.stage<2&&(r.kind==='detritus'||r.kind==='algae')?planktonFruit(r):this.resourceMesh(r);this.resources.set(r.id,m);this.scene.add(m);this.occluders.push({node:m,bounds:new THREE.Box3(),opacity:1,resource:true,materials:null});this.nextBoundsUpdate=0;}
    m.position.x=r.pos.x;m.position.z=r.pos.z;m.visible=r.amount>=.2;m.scale.setScalar((.3+.7*Math.min(1,r.amount/r.max))*(rootlets.has(r.id)?.35:1)*cellFoodScale(s,r));m.rotation.y=t*.12+r.id;
    if(s.stage<2)m.position.y=r.pos.y+Math.sin(t*.8+r.id)*.12;else m.position.y=groundHeight(r.pos.x,r.pos.z,2)+(r.kind==='algae'?.69:r.kind==='nectar'?.37:r.kind==='detritus'?.58:.4)*m.scale.x;
   }

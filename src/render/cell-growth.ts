@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { activeCell, cellCanHunt, cellScale, cellTier } from '../game/cell-growth';
+import { CellWake } from './cell-wake';
+import { lineBlocked, type InteractionTarget } from '../game/interactions';
 import type { GameState } from '../game/types';
 
 const colors={mouth:0xf4db9b,spines:0xffac73,shell:0x9ddfff,hurt:0xeb6b68,toxin:0xc4a0fa,growth:0xbdf5aa};
@@ -34,15 +36,16 @@ function discoverySite(index: number) {
 /** A bounded set of reusable meshes; read-only presentation never changes saves. */
 export class CellPresentation {
   group=new THREE.Group();
+  private readonly wake = new CellWake();
   private sites=[0, 1, 2].map(discoverySite);
   private cue=new THREE.Mesh(new THREE.RingGeometry(.8,1,40),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,side:THREE.DoubleSide,depthWrite:false}));
   private threat=new THREE.Mesh(new THREE.RingGeometry(1.2,1.35,40),new THREE.MeshBasicMaterial({color:0xee8474,transparent:true,opacity:.8,side:THREE.DoubleSide}));
   constructor(){
     for (const site of this.sites) this.group.add(site.node);
     this.cue.rotation.x=this.threat.rotation.x=-Math.PI/2;
-    this.group.add(this.cue,this.threat);
+    this.group.add(this.cue,this.threat,this.wake.lights);
   }
-  update(s:GameState,reducedMotion:boolean){
+  update(s:GameState,reducedMotion:boolean,target:InteractionTarget|null=null){
     const cell=activeCell(s);this.group.visible=!!cell;if(!cell)return;
     const tier = cellTier(s);
     for (let i = 0; i < this.sites.length; i++) {
@@ -64,13 +67,14 @@ export class CellPresentation {
     let nearest: (typeof s.world.creatures)[number] | undefined;
     let closest = 20;
     for (const creature of s.world.creatures) {
-      if (creature.species !== 'needle') continue;
+      if (creature.species !== 'needle' || creature.health <= 0 || lineBlocked(s, s.player.pos, creature.pos)) continue;
       const distance = Math.hypot(creature.pos.x - s.player.pos.x, creature.pos.z - s.player.pos.z);
       if (distance < closest) {
         closest = distance;
         nearest = creature;
       }
     }
+    this.wake.update(s,reducedMotion,target,nearest);
     this.threat.visible=!!nearest;if(nearest){this.threat.position.set(nearest.pos.x,nearest.pos.y-.5,nearest.pos.z);this.threat.material.color.setHex(cellCanHunt(s,nearest)?0xbdf5aa:0xee8474);}
   }
 }

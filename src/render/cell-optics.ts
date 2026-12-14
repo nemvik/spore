@@ -24,16 +24,24 @@ export function prepareCellWater(floor: THREE.MeshStandardMaterial, habitat: THR
         vec2 lens = sin(p * vec2(.32, .27) + sin(p.yx * .19 + t) * 1.36 - t);
         float pool = .5 + .5 * sin(dot(p, vec2(.22, -.11)) + .72 * lens.y + t * .45);
         float light = pool * pool;
-        vec3 silt = diffuseColor.rgb * vec3(.24, .33, .71);
-        diffuseColor.rgb = silt + light * vec3(.004, .056, .073);
+        vec3 silt = diffuseColor.rgb * vec3(.09, .12, .34);
+        float trough = .5 + .5 * sin(dot(p, vec2(.38, -.21)) + lens.x * .91 + lens.y * .84);
+        float bloom = light * (.23 + .95 * trough * trough);
+        diffuseColor.rgb = silt + bloom * vec3(.005, .103, .134);
         if (cellFlow.y > .0) {
           vec2 ripple = sin(p * vec2(.83, .77) + lens.yx * 1.7 + t);
           float seam = abs(dot(lens, vec2(.53, .47)) + dot(ripple, vec2(.15, .12)));
           float caustic = 1.0 - smoothstep(.0, .11 + fwidth(seam), seam);
           float rays = .5 + .5 * sin(dot(p, vec2(.99, -.38)) + lens.x * .46);
-          vec3 beam = mix(vec3(.015,.19,.22), vec3(.16,.24,.14), rays * light);
+          vec3 beam = mix(vec3(.015,.26,.38), vec3(.12,.45,.28), rays * light);
           float nearField = 1.0 - smoothstep(25.0, 60.0, vViewPosition.z);
-          diffuseColor.rgb += beam * ((.07 + .32 * light) * caustic + .15 * rays * light) * nearField;
+          vec2 cells = vCellXZ * 1.74 + lens.yx * 1.43 + ripple * .25;
+          float veil = sin(cells.x + t) + .57 * sin(cells.y + t) + .78 * cos(dot(cells, vec2(1.47, -.97)));
+          float frost = 1.0 - smoothstep(.01, .08 + fwidth(veil), abs(veil));
+          float silk = .5 + .5 * cos(cells.y * 6. + 2. * sin(cells.x * 2.) + veil * 4.);
+          diffuseColor.rgb *= .82 + silk * .25;
+          diffuseColor.rgb += beam * ((.05 + .42 * bloom) * caustic + .21 * rays * bloom +
+                                      (.035 + .56 * bloom) * frost) * nearField;
         }
       `);
   };
@@ -86,31 +94,16 @@ export function setCellMembrane(model: THREE.Group, enabled: boolean): void {
         float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.5);
         float flecks = max(.0, sin(a * 24.0 + wave) * sin(89.0 * z + cos(a * 9.0)));
         float detail = 1.0 - smoothstep(.012, .038, fwidth(z));
-        diffuseColor.rgb *= .70 + .13 * wave * equator + .22 * flecks * detail * equator;
+        float core = pow(max(.0, cos(a)), 12.) * exp(-pow(abs(z - .55) * 8., 2.));
+        float seams = smoothstep(.46, .95, sin(z * 61. - 2.8 * cos(a * 2.)));
+        float stria = .5 + .5 * cos(a * 9. + sin(z * 7.));
+        diffuseColor.rgb *= (.20 + .19 * wave * equator + .13 * flecks * detail * equator) * (.44 + .65 * stria);
+        totalEmissiveRadiance += vec3(.015,.30,.32) * seams * (.17 + .64 * stria) * equator;
+        totalEmissiveRadiance += vec3(1.,.51,.06) * core * (1.3 + .7 * flecks);
+        totalEmissiveRadiance += vec3(.01,.12,.19) * (1. - core) * equator;
         totalEmissiveRadiance += vec3(.12,.77,.94) * rim;
         totalEmissiveRadiance += vec3(.60,.34,.09) * vein * (.36 + .23 * wave);
       `);
   };
   mat.needsUpdate = true;
-}
-
-/** A recessed calyx; keep the centre much darker than the hatchling. */
-export function tintCellNest(petals: THREE.BufferGeometry, mat: THREE.MeshStandardMaterial, ribs: THREE.MeshStandardMaterial): void {
-  const pos = petals.getAttribute('position');
-  const colors: number[] = [];
-  const deep = new THREE.Color(0x102237), edge = new THREE.Color(0xdc9853), tint = new THREE.Color();
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), z = pos.getZ(i);
-    const ray = .5 + .5 * Math.cos(18 * Math.atan2(z, x));
-    const r = Math.min(1, Math.hypot(x, z) / 2.15);
-    tint.copy(deep).lerp(edge, Math.pow(r, 4) * (.14 + .86 * ray));
-    colors.push(tint.r, tint.g, tint.b);
-  }
-  petals.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  mat.vertexColors = true;
-  mat.color.setHex(0xffffff);
-  mat.emissive.setHex(0x19324d);
-  mat.opacity = .56; // Translucent scenery stays click-through (< .6).
-  ribs.color.setHex(0xb9865e);
-  ribs.roughness = .4;
 }

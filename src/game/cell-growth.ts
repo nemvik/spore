@@ -20,7 +20,9 @@ export interface CellGrowth {
 export const activeCell = (s: GameState) => s.stage === 0 ? s.cellGrowth : undefined;
 export const cellTier = (s: GameState) => activeCell(s) ? CELL_THRESHOLDS.filter(n => s.cellGrowth!.nutrition >= n).length - 1 : 0;
 export const cellScale = (s: GameState) => activeCell(s) ? CELL_SCALES[cellTier(s)] : 1;
-export const cellCameraZoom = (s: GameState, zoom: number) => activeCell(s) ? zoom * (.82 + cellTier(s) * .16) : zoom;
+export const cellCameraZoom = (s: GameState, zoom: number) => activeCell(s)
+  ? Math.max(9, zoom * [.50, .72, .98, 1.3][cellTier(s)])
+  : s.stage === 1 && s.journey.reefEvolution && !s.journey.legacy ? zoom * .82 : zoom;
 export function cellFoodTier(r: Resource): number {
   return r.kind === 'mineral' || r.kind === 'meat' ? 1 : r.kind === 'nectar' || r.max >= 7 ? 2 : 0;
 }

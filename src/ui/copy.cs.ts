@@ -35,7 +35,7 @@ export const COPY = {
   menuEyebrow: "Malý život. Velká stopa.",
   menuPromise: "Změň své tělo.<br>Změň příběh světa.",
   menuDescription: "Od první kapky k živé planetě. Vytvoř organismus, veď jeho kmen a sestav stroje, které pomohou světu dýchat samostatně.",
-  newGame: "Zrodit novou linii <span>↗</span>",
+  newGame: "Zrodit novou linii",
   myLineages: "Moje linie",
   seedHeading: "SEMÍNKO SVĚTA",
   seedLabel: "Semínko světa",
