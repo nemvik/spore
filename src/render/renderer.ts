@@ -1,3 +1,4 @@
+import { tidalPortraitFragment } from './tidal-portrait';
 import { syncAnimalMarker } from './domestication';
 import { cellScale, cellCameraZoom, cellFoodScale } from '../game/cell-growth';
 import { CellPresentation } from './cell-growth';
@@ -86,6 +87,7 @@ export class GameRenderer {
  private previewTarget=new THREE.Mesh(new THREE.SphereGeometry(.24,16,10),new THREE.MeshStandardMaterial({color:0xeac887,roughness:.6}));
  private editorLights:THREE.Light[]=[];
  private portraitScene=new THREE.Scene();private portraitCamera=new THREE.PerspectiveCamera(36,1,.1,80);private portraitModel:THREE.Group|null=null;private portraitKey='';private portraitTime={value:0};
+ private portraitDetail={value:1};private portraitAspect={value:1};
  private presentationTime=0;private cameraReady=false;private cameraDestination=new THREE.Vector3();private raycaster=new THREE.Raycaster();private pointer=new THREE.Vector2();private occlusionRay=new THREE.Ray();private occlusionPoint=new THREE.Vector3();private occlusionRight=new THREE.Vector3();private occlusionUp=new THREE.Vector3();private occlusionTargets=Array.from({length:5},()=>new THREE.Vector3());private playerOcclusionRadius=2;private occluders:Occluder[]=[];private nextBoundsUpdate=0;
  private obstacleContours:ObstacleContours|null=null;
  private migrationCues:MigrationCues|null=null;
@@ -109,15 +111,9 @@ export class GameRenderer {
   const portraitKey=new THREE.DirectionalLight(0xf9e6bd,2.4);portraitKey.position.set(-3,5,6);this.portraitScene.add(portraitKey);
   const portraitRim=new THREE.DirectionalLight(0x64d8d5,2.2);portraitRim.position.set(6,1,-5);this.portraitScene.add(portraitRim);
   const backdrop=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({
-   uniforms:{portraitTime:this.portraitTime},depthWrite:false,depthTest:false,toneMapped:false,
+   uniforms:{portraitTime:this.portraitTime,aspect:this.portraitAspect,detail:this.portraitDetail},depthWrite:false,depthTest:false,toneMapped:false,
    vertexShader:'varying vec2 backdropUV; void main(){backdropUV=uv;gl_Position=vec4(position.xy,1.0,1.0);}',
-   fragmentShader:`varying vec2 backdropUV; uniform float portraitTime;
-    void main(){vec2 p=backdropUV-vec2(.72,.49);p.x*=1.5;
-     float glow=exp(-dot(p,p)*5.0);float veil=sin(backdropUV.y*15.0+sin(backdropUV.x*8.0+portraitTime*.09)*1.4);
-     vec3 ink=vec3(.004,.017,.028)+glow*vec3(.010,.052,.051)+max(0.0,veil)*glow*.003;
-     gl_FragColor=vec4(ink,1.0);
-     #include <colorspace_fragment>
-    }`,
+   fragmentShader:tidalPortraitFragment,
   }));backdrop.frustumCulled=false;backdrop.renderOrder=-1000;this.portraitScene.add(backdrop);
   this.pulse=new THREE.Mesh(new THREE.TorusGeometry(1,.05,5,64),new THREE.MeshBasicMaterial({color:0xbaedb7,transparent:true,opacity:.8}));this.pulse.rotation.x=-Math.PI/2;this.scene.add(this.pulse);
   this.markerBrackets=new THREE.Mesh(targetBracketGeometry(),new THREE.MeshBasicMaterial({color:0xd8eab8,side:THREE.DoubleSide,transparent:true,opacity:.9,depthTest:false,depthWrite:false}));this.markerBrackets.position.y=-.38;this.markerBrackets.renderOrder=4;this.marker.add(this.markerBrackets);
@@ -128,8 +124,8 @@ export class GameRenderer {
   this.markerArrow=new THREE.Mesh(new THREE.ConeGeometry(.19,.55,4),depthMaterial);this.marker.add(this.markerArrow);this.scene.add(this.marker);
   this.scene.add(this.contact.mesh,this.partnerLight,this.foodCues.group,this.cellPresentation.group);this.resize();this.setQuality(settings);
  }
- setQuality(s:Settings){this.settings=s;this.renderer.setPixelRatio(Math.min(devicePixelRatio,s.quality==='low'?1:s.quality==='medium'?1.5:2));this.renderer.shadowMap.enabled=s.quality==='high';this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;this.sun.shadow.mapSize.set(1024,1024);this.resize();}
- resize(){this.renderer.setSize(innerWidth,innerHeight);this.camera.aspect=innerWidth/innerHeight;this.camera.updateProjectionMatrix();this.editorCamera.aspect=innerWidth/innerHeight;this.editorCamera.updateProjectionMatrix();this.portraitCamera.aspect=innerWidth/innerHeight;this.portraitCamera.updateProjectionMatrix();}
+ setQuality(s:Settings){this.settings=s;this.portraitDetail.value=s.quality==='low'?0:s.quality==='medium'?1:2;this.renderer.setPixelRatio(Math.min(devicePixelRatio,s.quality==='low'?1:s.quality==='medium'?1.5:2));this.renderer.shadowMap.enabled=s.quality==='high';this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;this.sun.shadow.mapSize.set(1024,1024);this.resize();}
+ resize(){this.renderer.setSize(innerWidth,innerHeight);this.camera.aspect=innerWidth/innerHeight;this.camera.updateProjectionMatrix();this.editorCamera.aspect=innerWidth/innerHeight;this.editorCamera.updateProjectionMatrix();this.portraitCamera.aspect=innerWidth/innerHeight;this.portraitAspect.value=this.portraitCamera.aspect;this.portraitCamera.updateProjectionMatrix();}
  private rebuild(s:GameState){
   this.migrationCues?.dispose();this.migrationCues=null;this.reefFilterCues?.dispose();this.reefFilterCues=null;
   if(s.stage===1&&s.journey.reefEvolution&&!s.journey.legacy){this.reefFilterCues=new ReefFilterCues();this.scene.add(this.reefFilterCues.group);}
@@ -258,9 +254,11 @@ export class GameRenderer {
   if(this.creatureHandles)for(const node of this.creatureHandles.children){node.children[0].quaternion.copy(this.editorCamera.quaternion);}
   this.renderer.render(this.editorScene,this.editorCamera);
  }
- private renderPortrait(g:Genome){const key=JSON.stringify(g);if(key!==this.portraitKey){if(this.portraitModel){this.portraitScene.remove(this.portraitModel);disposeObject(this.portraitModel);}this.portraitModel=createOrganism(g);this.portraitScene.add(this.portraitModel);this.portraitKey=key;}
+ private renderPortrait(g:Genome){const key=JSON.stringify(g);if(key!==this.portraitKey){if(this.portraitModel){this.portraitScene.remove(this.portraitModel);disposeObject(this.portraitModel);}this.portraitModel=createOrganism(g);applyLivingFinish(this.portraitModel,'player');this.portraitScene.add(this.portraitModel);this.portraitKey=key;}
   const time=this.settings.reducedMotion?0:this.presentationTime;this.portraitTime.value=time;
-  const model=this.portraitModel!;model.scale.setScalar(1.6);model.position.set(2.35,.12+Math.sin(time*.6)*.055,0);model.rotation.y=-.95+Math.sin(time*.18)*.06;
+  const model=this.portraitModel!;
+  setCellMembrane(model, g.version === 1 && this.settings.quality !== 'low');
+  model.scale.setScalar(1.6);model.position.set(2.35,.12+Math.sin(time*.6)*.055,0);model.rotation.y=-.95+Math.sin(time*.18)*.06;
   animateOrganism(model,time,.3,0,0,0);this.portraitCamera.position.set(0,2.1,10.4);this.portraitCamera.lookAt(0,.15,0);
   if(g.version===2){
    const bounds=creaturePresentationBounds(model.userData.creatureAnatomy.bounds);model.updateMatrixWorld(true);bounds.center.applyMatrix4(model.matrixWorld);

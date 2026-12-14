@@ -1,0 +1,86 @@
+/* One visual vocabulary for the field guide, flight instruments and studios.
+ * No global sizing changes: the compact layouts own their own breakpoints. */
+#ui {
+  --ink: #edf7f6;
+  --muted: #bed4d9;
+  --mint: #a4f3df;
+  --gold: #ffda99;
+  --panel: #0c1e32f0;
+  --line: #9edbd83d;
+  --instrument: linear-gradient(128deg, #163448f2, #0b1c31f5 72%);
+}
+.menu-shade {
+  background: linear-gradient(90deg, #061326fa 0%, #091b30db 25%, #08172e00 62%),
+              linear-gradient(0deg, #050e22db, transparent 26%);
+}
+.menu-refined > .eyebrow, .hero-caption .eyebrow { color: var(--gold); }
+.menu-refined > .eyebrow::before {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+  width: 31px;
+  height: 1px;
+  margin-right: 12px;
+  background: currentColor;
+}
+.menu-refined h1 {
+  font-size: min(94px, 8vw, calc(82px * var(--ui-text-scale, 1)));
+  color: #f3fcfa;
+  letter-spacing: -.05em;
+  line-height: 1.08;
+}
+.menu-refined .intro { color: #c1e6e3; }
+.menu-refined .description { color: var(--muted); }
+.menu-footer, .topbar small { color: #b7cdd8; }
+.hero-caption { text-shadow: 0 2px 6px #041324; }
+.hero-caption .line { width: 74px; background: linear-gradient(to right, transparent, var(--gold)); }
+.sigil { background: radial-gradient(ellipse at center, #95ffe633, transparent 70%); }
+#ui .primary {
+  background: linear-gradient(115deg, #bcf2dc, #7be2db);
+  color: #082438;
+  box-shadow: inset 0 1px #fff6;
+}
+#ui .secondary:not(:disabled):hover,
+#ui .icon-btn:not(:disabled):hover,
+#ui .action:not(:disabled):hover { background-color: #376375; border-color: var(--mint); }
+#ui .secondary:focus-visible, #ui summary:focus-visible { outline-color: var(--gold); }
+#ui .hud-vignette {
+  background: linear-gradient(#030f27a6, transparent 25%, transparent 78%, #06193180);
+}
+#ui .biome-title, #ui .brand, #ui .editor-heading { text-shadow: 0 1px 5px #031225, 0 0 14px #061326; }
+#ui .biome-title .sub { color: #d3efe9; }
+#ui :is(.chapter-pill, .icon-btn) { background-color: #0d233be6; border-color: #add9de4d; }
+#ui :is(.hud-panel.panel, .modal.panel, .editor-left, .editor-right, .editor-footer, .building-heading, .actions) {
+  background: var(--instrument);
+  border-color: var(--line);
+  box-shadow: inset 0 1px #cffdf91c, 0 8px 24px #0209152e;
+  scrollbar-color: #5e8b97 #101f31;
+}
+#ui .hud-panel-toggle { color: #e3f9f6; }
+#ui .hud-panel-chevron { color: var(--gold); }
+#ui .hud-panel-toggle:hover { color: var(--mint); }
+#ui .hud-panel :is(.meter-label,.tiny), #ui .cost, #ui .vitals-name { font-variant-numeric: tabular-nums; }
+#ui .meter { background: #bad8e52b; }
+#ui .meter i { box-shadow: inset 0 1px #ffffff42; }
+#ui .action:not(:disabled) kbd { color: #ffde9e; border-color: #ffda996b; background-color: #ffda9912; }
+#ui .action:disabled { opacity: .58; }
+#ui .toast { background-color: #0a2038f7; border-color: #8bd1cc77; }
+#ui .creature-tabs { background-color: #11293e; }
+#ui :is(.editor-left, .editor-right, .building-editor) button[aria-pressed=true] {
+  border-color: var(--gold);
+  color: var(--gold);
+  box-shadow: inset 3px 0 var(--gold);
+}
+#ui :is(.editor-left, .editor-right) input:not([type=range]) { background-color: #06182d80; }
+#ui[data-low] :is(.panel, .actions, .chapter-pill) { backdrop-filter: none; }
+@media (max-height: 730px), (max-width: 760px) {
+  .menu-refined h1 { font-size: min(14vw, calc(64px * var(--ui-text-scale, 1))); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #ui:not([data-still]) .hud-panel-chevron { transition: transform .16s ease-out; }
+  #ui:not([data-still]) .menu-refined .primary:hover { transform: translateX(2px); }
+}
+#ui[data-still] :is(button, .meter i, .support-link) { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  #ui :is(button, .meter i, .support-link) { transition: none; }
+}

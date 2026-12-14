@@ -115,6 +115,7 @@ import './ui/creature-compact.css';
 import './ui/tribe-compact.css';
 import './ui/machine-compact.css';
 import './ui/space-compact.css';
+import './ui/tidal.css';
 import { tribeHudMarkup, type TribeBuildChoice } from './ui/tribe';
 import { activeTribe, tribeHome, issueTribeOrder, stopTribeUnits, recruitTribeMember, buildTribeHut, equipTribeUnits, useTribeAbility, type TribeAction } from './game/tribe';
 import { TRIBE_COPY } from './game/tribe-copy.cs';
@@ -225,6 +226,11 @@ let editorValueEdit:{input:EditorValueInput;before:Blueprint|null}|null=null;
 let editorRangePointer:HTMLInputElement|null=null;
 const defaults:Settings={master:.65,ambience:.55,effects:.65,muted:false,quality:'medium',sensitivity:1,reducedMotion:false};
 let settings={...defaults};try{const raw=JSON.parse(localStorage.getItem('lumavora:settings')||'{}');for(const key of ['master','ambience','effects','sensitivity'] as const)if(typeof raw[key]==='number'&&Number.isFinite(raw[key]))settings[key]=clamp(raw[key],key==='sensitivity'?.3:0,key==='sensitivity'?2:1);if(['low','medium','high'].includes(raw.quality))settings.quality=raw.quality;settings.muted=raw.muted===true;settings.reducedMotion=raw.reducedMotion===true;}catch{}
+function syncDisplayPreferences() {
+ ui.toggleAttribute('data-still', settings.reducedMotion);
+ ui.toggleAttribute('data-low', settings.quality === 'low');
+}
+syncDisplayPreferences();
 let graphics:GameRenderer;
 try{graphics=new GameRenderer(root,settings);}catch(error){root.innerHTML=`<div class="loading"><div><h2>${COPY.webglTitle}</h2><p>${COPY.webglHelp}</p></div></div>`;throw error;}
 const fieldGraphics=new PlanetFieldRenderer();
@@ -859,7 +865,7 @@ ui.addEventListener('change',async e=>{const input=e.target as HTMLInputElement|
  if(input.id==='import-creature'){const file=(input as HTMLInputElement).files?.[0];if(!file)return;try{if(file.size>CREATURE_FILE_LIMIT)throw new Error('Soubor tvora je příliš velký (maximum 128 KiB).');const result=importCreation(localStorage,await file.text());modalError=result.duplicate?'Tento tvor už v knihovně je.':'Tvor importován.';}catch(error){modalError=(error as Error).message;}if(mode==='library')library();return;}
  if(input.id==='atlas-cell'){action('atlas-select:'+input.value);return;}
  if(input.id==='import-save'&&mode==='saves'){const file=(input as HTMLInputElement).files?.[0];if(!file)return;const serial=++saveImportSerial,session=state;const current=()=>mode==='saves'&&serial===saveImportSerial&&state===session;try{if(file.size>8*1024*1024)throw new Error(COPY.importTooLarge);const text=await file.text();if(!current())return;const imported=parseGame(text);enableMobilization(imported);enableSpace(imported);enableExpedition(imported);enableBiosphere(imported);enableForeignEcology(imported);enableSpaceEconomy(imported);enableLineageHistory(imported);enableSpaceEmpires(imported);enableSpaceOutfit(imported);enableSpaceExpansion(imported);enableSpaceCombat(imported);enableSpaceWars(imported);enableSpaceEvents(imported);enableSpaceDiscoveries(imported);enableSpaceCore(imported);enableNeighbourSocieties(imported);imported.id=`line-${imported.seed}-${Date.now()}`;if(imported.checkpoint){const checkpoint=JSON.parse(imported.checkpoint);checkpoint.id=imported.id;imported.checkpoint=JSON.stringify(checkpoint);}const result=saveGame(imported);if(!result.ok)throw new Error(result.error);state=imported;resetCommands();autoSaveTick=state.tick;audio.stage(state.stage);returnMode='game';switchMode(state.deathReason?'death':(awaitingOrganismVictory(state)||awaitingPlanetVictory(state))?'won':'game');}catch(error){if(!current())return;modalError=(error as Error).message;saves();}return;}
- if(input.dataset.setting){const key=input.dataset.setting as keyof Settings;const value=input.type==='checkbox'?(input as HTMLInputElement).checked:key==='quality'?input.value:Number(input.value);settings={...settings,[key]:value};try{localStorage.setItem('lumavora:settings',JSON.stringify(settings));}catch{}audio.update(settings);graphics.setQuality(settings);return;}
+ if(input.dataset.setting){const key=input.dataset.setting as keyof Settings;const value=input.type==='checkbox'?(input as HTMLInputElement).checked:key==='quality'?input.value:Number(input.value);settings={...settings,[key]:value};try{localStorage.setItem('lumavora:settings',JSON.stringify(settings));}catch{}audio.update(settings);graphics.setQuality(settings);syncDisplayPreferences();return;}
  if(mode==='editor'&&(input.dataset.genome||input.dataset.part||input.dataset.spine||input.dataset.creature)){applyEditorInput(input);if(input.type!=='range'&&input.type!=='number')finishEditorInput();}
 });
 // Keep fields alive through native blur/change and group one drag or focused keyboard edit into one undo.
