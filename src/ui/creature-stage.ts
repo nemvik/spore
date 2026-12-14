@@ -3,7 +3,7 @@ import { escapeHtml } from './creature-library';
 import { worldSpecies } from '../game/npc-genome';
 import { discoveryMarkup } from './creature-discovery';
 import { isAlpha, socialGoal } from '../game/creature-discovery';
-import { activeCreatureStage, creatureIntelligence, encounterTarget, nestForResident, packCapacity, speciesAbilities, speciesNest, SPECIES_ACTION_LABELS, speciesActionAvailability, encounterAvailability, reconcileNestAvailability } from '../game/creature-stage';
+import { socialBeat, activeCreatureStage, creatureIntelligence, encounterTarget, nestForResident, packCapacity, speciesAbilities, speciesNest, SPECIES_ACTION_LABELS, speciesActionAvailability, encounterAvailability, reconcileNestAvailability } from '../game/creature-stage';
 import { creatureGuide, creatureSpeciesProfile } from '../game/creature-guidance';
 import { COMBAT_ACTIONS, SOCIAL_ACTIONS } from '../game/creature-stage-types';
 import { distance, horizontalDistance } from '../game/random';
@@ -54,7 +54,7 @@ export function creatureTargetMarkup(s: GameState, combat: boolean, selection: F
   }
   const id = selection?.kind === 'creature' && selection.stage === 2 ? selection.id : life.encounter?.target;
   const target = s.world.creatures.find(c => c.id === id && c.health > 0);
-  if (!target) return `<div class="species-target panel target-empty"><strong>${selection ? 'Cíl už není dostupný' : 'Žádný vybraný cíl'}</strong><small>${escapeHtml(notice || 'Klikni na tvora. Útok vyžaduje vlastní výběr.')}</small></div>`;
+  if (!target) return `<div class="species-target panel target-empty" ${!notice&&!selection&&!combat?'data-unselected':''}><strong>${selection ? 'Cíl už není dostupný' : 'Žádný vybraný cíl'}</strong><small>${escapeHtml(notice || 'Klikni na tvora. Útok vyžaduje vlastní výběr.')}</small></div>`;
   const nest = speciesNest(s, target.species), species = worldSpecies(s.world, target.species);
   const member = life.pack.includes(target.id), relation = creatureRelation(nest?.relationship ?? 0);
   const max = isAlpha(s,target.id)?96:species.maxHealth??(nestForResident(s,target.id)?target.species==='crest'?48:36:target.species==='crest'?55:32);
@@ -79,10 +79,12 @@ export function creatureStageControlsMarkup(s: GameState, combat: boolean, selec
   const life = activeCreatureStage(s); if (!life) return '';
   const abilities = speciesAbilities(s.player.genome), e = life.encounter, actions = combat ? COMBAT_ACTIONS : SOCIAL_ACTIONS;
   const recruitment = creatureRecruitment(s,selection), encounter = encounterAvailability(s,selection);
+  const beat=e?socialBeat(e):'quiet';
+  const phrase=beat==='echo'?'Teď v rytmu · +0,75':beat==='listen'?'Počkej na zlatý rytmus':'';
   const threatened = life.guards.some(g => g.target === -1);
   return `<div class="species-tray" data-combat="${combat}">${threatened ? '<div class="species-danger" role="status">⚠ Chystá se úder! Uhni ze zářícího kruhu · Shift + pohyb = ústup.</div>' : combat && recruitment.nest?.relationship! <= -40 ? '<div class="species-danger">⚔ Nepřátelé · Shift + pohyb umožní ústup.</div>' : ''}
-  ${e ? `<div class="species-response" role="status"><span>Odpověz: <b>${SPECIES_ACTION_LABELS[e.requested]}</b></span><small>${Math.ceil(e.remaining)} s · ${e.progress.toFixed(1)}/${socialGoal(s,e.target)} · omyly ${e.mistakes}/3</small><meter min="0" max="${socialGoal(s,e.target)}" value="${e.progress}" aria-label="Průběh setkání"></meter></div>` : ''}
-  <div class="species-mode"><button data-action="species-mode" aria-pressed="${combat}" title="Přepnout společenský a bojový režim · B"><span>${combat ? '⚔ Boj' : '♫ Přátelství'}</span><small>B ⇄</small></button><span class="species-mode-hint">${combat ? 'Klikni na cíl → 1–4' : 'V · setkání → 1–4'}</span>${!combat && !e ? `<div class="species-contact"><button class="secondary" data-action="communicate" title="${escapeHtml(encounter.reason)}" ${encounter.ready?'':'disabled'}>V · Setkání</button><button class="secondary${recruitment.ready?' ready':''}" data-action="species-recruit" aria-describedby="species-recruit-reason" title="${escapeHtml(recruitment.reason)}" ${recruitment.ready?'':'disabled'}>R · Do smečky</button></div>` : ''}</div>
+  ${e ? `<div class="species-response" role="status" data-beat="${beat}"><span><kbd>${SOCIAL_ACTIONS.indexOf(e.requested)+1}</kbd> Odpověz: <b>${SPECIES_ACTION_LABELS[e.requested]}</b>${phrase?' · '+phrase:''}</span><small>${Math.ceil(e.remaining)} s · ${e.progress.toFixed(1)}/${socialGoal(s,e.target)} · omyly ${e.mistakes}/3</small><meter min="0" max="${socialGoal(s,e.target)}" value="${e.progress}" aria-label="Průběh setkání"></meter></div>` : ''}
+  <div class="species-mode"><button data-action="species-mode" aria-pressed="${combat}" title="Přepnout společenský a bojový režim · B"><span>${combat ? '⚔ Boj' : '♫ Přátelství'}</span><small>B ⇄</small></button><span class="species-mode-hint">${combat ? 'Klikni na cíl → 1–4' : 'V · setkání → 1–4'}</span>${!combat && !e ? `<div class="species-contact"><button class="secondary${encounter.ready?' ready':''}" data-action="communicate" title="${escapeHtml(encounter.reason)}" ${encounter.ready?'':'disabled'}>V · Setkání</button><button class="secondary${recruitment.ready?' ready':''}" data-action="species-recruit" aria-describedby="species-recruit-reason" title="${escapeHtml(recruitment.reason)}" ${recruitment.ready?'':'disabled'}>R · Do smečky</button></div>` : ''}</div>
   <div class="species-actions">${actions.map((action,i)=>{const a=abilities[action],status=speciesActionAvailability(s,action,selection);return `<button data-action="species-action:${action}" ${status.ready?'':'disabled'} class="${e?.requested===action&&!combat?'requested':''}" title="${escapeHtml(status.reason)} · ${a.energy} energie · obnova ${a.recharge} s"><span><kbd>${i+1}</kbd>${SPECIES_ACTION_LABELS[action]}</span><small>${status.ready?`${a.energy} energie · připraveno`:escapeHtml(status.reason)}</small></button>`;}).join('')}</div>
   ${!combat&&!e?`<p id="species-recruit-reason" class="species-contact-hint">${escapeHtml(recruitment.nest?.relationship!>=60||recruitment.kind==='member'?recruitment.reason:encounter.reason)}</p>`:''}</div>`;
 }

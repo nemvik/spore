@@ -84,3 +84,35 @@
  #ui:has(.species-tray) .compass { width: 115px; height: 115px; }
  .species-contact .secondary { font-size: calc(9px * var(--ui-text-scale, 1)); }
 }
+
+/* The cue persists as text with reduced motion and is never colour-only. */
+.species-controls .species-response[data-beat="echo"] {
+  color: #ffedae; background: #e4a04833; border-color: #ffca66;
+}
+.species-controls .species-response kbd { color: #ffdf97; }
+#ui:has(.species-tray) .species-actions .requested:not(:disabled),
+#ui:has(.species-tray) .species-contact .ready {
+  border-color: #a4fae2; color: #d3fff2; background: #47d9bb2b;
+}
+#ui:has(.species-tray) .species-tray:has([data-beat="echo"]) .requested:not(:disabled) {
+  background: #e4a04842; border-color: #ffd066; color: #fff3c5;
+}
+.mantle-looks { display:grid; gap:9px; margin:18px 0; }
+.mantle-looks button {
+  display:flex; align-items:center; gap:12px; padding:9px; border-radius:12px;
+  background:#92dab10e; border:1px solid var(--line); text-align:left;
+  font-size:calc(12px * var(--ui-text-scale,1));
+}
+.mantle-looks button:hover { border-color:var(--mint); background:#92dab126; }
+.mantle-looks i {
+  width:42px; height:26px; border-radius:22px 4px;
+  background:radial-gradient(ellipse at 70% 31%, #ffffff9b, transparent 40%),
+    repeating-radial-gradient(ellipse at 100% 0%, hsl(var(--accent) 84% 61%) 0 3px,
+    hsl(var(--dorsal) 71% 28%) 4px 10px);
+}
+.creature-panel .creature-ability {
+  padding:0 0 0 10px; border-left:2px solid var(--line);
+}
+.creature-ability[data-change="gain"] { border-color:var(--mint); }
+.creature-ability[data-change="loss"],.creature-ability[data-change="locked"] { border-color:#ffa882; }
+.creature-ability[data-change="loss"] em,.creature-ability[data-change="locked"] p { color:#ffa882; }

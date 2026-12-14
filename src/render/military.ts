@@ -9,7 +9,7 @@ import { disposeObject } from './organism';
 export class MilitaryPresentation {
   group=new THREE.Group();private control:THREE.Mesh|null=null;private signature='';private models:{root:THREE.Group;bar:THREE.Mesh;model:THREE.Group;ring:THREE.Mesh}[]=[];
   dispose(){disposeObject(this.group);this.group.clear();this.signature='';this.models=[];this.control=null;}
-  update(s:GameState){
+  update(s:GameState,reducedMotion=false){
     const c=cityAt(s),d=s.military?.deployment,m=activeMachines(s),u=d?.cityId===c?.id&&d?.phase==='field'?m?.fleet.find(u=>u.id===d.unitId):null;
     const rows:{blueprint:VehicleBlueprint;pos:{x:number;y:number;z:number};health:number;heading:number;cooldown:number;moving:boolean;color:string}[]=[];
     if(c&&cityGuard(c))rows.push({...c.defense!,heading:0,moving:false,color:'#ef827e'});
@@ -26,7 +26,7 @@ export class MilitaryPresentation {
     rows.forEach((r,i)=>{const v=this.models[i];v.root.position.set(r.pos.x,r.pos.y,r.pos.z);v.model.rotation.y=r.heading;
       v.bar.scale.x=Math.max(.01,r.health/vehicleStats(r.blueprint).durability);v.ring.visible=r.health>0;v.model.rotation.z=r.health===0?.65:0;
       v.model.scale.setScalar(r.health===0?.7:1);v.model.position.y=(v.model.userData.groundClearance as number)*(r.health===0?.7:1)-.8;(v.bar.material as THREE.MeshBasicMaterial).color.set(r.cooldown>1?'#ffffff':r.color);
-      animateMachine(v.model,s.world.time,r.moving?3:0,r.cooldown>1);
+      animateMachine(v.model,reducedMotion?0:s.world.time,!reducedMotion&&r.moving?3:0,!reducedMotion&&r.cooldown>1);
     });
   }
 }

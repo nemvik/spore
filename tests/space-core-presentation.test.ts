@@ -43,7 +43,7 @@ describe('D5 understandable route, alternative and reward', () => {
   });
   it('uses the warden profile in both the battle HUD and its distinct persistent model', () => {
     const { s, p, order } = setup(); order('contact'); expect(order('challenge')).toBe(true);
-    const panel = plain(spaceCombatPanel(s)); expect(panel).toContain('Tichý val'); expect(panel).toContain('108/108'); expect(panel).toContain('za12 po1,4s do22');
+    const panel = plain(spaceCombatPanel(s)); expect(panel).toContain('Tichý val'); expect(panel).toContain('108/108'); expect(panel).toContain('za 12 po 1,4s do 22');
     const view = new SpaceCombatView(); view.sync(p, new THREE.Vector3(), new THREE.Vector3(), true);
     expect(view.enemy.name).toBe('silent-warden'); expect(view.group.getObjectByName('warden-crown')!.visible).toBe(true); view.dispose();
   });

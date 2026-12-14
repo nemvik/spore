@@ -18,7 +18,18 @@ export function createCreatureHandles(g:CreatureGenome,selection:CreatureSelecti
   const ring=new THREE.Mesh(new THREE.TorusGeometry(active?.13:.10,.025,6,20),new THREE.MeshBasicMaterial({color:active?0xffdf91:0xc3eac4,depthTest:false,depthWrite:false}));ring.renderOrder=30;node.add(ring);
   const ball=new THREE.Mesh(new THREE.SphereGeometry(.11,8,6),new THREE.MeshBasicMaterial({visible:false}));node.add(ball);
   // Labels distinguish node numbers and terminal slots without relying on colour.
-  if(typeof document!=='undefined'){const canvas=document.createElement('canvas');canvas.width=96;canvas.height=48;const context=canvas.getContext('2d')!;context.fillStyle='#112d38';context.fillRect(0,0,96,48);context.strokeStyle=active?'#ffdf91':'#c3eac4';context.strokeRect(1,1,94,46);context.fillStyle='#eff5e5';context.font='bold 28px sans-serif';context.textAlign='center';context.fillText(h.label,48,34);const texture=new THREE.CanvasTexture(canvas),label=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,depthTest:false,depthWrite:false}));label.position.set(.17,.12,0);label.scale.set(.32,.16,1);label.renderOrder=31;label.raycast=()=>{};node.add(label);}
+  if(typeof document!=='undefined'){
+   const canvas=document.createElement('canvas');canvas.width=96;canvas.height=48;
+   const context=canvas.getContext('2d')!,w=h.label.length===1?52:78;
+   context.fillStyle=active?'#ffdf91':'#092233';context.strokeStyle=active?'#292f34':'#c3eac4';
+   context.lineWidth=3;context.beginPath();context.roundRect((96-w)/2,2,w,44,12);context.fill();context.stroke();
+   context.fillStyle=active?'#142230':'#effaf5';
+   context.font='bold 34px Inter,"Segoe UI","Noto Sans","Liberation Sans",sans-serif';
+   context.textAlign='center';context.fillText(h.label,48,36);
+   const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+   const label=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,depthTest:false,depthWrite:false}));
+   label.position.set(.13,.135,0);label.scale.set(.36,.18,1);label.renderOrder=31;label.raycast=()=>{};node.add(label);
+  }
   group.add(node);
  }
  return group;

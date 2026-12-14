@@ -1,0 +1,287 @@
+/* One visual vocabulary for the field guide, flight instruments and studios.
+ * No global sizing changes: the compact layouts own their own breakpoints. */
+#ui {
+  --ink: #edf7f6;
+  --muted: #bed4d9;
+  --mint: #a4f3df;
+  --gold: #ffda99;
+  --panel: #0c1e32f0;
+  --line: #9edbd83d;
+  --instrument: linear-gradient(128deg, #163448f2, #0b1c31f5 72%);
+}
+.menu-shade {
+  background: linear-gradient(90deg, #061326fa 0%, #091b30db 25%, #08172e00 62%),
+              linear-gradient(0deg, #050e22db, transparent 26%);
+}
+.menu-refined > .eyebrow, .hero-caption .eyebrow { color: var(--gold); }
+.menu-refined > .eyebrow::before {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+  width: 31px;
+  height: 1px;
+  margin-right: 12px;
+  background: currentColor;
+}
+.menu-refined h1 {
+  font-size: min(94px, 8vw, calc(82px * var(--ui-text-scale, 1)));
+  color: #f3fcfa;
+  letter-spacing: -.05em;
+  line-height: 1.08;
+}
+.menu-refined .intro { color: #c1e6e3; }
+.menu-refined .description { color: var(--muted); }
+.menu-footer, .topbar small { color: #b7cdd8; }
+.hero-caption { text-shadow: 0 2px 6px #041324; }
+.hero-caption .line { width: 74px; background: linear-gradient(to right, transparent, var(--gold)); }
+.sigil { background: radial-gradient(ellipse at center, #95ffe633, transparent 70%); }
+#ui .primary {
+  background: linear-gradient(115deg, #bcf2dc, #7be2db);
+  color: #082438;
+  box-shadow: inset 0 1px #fff6;
+}
+#ui .secondary:not(:disabled):hover,
+#ui .icon-btn:not(:disabled):hover,
+#ui .action:not(:disabled):hover { background-color: #376375; border-color: var(--mint); }
+#ui .secondary:focus-visible, #ui summary:focus-visible { outline-color: var(--gold); }
+#ui .hud-vignette {
+  background: linear-gradient(#030f27a6, transparent 25%, transparent 78%, #06193180);
+}
+#ui .biome-title, #ui .brand, #ui .editor-heading { text-shadow: 0 1px 5px #031225, 0 0 14px #061326; }
+#ui .biome-title .sub { color: #d3efe9; }
+#ui :is(.chapter-pill, .icon-btn) { background-color: #0d233be6; border-color: #add9de4d; }
+#ui :is(.hud-panel.panel, .modal.panel, .editor-left, .editor-right, .editor-footer, .building-heading, .actions) {
+  background: var(--instrument);
+  border-color: var(--line);
+  box-shadow: inset 0 1px #cffdf91c, 0 8px 24px #0209152e;
+  scrollbar-color: #5e8b97 #101f31;
+}
+#ui .hud-panel-toggle { color: #e3f9f6; }
+#ui .hud-panel-chevron { color: var(--gold); }
+#ui .hud-panel-toggle:hover { color: var(--mint); }
+#ui .hud-panel :is(.meter-label,.tiny), #ui .cost, #ui .vitals-name { font-variant-numeric: tabular-nums; }
+#ui .meter { background: #bad8e52b; }
+#ui .meter i { box-shadow: inset 0 1px #ffffff42; }
+#ui .action:not(:disabled) kbd { color: #ffde9e; border-color: #ffda996b; background-color: #ffda9912; }
+#ui .action:disabled { opacity: .58; }
+#ui .toast { background-color: #0a2038f7; border-color: #8bd1cc77; }
+#ui .creature-tabs { background-color: #11293e; }
+#ui :is(.editor-left, .editor-right, .building-editor) button[aria-pressed=true] {
+  border-color: var(--gold);
+  color: var(--gold);
+  box-shadow: inset 3px 0 var(--gold);
+}
+#ui :is(.editor-left, .editor-right) input:not([type=range]) { background-color: #06182d80; }
+#ui[data-low] :is(.panel, .actions, .chapter-pill) { backdrop-filter: none; }
+@media (max-height: 730px), (max-width: 760px) {
+  .menu-refined h1 { font-size: min(14vw, calc(64px * var(--ui-text-scale, 1))); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #ui:not([data-still]) .hud-panel-chevron { transition: transform .16s ease-out; }
+  #ui:not([data-still]) .menu-refined .primary:hover { transform: translateX(2px); }
+}
+#ui[data-still] :is(button, .meter i, .support-link) { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  #ui :is(button, .meter i, .support-link) { transition: none; }
+}
+
+/* Keep the transient tutorial separate from the contextual action and vitals.
+ * A short desktop has space above the crosshair, not below the interaction hint. */
+@media (max-height: 680px) and (min-width: 760px) {
+  #ui:has(.vitals):not(:has(.species-controls:not(:empty))) .toast {
+    top: 94px;
+    bottom: auto;
+    max-width: min(460px, calc(100vw - 548px));
+    padding: 8px 12px;
+  }
+}
+
+/* The first screen is an underwater title sequence, not a settings panel. */
+#ui[data-mode=menu] .brand { display: none; }
+#ui[data-mode=menu] .topbar { justify-content: flex-end; }
+#ui[data-mode=menu] .menu-shade {
+  background: linear-gradient(90deg, #02091ce8 0%, #06122aaa 32%, transparent 64%),
+              linear-gradient(0deg,#020615cc, transparent 21%);
+}
+#ui[data-mode=menu] .menu-refined {
+  top: clamp(75px, 22vh, 240px);
+  left: 7vw;
+  width: min(550px, 43vw);
+  max-height: calc(100dvh - clamp(75px, 22vh, 240px) - 82px);
+  padding: 6px 12px 9px 5px;
+  scrollbar-width: thin;
+}
+#ui[data-mode=menu] .menu-refined > .eyebrow { letter-spacing:.44em; color:#f8cf99; }
+#ui[data-mode=menu] .menu-refined > .eyebrow::before { width:42px; margin-right:18px; }
+#ui[data-mode=menu] .menu-refined h1 {
+  font-size: min(5.83vw, calc(86px * var(--ui-text-scale,1)));
+  color:#e7fcff; text-transform: uppercase; margin:17px 0 7px;
+  font-weight:400; letter-spacing:.036em; line-height:1;
+  text-shadow:0 0 35px #8ae5ef52;
+}
+#ui[data-mode=menu] .menu-refined .intro {
+  font:italic calc(21px * var(--ui-text-scale,1))/1.4 var(--serif);
+  color:#bcdfea; margin:0 0 36px;
+}
+#ui[data-mode=menu] :is(.menu-library,.menu-seed,.menu-play-actions,.menu-continue) { max-width:min(366px, 94%); }
+#ui[data-mode=menu] #start-btn {
+  justify-content:space-between; border: 1px solid #afdfec61; border-left:3px solid #f7d49e;
+  color:#effffe; border-radius:1px; min-height:54px; padding: 0 21px;
+  background:linear-gradient(95deg,#21536aa3,#15405655);
+  text-align:left; font-size:calc(14px * var(--ui-text-scale,1));
+  letter-spacing:.05em; box-shadow:none;
+}
+#ui[data-mode=menu] #start-btn::after { display:none; }
+#ui[data-mode=menu] #start-btn:is(:hover,:focus-visible) {
+  background:linear-gradient(95deg,#337492cc,#184e61aa);border-color:#bdeff5;
+}
+.launch-arrow { font:400 27px/1 var(--serif); color:#ffddae; }
+#ui[data-mode=menu] .menu-library { border-top:0; margin-top:12px; }
+#ui[data-mode=menu] .menu-library > summary { color:#b8d5e0; }
+#ui[data-mode=menu] .menu-seed { opacity:.9; }
+#ui[data-mode=menu] .menu-seed input { background:none; border:none; text-align:left; width:95px; }
+#ui[data-mode=menu] .hero-caption { display:flex; align-items:center; gap:15px; max-width:42vw; white-space:nowrap; bottom:12vh; color:#e9f9ff; }
+#ui[data-mode=menu] .hero-caption h3 { font:italic calc(21px * var(--ui-text-scale,1)) var(--serif); margin:0; }
+#ui[data-mode=menu] .hero-caption .line { width:46px; margin:0; height:1px; }
+@media (max-height:730px) {
+  #ui[data-mode=menu] .menu-refined {top:14vh;max-height:calc(86dvh - 57px);}
+  #ui[data-mode=menu] .menu-refined .intro { margin-bottom:16px; }
+}
+@media (max-width:760px) {
+  #ui[data-mode=menu] .menu-refined { width:75vw; max-width:76vw; }
+  #ui[data-mode=menu] .menu-refined h1 { font-size:9.6vw; }
+  #ui[data-mode=menu] .hero-caption { display:none; }
+}
+
+/* Edge instruments. The central third of the world stays available for
+ * swimming, a social approach and the player's silhouette at any zoom. */
+#ui[data-mode=game]:has(.vitals) .hud-vignette {
+  background: linear-gradient(90deg, #01082063, transparent 26%,transparent 73%,#01082059),
+              linear-gradient(0deg,#020919aa,transparent 23%,transparent 80%,#03102588);
+}
+#ui[data-mode=game] :is(.vitals,.objective,.field-panel,.city-panel).hud-panel {
+  background:linear-gradient(98deg,#051324e6,#061628c4);
+  border:0; border-top:1px solid #b7e9ef59; border-radius:0 0 6px 6px;
+  box-shadow:0 4px 32px #0513242b; padding:12px 15px;
+}
+#ui[data-mode=game] .objective.hud-panel { border-top-color:#ffe0a6; }
+#ui[data-mode=game] .hud-panel:is(.vitals,.objective)[open]>.hud-panel-toggle {
+  border-bottom:none; padding:0; margin-bottom:5px;
+}
+#ui[data-mode=game] .vitals-name {margin-bottom:6px;}
+#ui[data-mode=game] .hud-panel .meter-label { margin-top:7px; color:#d5f8ff; }
+#ui[data-mode=game] .hud-panel .meter { height:4px; }
+#ui[data-mode=game] .hud-panel .meter.health i { background:linear-gradient(90deg,#ffad97,#f5dbc6); }
+#ui[data-mode=game] .hud-panel .meter.energy i { background:linear-gradient(90deg,#4ababa,#88f6ee); }
+#ui[data-mode=game] #objective-next p { line-height:1.55; }
+#ui[data-mode=game] .quest-location { color:#ffe7b0; }
+.quest-bearing {
+  display:inline-block; font-size:17px; line-height:1;
+  color:#ffe394; text-align:center; width:17px;
+}
+#ui[data-mode=game] .hud-goal-details { margin-top:9px; padding-block:4px; }
+#ui[data-mode=game] #interaction {
+  top:auto; bottom:86px; transform:translateX(-50%);
+  width:max-content; max-width:min(470px, calc(100vw - 548px));
+  padding:10px 18px; border:0; border-radius:0; color:#e7faff;
+  background:linear-gradient(90deg,transparent,#021125bd 12%,#021125bd 88%,transparent);
+  backdrop-filter:none; text-shadow:0 1px 5px #000;
+  line-height:1.5; font-size:calc(12px * var(--ui-text-scale,1));
+}
+#ui[data-mode=game] #interaction b { display:inline; margin-right:12px; font-size:calc(17px * var(--ui-text-scale,1)); }
+#ui[data-mode=game] #interaction .vertical-approach { display:inline; padding-left:10px; }
+#ui[data-mode=game]:has(.species-controls:not(:empty)) #interaction { bottom:214px; }
+#ui[data-mode=game]:has(.vitals):not(:has(.species-controls:not(:empty))) #toast {
+  top:97px; bottom:auto; max-width:min(440px,calc(100vw - 540px));
+  padding:9px 14px; background:#031627de; border:0; border-top:1px solid #e8c7977d;
+}
+#ui[data-mode=game] .compass {
+  width:clamp(110px,16vh,160px); height:clamp(110px,16vh,160px);
+  bottom:130px; right:40px; background:#06142cc4;
+  border-color:#aad4de6e; box-shadow:inset 0 0 20px #5590b626;
+}
+#ui[data-mode=game] .compass .caption {
+  top:calc(100% + 6px); bottom:auto; left:50%; right:auto;
+  color:#d2e8eb; line-height:1.45; letter-spacing:.04em;
+  width:185px; transform:translateX(-50%); text-shadow:0 1px 3px #010619;
+}
+#ui[data-mode=game] .actions {
+  border:0; border-top:1px solid #b7e9ef52; border-radius:2px;
+  background:linear-gradient(100deg,#071324c7,#152c3dd1,#071324c7);
+}
+#ui[data-mode=game][data-cell] .objective { width:clamp(208px,19vw,282px); }
+#ui[data-mode=game][data-cell] .actions .unavailable:not([data-action=feed]) {display:none;}
+#ui[data-mode=game][data-cell] .actions [data-action=feed] {opacity:1;}
+#ui[data-mode=game][data-cell] .action { font-size:calc(12px * var(--ui-text-scale,1)); }
+#ui[data-mode=game] .growth-steps {
+  display:flex; gap:3px; align-items:center;
+  font:500 calc(11px * var(--ui-text-scale,1)) var(--sans); color:#e3fcff;
+}
+.growth-steps i { display:block; height:5px; background:#91baca47; flex:1; border-radius:2px; }
+.growth-steps i.tier { margin-right:5px; }
+.growth-steps i.eaten { background:#80efd7; box-shadow:0 0 5px #80efd748; }
+.growth-steps i.eaten.tier { background:#ffdca2; }
+#ui[data-mode=game][data-cell] .vitals {width:clamp(190px,16.5vw,245px);}
+#ui[data-mode=game][data-cell] .vitals #bond-status { margin-top:7px !important; color:#d3dfe9; }
+@media (min-width:761px) {
+  #ui[data-mode=game] .city-panel:has(#city-economy) { width:clamp(274px,24vw,326px); right:14px; }
+  #ui[data-mode=game] .field-panel:has(~.city-panel) { width:clamp(198px,19vw,260px); left:14px; }
+}
+@media (max-width:1070px), (max-height:660px) {
+  #ui[data-mode=game] :is(.vitals,.objective,.field-panel,.city-panel).hud-panel { padding:9px 12px; }
+  #ui[data-mode=game] .compass { right:47px; bottom:115px; }
+  #ui[data-mode=game] .objective { right:12px; }
+  #ui[data-mode=game] #interaction { bottom:75px; max-width:calc(100vw - 460px); }
+}
+@media (max-width:760px) {
+  #ui[data-mode=game] #interaction { max-width:48vw; }
+  #ui[data-mode=game] .compass { display:none; }
+  #ui[data-mode=game]:has(.vitals):not(:has(.species-controls:not(:empty))) #toast { max-width:60vw; }
+}
+
+/* The habitat title replaces the repeated logo during play; the chapter
+ * and the local world still have separate keyboard-accessible controls. */
+@media (min-width:761px) {
+  #ui[data-mode=game]:has(.vitals) .brand {visibility:hidden;}
+  #ui[data-mode=game]:has(.vitals) .biome-title {
+    top:26px; pointer-events:none; max-width:26vw;
+    text-shadow:0 1px 5px #02061a, 0 0 15px #0e1e33;
+  }
+  #ui[data-mode=game]:has(.vitals) .campaign-heading {
+    position:absolute; left:50%; top:0; transform:translateX(-50%); gap:1px;
+  }
+  #ui[data-mode=game]:has(.vitals) .chapter-pill {
+    border:0; border-top:1px solid #ebc991b0; border-radius:0;
+    background:linear-gradient(90deg,transparent,#061327c7 15%,#061327c7 85%,transparent);
+    padding:6px 26px; letter-spacing:.09em;
+  }
+  #ui[data-mode=game]:has(.vitals) .planet-location {
+    background:#031b3390; border-color:transparent; color:#d5e9ec;
+    font-size:calc(11px * var(--ui-text-scale,1)); border-radius:2px;
+  }
+  #ui[data-mode=game]:has(.vitals) .planet-location:hover {border-color:#e9cf9e;}
+  #ui[data-mode=game][data-cell] .planet-location strong {display:none;}
+  #ui[data-mode=game]:has(.species-tray) .compass { bottom:74px; }
+  #ui[data-mode=game]:has(.species-tray) #toast {top:124px; }
+}
+#species-target-slot .species-target[data-unselected] {display:none;}
+#ui[data-mode=game] .species-tray[data-combat="false"]:not(:has(.species-response))
+  .species-actions:not(:has(:enabled)) button { min-height:32px; }
+#ui[data-mode=game] .species-tray[data-combat="false"]:not(:has(.species-response))
+  .species-actions:not(:has(:enabled)) button small { display:none; }
+#ui[data-mode=game] .species-controls:has(.species-tray) {
+  border-radius:4px; background:linear-gradient(110deg,#021523df,#142a3dea);
+  border-top:1px solid #c1e3e39e; box-shadow:none;
+}
+#ui[data-mode=game]:has(.species-tray[data-combat=false]):not(:has(.species-response,.species-danger)) #interaction {
+  bottom:173px;
+}
+
+/* The folded orbital dock is a separate control, not a floating label:
+ * reserve room for it even as the vehicle panel scrolls. */
+#ui[data-mode=game]:has(.space-dock:not([open])) .planet-vehicle[open] {
+  bottom:calc(138px + 45px * var(--ui-text-scale,1));
+}
+#ui[data-mode=game] .space-dock:not([open]) {
+  top:auto; bottom:111px; padding:10px 12px; width:min(340px,38vw);
+}

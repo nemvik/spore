@@ -1,4 +1,5 @@
-import { activeCell, CELL_THRESHOLDS, cellTier, cellOpeningReady, cellSiteTarget } from '../game/cell-growth';
+import { activeCell, CELL_THRESHOLDS, cellTier, cellOpeningReady } from '../game/cell-growth';
+import { horizontalDistance } from '../game/random';
 import { journeyRequirements } from '../game/journey';
 import { getAdaptation } from '../game/adaptation-catalog';
 import { targetLocation } from './journey-guide';
@@ -33,11 +34,11 @@ export function cellGuide(s: GameState) {
       const home = s.world.landmarks.find(l => l.kind === 'nest')!;
       return goal('editor', 'Přestav se', `U kolébky ◇ otevři editor klávesou Tab. Přidej novou část „${getAdaptation(unused.part).name}“.`, home.pos, 'Potvrď novou generaci. Objev ti zůstane i po změně těla.');
     }
-    const nearest = cellSiteTarget(s);
-    const site = nearest && tier >= nearest.requiredTier ? nearest : cell.sites.find((site, i) => !site.collected && i < tier);
+    const site = cell.sites.filter((site, i) => !site.collected && i < tier)
+      .sort((a, b) => horizontalDistance(s.player.pos, a.pos) - horizontalDistance(s.player.pos, b.pos))[0];
     if (site) return goal('tend', 'Objev část', 'Připlav ke schránce ✧ a stiskni T.', site.pos, 'Uvnitř najdeš část pro své tělo.');
   }
-  return goal('feed', 'Sním → vyrostu', 'Plav klávesami WASD nebo šipkami. U potravy podrž mezerník.', null,
+  return goal('feed', 'Sním → vyrostu', 'Klikni na malé sousto nebo plav pomocí WASD a drž mezerník.', null,
     rebuilt ? 'Po sedmi soustech se otevře cesta k útesu.' : 'Po dvou soustech vyrosteš a otevřeš první schránku.');
 }
 

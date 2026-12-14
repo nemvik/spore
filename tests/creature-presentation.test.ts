@@ -1,3 +1,4 @@
+import { TidalPortrait } from '../src/render/tidal-portrait';
 import { GameRenderer } from '../src/render/renderer';
 import { SettlementPresentation } from '../src/render/settlement';
 import { createGame } from '../src/game/simulation';
@@ -72,12 +73,42 @@ describe('creature framing and installed presentation',()=>{
     }
     disposeObject(model);
   });
-  it.each(['editor','menu'] as const)('frames long-neck anatomy in the %s camera, including narrow viewports',mode=>{
+  it.each([.65, 16/9, 21/9])('frames the title bell independently of loaded anatomy at aspect %s', aspect=>{
+    const game=createGame(481516);game.stage=2;game.player.genome=creatureBodyFixture('longneck');
+    const before=JSON.stringify(game);
+    const portrait=new TidalPortrait();
+    portrait.resize(aspect);
+    const renderer=Object.create(GameRenderer.prototype) as GameRenderer;
+    let draws=0;
+    Object.assign(renderer,{presentationTime:0, settings:{reducedMotion:true,quality:'low'}, portrait,
+      renderer:{render:(scene:THREE.Scene,camera:THREE.Camera)=>{
+        expect(scene).toBe(portrait.scene);
+        expect(camera).toBe(portrait.camera);
+        ++draws;
+      }}});
+    renderer.render(game,.1,'menu');
+    expect(draws).toBe(1);
+    expect(JSON.stringify(game)).toBe(before);
+    portrait.scene.updateMatrixWorld(true);
+    portrait.camera.updateMatrixWorld(true);
+    const bell=portrait.scene.getObjectByName('tidal-hero')!;
+    expect(bell.visible).toBe(true);
+    // Geometry is displaced in the vertex shader: test the bell's actual
+    // envelope (pole and eight rim anchors), not its source unit plane.
+    const points=[new THREE.Vector3(0,1.56,0),...Array.from({length:8},(_,i)=>
+      new THREE.Vector3(1.47*Math.cos(i*Math.PI/4),0,1.33*Math.sin(i*Math.PI/4)))];
+    for(const point of points){
+      point.applyMatrix4(bell.matrixWorld).project(portrait.camera);
+      expect(Math.abs(point.x)).toBeLessThan(.95);
+      expect(Math.abs(point.y)).toBeLessThan(.95);
+    }
+  });
+  it('frames long-neck anatomy in the narrow editor camera',()=>{
     const game=createGame(481516);game.stage=2;game.player.genome=creatureBodyFixture('longneck');
     const renderer=Object.create(GameRenderer.prototype) as GameRenderer;
-    const fields={presentationTime:0,settings:{reducedMotion:false},editorScene:new THREE.Scene(),previewTarget:new THREE.Mesh(new THREE.SphereGeometry(.24),new THREE.MeshStandardMaterial()),editorLights:[new THREE.HemisphereLight(),new THREE.DirectionalLight(),new THREE.DirectionalLight()],editorModel:null as THREE.Group|null,editorKey:'',editorCamera:new THREE.PerspectiveCamera(40,.65,.1,200),editorFloor:new THREE.Group(),renderer:{render:()=>{}},previewMode:'idle',editorYaw:.65,editorPitch:.22,editorZoom:10,selectedPart:null,portraitScene:new THREE.Scene(),portraitCamera:new THREE.PerspectiveCamera(36,.65,.1,80),portraitModel:null as THREE.Group|null,portraitKey:'',portraitTime:{value:0}};
-    Object.assign(renderer,fields);renderer.render(game,.1,mode,mode==='editor'?game.player.genome:undefined);
-    const actual=renderer as unknown as typeof fields,model=(mode==='editor'?actual.editorModel:actual.portraitModel)!,camera=mode==='editor'?actual.editorCamera:actual.portraitCamera;
+    const fields={presentationTime:0,settings:{reducedMotion:false},editorScene:new THREE.Scene(),previewTarget:new THREE.Mesh(new THREE.SphereGeometry(.24),new THREE.MeshStandardMaterial()),editorLights:[new THREE.HemisphereLight(),new THREE.DirectionalLight(),new THREE.DirectionalLight()],editorModel:null as THREE.Group|null,editorKey:'',editorCamera:new THREE.PerspectiveCamera(40,.65,.1,200),editorFloor:new THREE.Group(),renderer:{render:()=>{}},previewMode:'idle',editorYaw:.65,editorPitch:.22,editorZoom:10,selectedPart:null};
+    Object.assign(renderer,fields);renderer.render(game,.1,'editor',game.player.genome);
+    const actual=renderer as unknown as typeof fields,model=actual.editorModel!,camera=actual.editorCamera;
     camera.updateMatrixWorld(true);model.updateMatrixWorld(true);
     const surface=model.userData.attachmentSurface as THREE.Mesh,vertices=surface.geometry.getAttribute('position');
     for(let i=0;i<vertices.count;i++){

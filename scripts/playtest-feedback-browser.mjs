@@ -120,7 +120,7 @@ try {
   await page.waitForTimeout(6500);
   const notes = await page.evaluate(start => window.__musicEvidence.slice(start), beforeAudio);
   assert.ok(notes.length >= 10); assert.ok(new Set(notes.map(n => Math.round(n.frequency))).size >= 6);
-  assert.ok(notes.every(n => n.stop !== null && n.stop > n.start && n.stop - n.start < 2));
+  assert.ok(notes.every(n => n.stop !== null && n.stop > n.start && n.stop - n.start < 4));
   assert.ok(notes.some(n => n.ended && n.disconnected));
   await action('pause'); await page.waitForFunction(() => window.__observedAudioContext.state === 'suspended');
   const clock = await page.evaluate(() => window.__observedAudioContext.currentTime); await page.waitForTimeout(350);

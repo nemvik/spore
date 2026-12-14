@@ -177,7 +177,7 @@ export function bondTarget(s: GameState): InteractionTarget | null {
 
 export function tendTarget(s: GameState): InteractionTarget | null {
   const site=cellSiteTarget(s);
-  if(site&&site.distance<10){const blocked=lineBlocked(s,s.player.pos,site.pos),grown=cellTier(s)>=site.requiredTier,ready=site.distance<=5&&grown&&!blocked&&s.player.cooldown<=0;return {action:'tend',kind:'culture',id:site.part,pos:site.pos,distance:site.distance,range:5,ready,reason:ready?'ready':blocked?'blocked':'distance',label:'✧ Buněčná schránka',detail:!grown?`Jez a vyrostni na stupeň ${site.requiredTier}.`:blocked?'Připlav z druhé strany kamene.':site.distance>5?'Připlav do 5 m a prozkoumej (T).':'T · objevit novou část',priority:true};}
+  if(site&&site.distance<10){const blocked=lineBlocked(s,s.player.pos,site.pos),grown=cellTier(s)>=site.requiredTier,ready=site.distance<=5&&grown&&!blocked&&s.player.cooldown<=0;return {action:'tend',kind:'culture',id:site.part,pos:site.pos,distance:site.distance,range:5,ready,reason:ready?'ready':blocked?'blocked':grown&&site.distance<=5?'cooldown':'distance',label:'✧ Buněčná schránka',detail:!grown?`Jez a vyrostni na stupeň ${site.requiredTier}.`:blocked?'Připlav z druhé strany kamene.':site.distance>5?'Připlav do 5 m a prozkoumej (T).':'T · objevit novou část',priority:true};}
 
   if (!s.journey.legacy) {
     const action = journeyAction(s);

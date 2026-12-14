@@ -41,3 +41,35 @@
 .space-urgent p{margin:4px 0}
 
 .space-navigation.hud-panel[open]>.hud-panel-toggle{min-height:20px;margin-bottom:3px;padding-bottom:3px}
+
+/* Unobstructed centre lane; gauges stay readable over day and night terrain. */
+#space-hud .panel {
+  background: linear-gradient(126deg, #0d2533f0, #060e20dc);
+  border-color: #9fc5c640;
+  box-shadow: inset 0 1px #bce7e712, 0 6px 20px #0002;
+}
+#space-hud .space-heading {
+  background: linear-gradient(90deg, #071522ed, #07203754 45%, #0c1932a8), linear-gradient(#060c1ec7, transparent);
+  border-color: #ddbd7755;
+}
+#space-hud .space-flight-action[data-ready="true"] button {
+  background: linear-gradient(110deg, #1d5b62ba, #123248da);
+  border-color: #79edcf70;
+  color: #cdfff3;
+}
+#space-hud .space-gauge meter::-webkit-meter-optimum-value {background: linear-gradient(90deg,#ff9862,#ffe0ab)}
+#space-hud .space-gauge.energy meter::-webkit-meter-optimum-value {background: linear-gradient(90deg,#23bdb5,#bfffea)}
+.space-cue {
+  color: #e0fffa; --cue: #7fffdc; font-size: calc(12px * var(--ui-text-scale,1));
+  font-variant-numeric: tabular-nums; background: #051523e8; pointer-events: none;
+  width: min(390px, calc(100vw - 600px)); position: absolute; top: 100px; left: 50%; transform: translateX(-50%);
+  display: flex; justify-content: space-between; align-items: center; padding: 9px 16px; gap: 8px;
+  border: 1px solid #d5fff526; border-radius: 6px; overflow: hidden;
+}
+.space-cue.warn { --cue: #ffad7e }
+.space-cue strong { color: var(--cue); letter-spacing: .04em }
+.space-cue progress { position: absolute; bottom: 0; width: 100%; height: 2px; left: 0; accent-color: var(--cue); appearance: none; border: 0 }
+.space-cue progress::-webkit-progress-bar { background: #1d393d }
+.space-cue progress::-webkit-progress-value { background: var(--cue) }
+@media (max-width: 930px) { .space-cue { display:none } }
+@media (max-height: 720px) { .space-cue { top:84px; font-size:calc(10px * var(--ui-text-scale,1)) } }

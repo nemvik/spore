@@ -1,32 +1,88 @@
 import * as THREE from 'three';
 import type { SpaceState } from '../game/space-types';
 import type { SpacePulse } from '../game/space-combat-types';
-import { latestBattle } from '../game/space-combat-content';
+import { airframe } from './ship-panels';
+import { latestBattle, enemyProfile, SPACE_PULSE } from '../game/space-combat-content';
 import { EMPIRE_PROFILES } from '../game/space-empires-content';
 import { disposeObject } from './organism';
+
+/** Diegetic arcs keep the hull clear. Upper arc = opponent health;
+ * side brackets = danger zone, line at the base = pulse recharge.
+ * Depth disabled for the HUD only; never draws without a live opponent. */
+function encounterDial() {
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(9.5,9.5),new THREE.ShaderMaterial({
+    depthWrite:false, depthTest:false, transparent:true,
+    uniforms:{health:{value:1},threat:{value:0},charge:{value:1},hit:{value:0}},
+    vertexShader:`
+      varying vec2 p;
+      void main(){
+        p = uv * 2. - 1.;
+        vec4 center = modelViewMatrix * vec4(0.,0.,0.,1.);
+        gl_Position = projectionMatrix * (center + vec4(position.xy,0.,0.));
+      }`,
+    fragmentShader:`
+      varying vec2 p;
+      uniform float health, threat, charge, hit;
+      void main(){
+        float r = length(p);
+        float edge = max(.009,fwidth(r));
+        float angle = atan(p.x,max(.0001,abs(p.y)));
+        float marker = 1.-smoothstep(.0,edge,abs(r-.86)-.014);
+        float scope = 1.-smoothstep(.0,edge,abs(r-.87)-.009);
+        vec3 hue = mix(vec3(.48,.97,.94),vec3(1.,.51,.34),threat);
+        float glow = hit*(1.-smoothstep(.0,.30,abs(r-.69)));
+        vec4 c = vec4(vec3(.61,.99,.97),glow*.48);
+        if (abs(angle)<.62 && p.y>0.){
+          float fill = 1.-step(health,angle/1.24+.5);
+          c = vec4(mix(vec3(.18,.21,.25),hue,fill),marker);
+        } else if (abs(angle)>1.24){
+          c = vec4(hue,scope*.88);
+        } else if (abs(angle)<.46 && p.y<0. && charge>=0.){
+          c = vec4(mix(vec3(.16,.27,.3),vec3(.69,1.,.93),1.-step(charge,angle/.92+.5)),scope);
+        }
+        gl_FragColor=c;
+      }`
+  }));
+  mesh.name='space-encounter-dial';
+  mesh.visible=false;
+  mesh.renderOrder=3;
+  return mesh;
+}
 
 /** Fixed reusable meshes: no geometry or material allocation per animation frame. */
 export class SpaceCombatView {
   readonly group = new THREE.Group();
   readonly enemy = new THREE.Group();
   readonly rescue: THREE.Mesh;
+  private dial = encounterDial();
   private ownBeam: THREE.Line;
   private enemyBeam: THREE.Line;
   private trim: THREE.MeshStandardMaterial;
   private guard: THREE.Group;
   private crown = new THREE.Group();
   constructor() {
-    this.group.name = 'space-combat'; this.enemy.name = 'pirate-shard'; this.group.add(this.enemy);
-    const hull = new THREE.MeshStandardMaterial({ color: '#263744', metalness: .7, roughness: .35 });
+    this.group.name = 'space-combat'; this.enemy.name = 'pirate-shard'; this.group.add(this.enemy,this.dial);
+    const hull = new THREE.MeshStandardMaterial({ color: '#464461', metalness: .43, roughness: .26 });
     const red = new THREE.MeshStandardMaterial({ color: '#e7685e', emissive: '#722f2b', emissiveIntensity: .7, metalness: .4, roughness: .4 });
     this.trim = red;
-    const core = new THREE.Mesh(new THREE.OctahedronGeometry(1.25), hull); core.scale.set(1.2, .6, 1.7); this.enemy.add(core);
-    for (const side of [-1, 1]) {
-      const claw = new THREE.Mesh(new THREE.ConeGeometry(.65, 3.1, 3), hull); claw.rotation.x = -Math.PI / 2; claw.rotation.z = side * .2; claw.position.set(side * 1.6, -.1, -.7); this.enemy.add(claw);
-      const tooth = new THREE.Mesh(new THREE.ConeGeometry(.35, 1.6, 3), red); tooth.rotation.x = -Math.PI / 2; tooth.position.set(side * 1.4, 0, -2.5); this.enemy.add(tooth);
-      const fin = new THREE.Mesh(new THREE.BoxGeometry(.12, 1.2, 1.7), red); fin.position.set(side * .8, .25, .7); fin.rotation.z = side * -.6; this.enemy.add(fin);
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(1.25), hull); core.scale.set(1.35, .59, 1.42); this.enemy.add(core);
+    // A compact scarlet carapace links the mandibles and echoes the player's
+    // folded metalwork. Its reversed wings give it a distinct forward sweep.
+    const carapace = airframe('#ba473d',0);
+    carapace.scale.set(1.49,1.02,1.68);
+    carapace.position.y=.2;
+    this.enemy.add(carapace);
+    for (const side of [-1, 1] as const) {
+      const blade = airframe('#993635',side);
+      blade.scale.set(.92,1.27,-1.06);
+      blade.position.set(side*1.52,.05,-.16);
+      blade.rotation.z=side*-.27;
+      this.enemy.add(blade);
+      const claw = new THREE.Mesh(new THREE.ConeGeometry(.59, 3.32, 6), hull); claw.rotation.x = -Math.PI / 2; claw.rotation.z = side * .2; claw.position.set(side * 1.6, -.1, -.7); this.enemy.add(claw);
+      const tooth = new THREE.Mesh(new THREE.ConeGeometry(.24, 1.74, 6), red); tooth.rotation.x = -Math.PI / 2; tooth.position.set(side * 1.4, 0, -2.5); this.enemy.add(tooth);
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(.085, 1.0, 1.33), red); fin.position.set(side * .8, .25, .7); fin.rotation.z = side * -.65; fin.rotation.x = .55; this.enemy.add(fin);
     }
-    const eye = new THREE.Mesh(new THREE.IcosahedronGeometry(.4), new THREE.MeshBasicMaterial({ color: '#ffcf95' })); eye.position.set(0, .7, -.7); this.enemy.add(eye);
+    const eye = new THREE.Mesh(new THREE.IcosahedronGeometry(.37,1), new THREE.MeshBasicMaterial({ color: '#ffdf9a' })); eye.position.set(0, .76, -.93); eye.scale.set(.82,.61,1.8); this.enemy.add(eye);
     this.guard = new THREE.Group(); this.guard.name = 'empire-guard-shield';
     const shield = new THREE.Mesh(new THREE.TorusGeometry(2.1, .18, 6, 8), red); shield.position.z = -.8;
     this.guard.add(shield);
@@ -59,9 +115,20 @@ export class SpaceCombatView {
     this.trim.emissive.set(warden ? '#c1a9e8' : military ? EMPIRE_PROFILES[b.war!.empireId].color : '#722f2b');
     (this.enemyBeam.material as THREE.LineBasicMaterial).color.set(warden ? '#c1a9e8' : military ? EMPIRE_PROFILES[b.war!.empireId].color : '#ff8478');
     this.enemy.visible = !!local && (!b.end || b.end.outcome === 'won' && deathAge >= 0 && deathAge < .4);
+    this.dial.visible = this.enemy.visible && !b?.end;
     if (b && this.enemy.visible) {
       this.enemy.position.set(b.enemy.pos.x, b.enemy.pos.y, b.enemy.pos.z).add(offset);
       this.enemy.rotation.set(0, Math.atan2(this.enemy.position.x - shipPosition.x, this.enemy.position.z - shipPosition.z), reducedMotion ? 0 : Math.sin(p.elapsed * 2) * .04);
+      const distance = this.enemy.position.distanceTo(shipPosition);
+      const profile = enemyProfile(b.kind), uniforms = this.dial.material.uniforms;
+      const shotAge = b.lastShot ? p.elapsed-b.lastShot.at : Infinity;
+      this.dial.position.copy(this.enemy.position);
+      uniforms.health.value = b.enemy.health/profile.health;
+      uniforms.threat.value = distance <= profile.range ? 1 : 0;
+      uniforms.charge.value = distance > SPACE_PULSE.range || (p.ship?.energy ?? 0)<SPACE_PULSE.energy
+        ? -1 : THREE.MathUtils.clamp(shotAge/SPACE_PULSE.interval,0,1);
+      uniforms.hit.value = reducedMotion || shotAge<0 ? 0 : Math.max(0,1-shotAge/.21);
+      this.trim.emissiveIntensity = .75 + uniforms.hit.value * 1.28;
       this.enemy.scale.setScalar(b.end ? reducedMotion ? .8 : Math.max(.05, 1 - deathAge / .4) : 1);
     }
     this.rescue.visible = p.ship?.health === 0;

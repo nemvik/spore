@@ -6,6 +6,7 @@ import { horizontalDistance } from '../game/random';
 import { cellPrompt, cellPromptMarkup, type CellPrompt } from './cell-guide';
 import { cellHud, needsCellMouth, type cellGuide } from './cell-growth';
 import { hideObsoleteFeedToast } from './feed-toast';
+import type { ForagingControls } from './foraging';
 import { syncMarkup } from './sync-markup';
 
 export function cellGuideToggle(enabled: boolean): string {
@@ -26,6 +27,7 @@ export class CellOverlay {
   private pointer: HTMLElement;
   private label: HTMLElement;
   private player: HTMLElement;
+  private vitals: HTMLElement;
   private objective: HTMLDetailsElement;
   private details: HTMLDetailsElement;
   private notes: HTMLElement;
@@ -39,6 +41,7 @@ export class CellOverlay {
     this.pointer.classList.toggle('still', reducedMotion);
     this.label = this.pointer.querySelector('span')!;
     this.player = root.querySelector('.cell-player')!;
+    this.vitals = root.querySelector('.vitals')!;
     this.objective = root.querySelector<HTMLDetailsElement>('.objective')!;
     this.details = this.objective.querySelector<HTMLDetailsElement>('.hud-goal-details')!;
     this.notes = document.createElement('div');
@@ -48,14 +51,14 @@ export class CellOverlay {
     root.querySelector('#journey-title')!.setAttribute('role', 'status');
   }
 
-  update(s: GameState, goal: NonNullable<ReturnType<typeof cellGuide>>, yaw: number, selection: FeedSelection | null) {
-    const prompt = cellPrompt(s, goal, yaw, selection);
+  update(s: GameState, goal: NonNullable<ReturnType<typeof cellGuide>>, yaw: number, selection: FeedSelection | null, foraging: ForagingControls) {
+    const prompt = cellPrompt(s, goal, yaw, selection, foraging);
     const title = this.root.querySelector('#journey-title')!;
     if (title.textContent !== prompt.title) title.textContent = prompt.title;
     syncMarkup(this.root.querySelector('#objective-next')!, cellPromptMarkup(prompt));
     this.root.querySelector('#requirements')!.innerHTML = cellHud(s, goal)!;
     this.prompt = prompt;
-    this.pointer.dataset.phase = goal.phase;
+    this.pointer.dataset.phase = prompt.target === goal.target ? goal.phase : 'feed';
     this.player.hidden = s.player.distance > 1 || s.cellGrowth!.nutrition > 0;
     this.pointer.hidden = !prompt.target;
     this.pointer.classList.toggle('ready', !!prompt.action && !prompt.waiting);
@@ -89,8 +92,15 @@ export class CellOverlay {
     // Clamp in clip space before dividing, even as the lens passes the target.
     const x = point.x * width / 2, y = -point.y * height / 2;
     const limitX = Math.max(24, width / 2 - 100);
-    const limitY = Math.max(30, y < 0 ? height / 2 - 160 : bottom - height / 2 - (shell ? 52 : 38));
+    const top = width <= 680 && !shell ? 140 : 160;
+    const limitY = Math.max(30, y < 0 ? height / 2 - top : bottom - height / 2 - (shell ? 52 : 38));
     let scale = Math.max(.001, point.w, Math.abs(x) / limitX, Math.abs(y) / limitY);
+    // On small windows the meters move above the player. Keep a visible ring
+    // on its target and move only the caption when it would cover a meter.
+    const vitals = width <= 900 && x < 0 ? this.vitals.getBoundingClientRect() : null;
+    if (vitals && height / 2 + y / scale < vitals.bottom + 24) {
+      scale = Math.max(scale, -x / Math.max(24, width / 2 - vitals.right - 100));
+    }
     // Leave room for expanded notes only if the target would actually hit them.
     const clearance = y / scale > 10 ? 105 : shell ? 44 : 30;
     if (notes && notes.left > width / 2 && height / 2 + y / scale + clearance > notes.top) {
@@ -99,11 +109,12 @@ export class CellOverlay {
     const edge = scale > point.w;
     const px = x / scale, py = y / scale;
     const below = !edge && py > 10 && height / 2 + py + (shell ? 105 : 92) < bottom;
-    const beside = !edge && !below && py > 10 && Math.abs(px) < 100;
+    const nearVitals = vitals && width / 2 + px < vitals.right + 85 && height / 2 + py < vitals.bottom + (shell ? 105 : 92);
+    const beside = !edge && !below && (nearVitals || py > 10 && Math.abs(px) < 100);
     this.pointer.classList.toggle('edge', edge);
     this.pointer.classList.toggle('below', below);
     this.pointer.classList.toggle('beside', beside);
-    this.player.classList.toggle('left', beside || px > 48);
+    this.player.classList.toggle('left', (beside && !nearVitals) || px > 48);
     if (edge) this.pointer.style.setProperty('--direction', `${Math.atan2(y, x) - Math.PI / 2}rad`);
     this.pointer.style.transform = `translate(${width / 2 + px}px, ${height / 2 + py}px)`;
   }

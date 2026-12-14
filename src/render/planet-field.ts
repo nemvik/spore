@@ -1,3 +1,4 @@
+import { civicArchetype } from './civic-craft';
 import { liveTowers, towerTarget, towerOnline, TOWER_RANGE } from '../game/city-defense';
 import { fieldRaid } from '../game/defense';
 import { MilitaryPresentation } from './military';
@@ -5,14 +6,15 @@ import { activeMachines } from '../game/machines';
 import { ownerColor } from '../game/states';
 import { createBuilding } from './building';
 import { cityAt } from '../game/cities';
-import { cityHall, fieldDecorations, CITY_SQUARE_RADIUS, cityLot } from '../game/city-spatial';
+import { cityHall, cityLot } from '../game/city-spatial';
 import { cityEconomyPreview } from '../game/city-economy';
 import * as THREE from 'three';
 import type { GameState } from '../game/types';
 import { activeField, fieldActorPosition, fieldGround } from '../game/planet-travel';
 import { planetAtlas } from '../game/planet-geography';
 import { createOrganism, animateOrganism, disposeObject } from './organism';
-import { biomeStyle } from '../ui/home-planet';
+import { civicLandscape, civicPlaza, hallWindows } from './civic-landscape';
+import type { Detail } from './command-style';
 
 /** One disposable remote scene, shared WebGL renderer. Inactive fields retain data only. */
 export class PlanetFieldRenderer {
@@ -31,46 +33,45 @@ export class PlanetFieldRenderer {
   private citizens: THREE.InstancedMesh|null=null;
   private citizenHeads: THREE.InstancedMesh|null=null;
   private matrix = new THREE.Object3D();
+  private terrainDetails: THREE.InstancedMesh | null = null;
+  private windows: THREE.InstancedMesh | null = null;
   private actor: THREE.Group | null = null;
   private markers: THREE.Mesh[] = [];
   private last = new THREE.Vector3();
-  dispose(): void { this.military.dispose(); this.citizens?.dispose();this.citizenHeads?.dispose();disposeObject(this.scene); this.scene.clear(); this.identity = null; this.cityIdentity = null; this.actor = null; this.markers = [];this.cityLayout='';this.lights=[];this.towers=[];this.citizens=null;this.citizenHeads=null; }
-  render(renderer: THREE.WebGLRenderer, s: GameState, yaw: number, pitch: number, zoom: number): void {
+  dispose(): void {
+    this.terrainDetails?.dispose(); this.windows?.dispose();
+    this.terrainDetails = null; this.windows = null;
+    this.military.dispose(); this.citizens?.dispose();this.citizenHeads?.dispose();disposeObject(this.scene); this.scene.clear(); this.identity = null; this.cityIdentity = null; this.actor = null; this.markers = [];this.cityLayout='';this.lights=[];this.towers=[];this.citizens=null;this.citizenHeads=null; }
+  render(renderer: THREE.WebGLRenderer, s: GameState, yaw: number, pitch: number, zoom: number, reducedMotion = false, quality: Detail = 'medium'): void {
     const field = activeField(s)!; const cell = planetAtlas(s.homePlanet!)!.cells[field.cellId];
-    const current=cityAt(s),layout=JSON.stringify([current?.economy?.buildings.map(b=>[b.id,b.kind,b.lot,b.appearance]),current?.economy?.residents.map(r=>r.id),current?.owner]);
+    const current=cityAt(s),layout=JSON.stringify([quality,current?.economy?.buildings.map(b=>[b.id,b.kind,b.lot,b.appearance]),current?.economy?.residents.map(r=>r.id),current?.owner]);
     if (this.identity !== field || this.cityIdentity !== current || this.cityLayout!==layout) {
       if(this.identity!==field){this.cityView=false;this.towerView=null;}
       this.dispose(); this.identity = field; this.cityIdentity = current;this.cityLayout=layout;
-      this.scene.background = new THREE.Color(cell.biome === 'tundra' ? '#bbcdd0' : '#a9c9cf');
-      this.scene.fog = new THREE.Fog(this.scene.background, 85, 240);
-      this.scene.add(new THREE.HemisphereLight(0xffffff, 0x555f45, 2.8));
-      const light = new THREE.DirectionalLight(0xffe3b4, 2.4); light.position.set(40, 80, 25); this.scene.add(light);
-      const ground = new THREE.PlaneGeometry(156, 156, 64, 64); ground.rotateX(-Math.PI / 2);
-      const vertices = ground.attributes.position;
-      for (let i = 0; i < vertices.count; i++) vertices.setY(i, fieldGround(s.seed, cell, vertices.getX(i), vertices.getZ(i)));
-      ground.computeVertexNormals();
-      const terrain = new THREE.Mesh(ground, new THREE.MeshStandardMaterial({ color: biomeStyle[cell.biome].color, roughness: 1 })); this.scene.add(terrain);
-      // Seeded visual geology/vegetation; no extra gameplay entities or ownership.
-      for (const {x,z,radius,plants} of fieldDecorations(field,cell)) {
-        const mesh = new THREE.Mesh(plants ? new THREE.ConeGeometry(radius, cell.biome === 'rainforest' ? 7 : 1.5, 6) : new THREE.DodecahedronGeometry(radius), new THREE.MeshStandardMaterial({ color: plants ? '#4c6c3d' : '#b1a698', roughness: 1 }));
-        mesh.position.set(x, fieldGround(s.seed, cell, x, z) + (plants ? (cell.biome === 'rainforest' ? 3.5 : .75) : .6), z); this.scene.add(mesh);
-      }
+      this.scene.background = new THREE.Color(cell.biome === 'tundra' ? '#a3c8d6' : '#efbb85');
+      this.scene.fog = new THREE.Fog(this.scene.background, 76, 195);
+      this.scene.add(new THREE.HemisphereLight(0xa8ddff, 0x534065, 1.65));
+      const light = new THREE.DirectionalLight(0xffcf81, 3.15); light.position.set(-56, 35, 18); this.scene.add(light);
+      this.terrainDetails = civicLandscape(this.scene, field, cell, s.seed, current, quality);
       const city=cityAt(s);
       if(city){
         const p=city.address.position,hall=cityHall(p),floor=fieldGround(s.seed,cell,hall.x,hall.z);
         const mesh=(g:THREE.BufferGeometry,color:string,x:number,y:number,z:number)=>{const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color,roughness:.8}));m.position.set(x,y,z);this.scene.add(m);return m;};
         // Terrain-following square is traversable; only the circular hall is solid.
-        const square=new THREE.CircleGeometry(CITY_SQUARE_RADIUS,32);square.rotateX(-Math.PI/2);
-        const v=square.attributes.position;for(let i=0;i<v.count;i++)v.setY(i,fieldGround(s.seed,cell,p.x+v.getX(i),p.z+v.getZ(i))-p.y+.08);square.computeVertexNormals();
-        mesh(square,'#d8c494',p.x,p.y,p.z);
-        mesh(new THREE.CylinderGeometry(2.5,2.5,5,12),'#e6d9b3',hall.x,floor+2.5,hall.z);
-        mesh(new THREE.ConeGeometry(2.5,3,12),'#418e83',hall.x,floor+6.5,hall.z);
+        this.scene.add(civicPlaza(p,ownerColor(s,city),s.seed,cell));
+        const landmark=civicArchetype('hall',hall.radius,quality==='low');
+        landmark.position.set(hall.x,floor,hall.z); this.scene.add(landmark);
+        if (quality !== 'low') {
+          this.windows = hallWindows();
+          this.windows.position.set(hall.x,floor+3.1,hall.z);
+          this.scene.add(this.windows);
+        }
         mesh(new THREE.CylinderGeometry(.12,.12,4,8),'#eddaa0',hall.x,floor+9,hall.z);
-        mesh(new THREE.OctahedronGeometry(.8),ownerColor(s,city),hall.x,floor+11,hall.z);
-        const ring=mesh(new THREE.TorusGeometry(CITY_SQUARE_RADIUS,.1,6,48),ownerColor(s,city),p.x,p.y+.15,p.z);ring.rotation.x=-Math.PI/2;
+        const emblem = mesh(new THREE.OctahedronGeometry(.8),ownerColor(s,city),hall.x,floor+11,hall.z);
+        emblem.material.emissive.copy(emblem.material.color); emblem.material.emissiveIntensity = .42;
         for(const b of city.economy?.buildings??[]) {
           const q=cityLot(city,b.lot)!,y=fieldGround(s.seed,cell,q.x,q.z);
-          const model=createBuilding(b.kind,b.appearance,(x,z)=>fieldGround(s.seed,cell,q.x+x,q.z+z)-y);model.position.set(q.x,y,q.z);this.scene.add(model);
+          const model=createBuilding(b.kind,b.appearance,(x,z)=>fieldGround(s.seed,cell,q.x+x,q.z+z)-y,quality==='low');model.position.set(q.x,y,q.z);this.scene.add(model);
           if(b.kind==='tower'){
             const bar=mesh(new THREE.BoxGeometry(3,.25,.25),'#9af0c2',q.x,y+8,q.z);
             const range=mesh(new THREE.TorusGeometry(TOWER_RANGE,.07,4,64),ownerColor(s,city),q.x,y+.2,q.z);range.rotation.x=-Math.PI/2;
@@ -93,11 +94,11 @@ export class PlanetFieldRenderer {
       }
       this.actor = createOrganism(s.player.genome); this.scene.add(this.actor);this.scene.add(this.military.group); const p = fieldActorPosition(s)!; this.last.set(p.x,p.y,p.z);
     }
-    this.military.update(s);
+    this.military.update(s,reducedMotion);
     const p = fieldActorPosition(s)!;
     this.actor!.position.set(p.x, p.y, p.z); this.actor!.rotation.y = field.heading;
     const moved = this.last.distanceTo(this.actor!.position) > .001; this.last.copy(this.actor!.position);
-    animateOrganism(this.actor!, field.world.time, moved ? 8 : 0, 0, 2, 0, 0, undefined, { position: p, heading: field.heading, groundAt: (x, z) => fieldGround(s.seed, cell, x, z) });
+    animateOrganism(this.actor!, reducedMotion ? 0 : field.world.time, moved && !reducedMotion ? 8 : 0, 0, 2, 0, 0, undefined, { position: p, heading: field.heading, groundAt: (x, z) => fieldGround(s.seed, cell, x, z) });
     this.markers.forEach((m, i) => { const mat = m.material as THREE.MeshStandardMaterial; mat.color.set(field.world.patches[i].discovered ? '#88f2bb' : '#ffe8a1'); mat.emissive.set(field.world.patches[i].discovered ? '#2a8460' : '#b58629'); });
     if(current?.economy){
       const preview=cityEconomyPreview(current);
@@ -107,10 +108,12 @@ export class PlanetFieldRenderer {
         if(!this.citizens||!this.citizenHeads)return;
         // Small civic figures represent the saved census. Their motion is visual,
         // never a second simulation or a movement of original tribal units.
-        const a=r.id*2.4+field.world.time*.16,rad=1.3+(i%4)*.5,q=current.address.position;
+        const time = reducedMotion ? 0 : field.world.time;
+        const a=r.id*2.4+time*.16,rad=1.3+(i%4)*.5,q=current.address.position;
+        const step = reducedMotion || quality === 'low' ? 0 : Math.sin(time*5.2 + r.id*2.4);
         const x=q.x+Math.sin(a)*rad,z=q.z+Math.cos(a)*rad,y=fieldGround(s.seed,cell,x,z);
-        this.matrix.position.set(x,y+.7,z);this.matrix.updateMatrix();this.citizens.setMatrixAt(i,this.matrix.matrix);
-        this.matrix.position.y=y+1.4;this.matrix.updateMatrix();this.citizenHeads.setMatrixAt(i,this.matrix.matrix);
+        this.matrix.position.set(x,y+.7+Math.abs(step)*.055,z);this.matrix.updateMatrix();this.citizens.setMatrixAt(i,this.matrix.matrix);
+        this.matrix.position.y += .70; this.matrix.position.x += .07*step*Math.sin(a); this.matrix.position.z += .07*step*Math.cos(a);this.matrix.updateMatrix();this.citizenHeads.setMatrixAt(i,this.matrix.matrix);
       });
       if(this.citizens)this.citizens.instanceMatrix.needsUpdate=true;if(this.citizenHeads)this.citizenHeads.instanceMatrix.needsUpdate=true;
     }
@@ -128,6 +131,7 @@ export class PlanetFieldRenderer {
     const focus=towerFocus??(battleFocus?battleFocus:this.cityView&&city?{x:city.address.position.x+7,y:city.address.position.y+2,z:city.address.position.z}:nearCity&&hall?{x:(p.x+hall.x)/2,y:p.y+2,z:(p.z+hall.z)/2}:p);
     const distance = towerFocus?Math.max(20,zoom):battle?Math.max(25,zoom*1.5):nearCity&&city?.economy?Math.max(25,Math.min(100,65+(zoom-25)*1.6)):Math.max(nearCity?40:18,Math.min(45,zoom));
     this.camera.position.set(focus.x + Math.sin(yaw) * distance * Math.cos(pitch), focus.y + Math.max(12, distance * Math.sin(pitch)), focus.z + Math.cos(yaw) * distance * Math.cos(pitch));
+    if (this.windows) this.windows.visible = this.camera.position.distanceToSquared(this.windows.position) < 90*90;
     this.camera.lookAt(focus.x, focus.y, focus.z); renderer.render(this.scene, this.camera);
   }
 }

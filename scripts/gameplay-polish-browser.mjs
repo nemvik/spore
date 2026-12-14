@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
+import { revealDetailsFor } from './ui-actions.mjs';
 const base=process.env.LUMAVORA_URL??'http://127.0.0.1:5242';
 const out=path.resolve(process.env.LUMAVORA_EVIDENCE??'evidence/gameplay-polish-20261004');
 await mkdir(out,{recursive:true});
@@ -71,7 +72,9 @@ try {
  await act(`machine-select:${air.id}`);await page.locator('#machine-springs>summary').click();const spring=machineState.machines.springs[0];assert.ok(await button(`machine-capture:${spring.id}`).isDisabled());assert.match(await button(`machine-capture:${spring.id}`).innerText(),/pozemní/);
  const summary=page.locator('#machine-springs>summary'),handle=await summary.elementHandle();await summary.focus();await page.waitForTimeout(1100);assert.ok(await handle.evaluate(el=>el.isConnected&&document.activeElement===el));assert.equal(await page.locator('#machine-springs').getAttribute('open'),'');
  await summary.click();await act(`machine-select:${tank.id}`);await page.locator('#machine-equipment>summary').click();assert.match(await page.locator('#machine-equipment').innerText(),/Základ konstrukce:[\s\S]*Výkon v regionu:/);await page.locator('#machine-equipment>summary').click();const hp=(await read()).machines.fleet.find(u=>u.id===tank.id).health;assert.ok(await button('machine-repair').isEnabled());await button('machine-repair').focus();await page.keyboard.press('Space');await page.waitForTimeout(250);assert.ok((await read()).machines.fleet.find(u=>u.id===tank.id).health>hp);assert.ok(await button('machine-repair').isDisabled());
- const high=machineState.machines.regions.find(r=>r.airOnly);await page.locator(`#machine-region-${high.id}>summary`).click();assert.ok(await button(`machine-region:${high.id}`).isDisabled());assert.match(await button(`machine-region:${high.id}`).innerText(),/letoun/);await page.locator(`#machine-region-${high.id}>summary`).click();
+ const high=machineState.machines.regions.find(r=>r.airOnly);
+ await revealDetailsFor(page.locator(`#machine-region-${high.id}`));
+ await page.locator(`#machine-region-${high.id}>summary`).click();assert.ok(await button(`machine-region:${high.id}`).isDisabled());assert.match(await button(`machine-region:${high.id}`).innerText(),/letoun/);await page.locator(`#machine-region-${high.id}>summary`).click();
  await page.locator('#machine-springs>summary').click();await act(`machine-capture:${spring.id}`);await page.waitForTimeout(200);assert.equal((await read()).machines.fleet.find(u=>u.id===tank.id).orders[0].target.id,spring.id);await page.locator('#machine-springs>summary').click();
  for(const width of [1280,1024]){await page.setViewportSize({width,height:width===1280?800:640});for(const selector of ['.machine-selection','.machine-regions','.machine-orders'])await inside(selector);await shot(`machines-${width}`);}
  check('Machines: exact carrier/repair gates, actual paid repair and capture order; Ctrl+A/Escape and drawer focus survive live updates.');

@@ -9,6 +9,7 @@ import { nearNest, statsFor, transitionStatus } from '../game/simulation';
 import type { FeedSelection, GameState, Vec3 } from '../game/types';
 import type { cellGuide } from './cell-growth';
 import { escapeHtml as esc } from './creature-library';
+import type { ForagingControls } from './foraging';
 
 type Goal = NonNullable<ReturnType<typeof cellGuide>>;
 export interface CellPrompt {
@@ -33,7 +34,7 @@ export function swimKeys(from: Vec3, to: Vec3, yaw: number): string[] {
 }
 
 /** Derived from the current save and the actual interaction gates, never a tutorial counter. */
-export function cellPrompt(s: GameState, goal: Goal, yaw: number, selection: FeedSelection | null): CellPrompt {
+export function cellPrompt(s: GameState, goal: Goal, yaw: number, selection: FeedSelection | null, foraging?: ForagingControls): CellPrompt {
   const p = s.player, cell = activeCell(s)!;
   const swim = (target: Vec3, marker: string, title: string, hint: string): CellPrompt => {
     const waypoint = steerToward(s.world, p.pos, target, bodyCollisionRadius(p.genome, 0) * cellScale(s), p.heading);
@@ -42,6 +43,12 @@ export function cellPrompt(s: GameState, goal: Goal, yaw: number, selection: Fee
     else if (goal.phase === 'feed' && !cell.nutrition && keys.length) hint = `Drž ${keys.join(' + ')} a sleduj zlatou značku.`;
     return { title, hint, marker, target, keys };
   };
+  if (foraging?.swimming && selection?.kind === 'food') {
+    const food = feedTarget(s, selection);
+    if (food && ['distance', 'ready', 'cooldown'].includes(food.reason) && food.distance <= 22 && !lineBlocked(s, p.pos, food.pos)) {
+      return { title: 'Plavu k potravě', hint: 'Buňka si sama vezme jedno sousto.', target: food.pos, marker: 'Potrava', keys: [] };
+    }
+  }
   if (goal.phase === 'gate' && goal.target) {
     return transitionStatus(s).ready
       ? { title: 'Vpluj do útesů', hint: 'Tvoje linie pokračuje v další etapě.', marker: 'Odtok', target: goal.target, keys: ['G'], action: 'gate' }
@@ -50,8 +57,10 @@ export function cellPrompt(s: GameState, goal: Goal, yaw: number, selection: Fee
   if (goal.phase === 'tend' && goal.target) {
     const site = tendTarget(s);
     if (site?.kind === 'culture' && horizontalDistance(site.pos, goal.target) === 0 && site.distance <= site.range && site.reason !== 'blocked') {
-      return { title: 'Prozkoumej schránku', hint: 'Uvnitř najdeš novou část těla.', marker: 'Schránka', target: goal.target,
-        keys: ['T'], action: 'tend', waiting: !site.ready };
+      // The input controller accepts a single T even while finishing a bite.
+      const waiting = !!foraging?.waitingForShell;
+      return { title: waiting ? 'Otevírám schránku' : 'Prozkoumej schránku', hint: 'Uvnitř najdeš novou část těla.', marker: 'Schránka', target: goal.target,
+        keys: ['T'], action: 'tend', waiting };
     }
     return swim(goal.target, 'Schránka', 'Připlav ke schránce', 'Buňka vyrostla. Schránka je teď otevřená.');
   }

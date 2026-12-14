@@ -32,7 +32,7 @@ Build vznikne v `dist/`. Hru servíruj přes HTTP; neotvírej `index.html` pomoc
 
 Uprostřed obrazovky najdi popisek **Tvoje buňka**. Plav ke **zlatému kroužku** pomocí kláves zvýrazněných dole. Když otočíš kameru, klávesy se přizpůsobí a k cíli mimo záběr tě navede šipka.
 
-Až bude jídlo na dosah, podrž **mezerník**. Po dvou soustech tě průvodce dovede ke schránce (**T**) a do kolébky (**Tab**). V editoru přidej zvýrazněnou část a potvrď generaci. Po celkem sedmi soustech můžeš do útesů severním odtokem (**G**).
+Až bude jídlo na dosah, podrž **mezerník**. Můžeš také kliknout na blízkou potravu, buňka k ní sama doplave a jednou se nají. Po dvou soustech tě průvodce dovede ke schránce (**T**) a do kolébky (**Tab**). Klávesu **T** můžeš stisknout už při dojídání. V editoru přidej zvýrazněnou část a potvrď generaci. Po celkem sedmi soustech můžeš do útesů severním odtokem (**G**).
 
 Volba **Celé rozhraní** zobrazí mapu, statistiky a všechny akce. Tlačítkem **Průvodce** se vrátíš k jednomu kroku. Prohlížeč si volbu pamatuje. Po načtení hry průvodce pokračuje podle stavu buňky a při vstupu do útesů skončí. Klávesové zkratky fungují v obou režimech. **F1** otevře nápovědu.
 

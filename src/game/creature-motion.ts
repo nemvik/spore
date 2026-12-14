@@ -84,8 +84,13 @@ export function sampleCreaturePose(g: CreatureGenome, input: CreaturePoseInput, 
   const gesture=Math.min(1,Math.max(0,input.communication));
   const legAxials=g.parts.filter(part=>part.kind==='legs').map(part=>part.axial);
   const stanceMidpoint=legAxials.length?(Math.min(...legAxials)+Math.max(...legAxials))/2:0;
-  // Keep the root stable. Any later trunk bob must be subtracted from foot goals.
+  // Compress through foot strike and shift the load over the supporting leg.
+  // Counter-translate each stance target before solving so the foot stays planted.
   const bodyOffset={x:0,y:0,z:0},c=Math.cos(input.heading),s=Math.sin(input.heading);
+  if(!input.airborne&&!anatomy.stanceErrors.length&&movement>0) {
+    bodyOffset.y=-.062*movement*(.5+.5*Math.cos(input.time*14));
+    bodyOffset.x=.043*movement*Math.sin(input.time*7);
+  }
   const limbs=anatomy.limbs.map(limb=>{
     const rest=limb.points.at(-1)!,target={...rest};
     // Default .8 hands retain the original amplitude; larger resolved hands
@@ -98,12 +103,13 @@ export function sampleCreaturePose(g: CreatureGenome, input: CreaturePoseInput, 
       if(part.kind==='legs'){
         if(input.airborne){target.y+=.34;target.z-=.18;target.x+=(limb.root.x-target.x)*.18;}
         else if(limb.end.kind==='foot'){
-          target.z+=Math.cos(phase)*.12*movement;
-          const x=input.position.x+c*target.x+s*target.z,z=input.position.z-s*target.x+c*target.z;
+          target.x-=bodyOffset.x;
+          target.z-=Math.cos(phase)*.25*movement;
+          const x=input.position.x+c*(target.x+bodyOffset.x)+s*target.z,z=input.position.z-s*(target.x+bodyOffset.x)+c*target.z;
           target.y=input.groundAt(x,z)-input.position.y-bodyOffset.y+Math.max(0,Math.sin(phase))*.19*movement;
         }
       }else{
-        target.z-=Math.cos(phase)*.10*movement;
+        target.z+=Math.cos(phase)*.21*movement;
         target.y+=handGesture*(.30+.08*Math.sin(input.time*9));
         target.x+=limb.side*handGesture*.10;
       }

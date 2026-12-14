@@ -1,3 +1,7 @@
+import { lodgeCarving } from './civic-craft';
+import { lodgeClearing } from './civic-meadow';
+import { CommandRoute } from './command-route';
+import { commandRing, drapeOverlay, wovenFlag, canopyGeometry, lodgeShadow, type Detail } from './command-style';
 import { neighbourProfile } from '../game/tribe-roster';
 import { syncChiefMarker, chiefSpeaking } from './chief';
 import { musicPerformance } from '../game/tribe-music';
@@ -18,9 +22,9 @@ import { syncCulturalOutfit } from './culture';
 
 const COLORS = { timber: 0x72543e, roof: 0xb39d72, clay: 0x9e7054, pale: 0xf1dfb4, selected: 0xc8f2b0, food: 0xdcb777, hostile: 0xdb9276, ally: 0x96d0b2, conquered: 0xe8be78 };
 type Bar = { group: THREE.Group; fill: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; width: number };
-type MemberView = { group: THREE.Group; body: THREE.Group; equipment: THREE.Group; ring: THREE.Mesh; health: Bar; cargo: THREE.Group; key: string; tool: ToolId | null; time: number; previous: Vec3; heading: number; radius: number; speed: number };
-type BuildingView = { group: THREE.Group; built: THREE.Group; scaffold: THREE.Group; progress: Bar; health: Bar; key: string };
-type NeighbourView = { group: THREE.Group; accent: THREE.MeshStandardMaterial; relation: Bar; health: Bar; key: string };
+type MemberView = { route?: CommandRoute; group: THREE.Group; body: THREE.Group; equipment: THREE.Group; ring: THREE.Mesh; health: Bar; cargo: THREE.Group; key: string; tool: ToolId | null; time: number; previous: Vec3; heading: number; radius: number; speed: number };
+type BuildingView = ReturnType<typeof lodge> & { shade: THREE.Mesh; progress: Bar; health: Bar; key: string };
+type NeighbourView = { banner: ReturnType<typeof wovenFlag>; group: THREE.Group; accent: THREE.MeshStandardMaterial; relation: Bar; health: Bar; key: string };
 
 function material(color: number): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({ color, roughness: .85, metalness: .03 });
@@ -44,14 +48,6 @@ function bar(parent: THREE.Group, width: number, color: number, z: number): Bar 
 }
 function fillBar(value: Bar, fraction: number): void {
   const amount = THREE.MathUtils.clamp(fraction, 0, 1); value.fill.scale.x = Math.max(.001, amount); value.fill.position.x = -(1 - amount) * value.width / 2;
-}
-function drapeGround(node: THREE.Mesh, origin: Vec3, heading: number, stage: number, offset: number): void {
-  const vertices = node.geometry.getAttribute('position'), cos = Math.cos(heading), sin = Math.sin(heading);
-  for (let i = 0; i < vertices.count; i++) {
-    const x = vertices.getX(i) + node.position.x, z = vertices.getZ(i) + node.position.z;
-    vertices.setY(i, groundHeight(origin.x + cos * x + sin * z, origin.z - sin * x + cos * z, stage) + offset - origin.y - node.position.y);
-  }
-  vertices.needsUpdate = true; node.geometry.computeBoundingSphere();
 }
 function alignBar(value: Bar, origin: Vec3, heading: number, stage: number): void {
   const cos = Math.cos(heading), sin = Math.sin(heading); let high = -Infinity;
@@ -97,31 +93,42 @@ export function equipment(tool: ToolId): THREE.Group {
   return group;
 }
 
-function lodge(kind: TribeBuilding['kind'], tool: ToolId | null): { group: THREE.Group; built: THREE.Group; scaffold: THREE.Group } {
-  const group = new THREE.Group(), built = new THREE.Group(), scaffold = new THREE.Group(); group.add(built, scaffold);
-  const timber = material(COLORS.timber), roof = material(COLORS.roof), clay = material(COLORS.clay), pale = material(COLORS.pale);
+function lodge(kind: TribeBuilding['kind'], tool: ToolId | null, industrial:boolean, simple:boolean, group = new THREE.Group()) {
+  const built = new THREE.Group(), scaffold = new THREE.Group(); group.add(built, scaffold);
+  const timber = material(COLORS.timber), roof = material(0xffffff), clay = material(COLORS.clay), pale = material(COLORS.pale);
   group.userData.ownedMaterials = [timber, roof, clay, pale];
+  const craft = lodgeCarving(kind==='workshop',industrial,simple);
+  built.add(craft);
+  // One fabric banner on the inhabited roof, off-centre so the silhouette
+  // still reads from directly overhead. Leave the workshop's tool visible.
+  const banner = !simple && kind==='shelter' ? wovenFlag(1.45,.64,pale) : null;
+  if (banner) {
+    pale.color.setHex(industrial ? 0xf3b24b : 0xec6d3c);
+    const pole=mesh(built,new THREE.CylinderGeometry(.047,.085,3.54,5),timber,-1.47,2.48,.57);
+    pole.name='canopy-pole'; banner.flag.position.set(-.77,3.88,.57); built.add(banner.flag);
+  }
+  roof.vertexColors = true; roof.flatShading = true; roof.side = THREE.DoubleSide;
+  const canopy = mesh(built, canopyGeometry(kind !== 'shelter',industrial,simple), roof, 0, kind === 'shelter' ? 2.13 : 2.65);
+  canopy.name = 'woven-canopy';
   if (kind === 'shelter') {
     mesh(built, new THREE.CylinderGeometry(1.5, 1.8, 1.35, 10), clay, 0, .7);
-    mesh(built, new THREE.ConeGeometry(2.15, 1.8, 10), roof, 0, 2.13);
     const entry = mesh(built, new THREE.BoxGeometry(.8, 1.1, .15), timber, 0, .6, 1.73); entry.rotation.z = 0;
     for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; mesh(scaffold, new THREE.CylinderGeometry(.07, .1, 2.2, 5), timber, Math.sin(a) * 1.7, 1.1, Math.cos(a) * 1.7); }
   } else {
     mesh(built, new THREE.BoxGeometry(3.4, .16, 2.7), clay, 0, .12);
     for (const x of [-1.4, 1.4]) for (const z of [-1, 1]) mesh(built, new THREE.CylinderGeometry(.1, .13, 2.1, 6), timber, x, 1.12, z);
-    const canopy = mesh(built, new THREE.ConeGeometry(2.55, 1.25, 4), roof, 0, 2.65); canopy.rotation.y = Math.PI / 4; canopy.scale.z = .83;
     mesh(built, new THREE.BoxGeometry(1.8, .16, .78), pale, 0, .88, .6);
     for (const x of [-.65, .65]) mesh(built, new THREE.BoxGeometry(.12, .8, .12), timber, x, .43, .6);
     for (const x of [-1.7, 1.7]) for (const z of [-1.2, 1.2]) mesh(scaffold, new THREE.CylinderGeometry(.065, .08, 2.7, 5), timber, x, 1.35, z);
     if (tool) { const sign = equipment(tool); sign.position.set(0, 3.1, 0); sign.scale.setScalar(.8); built.add(sign); }
   }
-  return { group, built, scaffold };
+  return { group, built, scaffold, roof, banner };
 }
 
 function neighbourModel(identity: TribeNeighbour['identity']): NeighbourView {
   const group = new THREE.Group(), accent = material(COLORS.hostile), stone = material(0x8e9985), green = material(0x88a96d);
   group.userData.ownedMaterials = [accent, stone, green];
-  const camp = lodge('shelter', null); camp.scaffold.visible = false; camp.group.position.z = -1.3; camp.group.scale.setScalar(.9); group.add(camp.group);
+  const camp = lodge('shelter', null, false, true); camp.scaffold.visible = false; camp.group.position.z = -1.3; camp.group.scale.setScalar(.9); group.add(camp.group);
   if (identity === 'garden') {
     for (let i = 0; i < 5; i++) {
       const angle = i * Math.PI * 2 / 5, x = Math.sin(angle) * 3.2, z = Math.cos(angle) * 3.2;
@@ -148,9 +155,10 @@ function neighbourModel(identity: TribeNeighbour['identity']): NeighbourView {
     mesh(group, new THREE.OctahedronGeometry(.5), accent, 0, .75, 2);
   }
   mesh(group, new THREE.CylinderGeometry(.075, .1, 4, 6), stone, -2.6, 2, -1.2);
-  mesh(group, new THREE.BoxGeometry(1.25, .7, .09), accent, -2, 3.48, -1.2);
+  const banner = wovenFlag(1.25,.7,accent);
+  banner.flag.position.set(-2,3.48,-1.2); group.add(banner.flag);
   const relation = bar(group, 3, COLORS.ally, 4.6), health = bar(group, 3, COLORS.hostile, 4.95);
-  return { group, accent, relation, health, key: identity };
+  return { group, accent, relation, health, key: identity, banner };
 }
 
 /** Read-only settlement presentation; all position, inventory and ownership comes from simulation. */
@@ -164,7 +172,7 @@ export class SettlementPresentation {
 
   constructor() { this.group.name = 'settlement'; this.group.visible = false; }
 
-  update(state: GameState, selected: readonly CommandUnitRef[], time: number, reducedMotion = false): void {
+  update(state: GameState, selected: readonly CommandUnitRef[], time: number, reducedMotion = false, quality: Detail = 'medium'): void {
     if (this.disposed) return;
     const tribe = state.tribe;
     this.group.visible = state.stage >= 3 && tribe?.version === 2;
@@ -178,10 +186,11 @@ export class SettlementPresentation {
     this.retire(this.members, new Set([...living.map(unit => unit.id),...neighbours.flatMap(n=>n.society?.members.filter(u=>u.health>0).map(u=>u.id)??[])]));
     this.retire(this.buildings, new Set(tribe.huts.map(hut => hut.id)));
     this.retire(this.neighbours, new Set(neighbours.map(neighbour => neighbour.id)));
+    const ambientTime = quality === 'low' || reducedMotion ? 0 : time;
     for (const unit of living) this.updateMember(state, unit, selectedIds.has(unit.id), genomeKey, time, reducedMotion);
-    for (const hut of [...tribe.huts].sort((a, b) => a.id - b.id)) this.updateBuilding(state, hut);
+    for (const hut of [...tribe.huts].sort((a, b) => a.id - b.id)) this.updateBuilding(state, hut, ambientTime, quality);
     for (const neighbour of [...neighbours].sort((a, b) => a.id - b.id)) {
-      this.updateNeighbour(state, neighbour);
+      this.updateNeighbour(state, neighbour, ambientTime);
       for(const u of neighbour.society?.members??[])if(u.health>0)this.updateMember(state,{
         ...u,health:u.health/70*100,species:neighbourProfile(neighbour).species,
         benefit:null,loyalty:100,orders:[],tool:musicPerformance(state,u.id)?.instrument??(u.task==='raid'||u.task==='defend'?'spear':u.task==='forage'||u.cargo>0?'basket':null),
@@ -200,7 +209,7 @@ export class SettlementPresentation {
       group.name = neighbour ? `neighbour-unit-${unit.id}` : `tribe-member-${unit.id}`; group.add(body); this.group.add(group);
       if (!spec) applyLivingFinish(body, 'player');
       const radius = spec ? Math.max(.75, spec.size * 1.2) : state.player.genome.version === 2 ? creaturePresentationBounds(body.userData.creatureAnatomy.bounds).radius : Math.max(1, bodyWidth(state.player.genome), state.player.genome.length * 1.5);
-      const ring = groundRing(group, radius + .2, COLORS.selected); ring.name = 'selection-ring';
+      const ring = neighbour ? groundRing(group, radius + .2, COLORS.selected) : commandRing(group, radius + .2, 0xa2ffed); ring.name = 'selection-ring';
       const shadowGeometry = new THREE.CircleGeometry(radius * .72, 24); shadowGeometry.rotateX(-Math.PI / 2);
       const shadow = mesh(group, shadowGeometry, new THREE.MeshBasicMaterial({ color: 0x152c22, transparent: true, opacity: .2, depthWrite: false, side: THREE.DoubleSide }));
       shadow.name = 'ground-contact'; shadow.castShadow = false; shadow.raycast = () => {};
@@ -212,14 +221,17 @@ export class SettlementPresentation {
     }
     const ground = groundHeight(unit.pos.x, unit.pos.z, state.world.stage), localGround = ground - unit.pos.y;
     view.group.position.set(unit.pos.x, unit.pos.y, unit.pos.z); view.group.rotation.y = unit.heading;
+    if (view.route || (selected && unit.orders.length)) {
+      (view.route ??= new CommandRoute()).update(view.group,unit,state,selected,view.radius);
+    }
     view.body.position.y = localGround + (spec ? speciesGroundClearance(spec) : organismGroundClearance(state.player.genome));
     if (!spec) syncCulturalOutfit(view.body, state.player.genome, unit.outfit);
     const performance = musicPerformance(state,unit.id);
     view.ring.visible = selected || !!neighbour || !!performance;
-    if(!neighbour)(view.ring.material as THREE.MeshBasicMaterial).color.setHex(performance ? performance.success ? COLORS.ally : COLORS.hostile : COLORS.selected);
+    if(!neighbour)(view.ring.material as THREE.MeshBasicMaterial).color.setHex(performance ? performance.success ? COLORS.ally : COLORS.hostile : 0xa2ffed);
     if(neighbour)(view.ring.material as THREE.MeshBasicMaterial).color.setHex(neighbourDisposition(neighbour)==='hostile'?COLORS.hostile:neighbourDisposition(neighbour)==='friendly'?COLORS.ally:COLORS.pale);
-    drapeGround(view.ring, unit.pos, unit.heading, state.world.stage, .055);
-    drapeGround(view.group.getObjectByName('ground-contact') as THREE.Mesh, unit.pos, unit.heading, state.world.stage, .035);
+    drapeOverlay(view.ring, unit.pos, unit.heading, state.world.stage, .055);
+    drapeOverlay(view.group.getObjectByName('ground-contact') as THREE.Mesh, unit.pos, unit.heading, state.world.stage, .035);
     alignBar(view.health, unit.pos, unit.heading, state.world.stage); view.health.group.visible = selected || unit.health < 75 || unit.hunger > 70;
     fillBar(view.health, unit.health / 100); view.health.fill.material.color.setHex(unit.health < 30 ? COLORS.hostile : COLORS.selected);
     if (view.tool !== unit.tool) {
@@ -246,36 +258,58 @@ export class SettlementPresentation {
     const speaking = !neighbour && chiefSpeaking(state,unit.id);
     view.body.rotation.z = speaking && !reducedMotion ? Math.sin(time*5)*.045 : 0;
     if(!neighbour)syncChiefMarker(view.group,state,unit,view.radius+1.2,time,reducedMotion);
-    view.previous = { ...unit.pos }; view.heading = unit.heading; view.time = time;
+    // Lift carried food with the gait, not with a second simulation clock.
+    if (view.cargo.visible && !reducedMotion && view.speed > .05) {
+      view.cargo.position.y += .09 * Math.min(1,view.speed*.3) * Math.sin(animationTime*8);
+    }
+    view.previous.x = unit.pos.x; view.previous.y = unit.pos.y; view.previous.z = unit.pos.z; view.heading = unit.heading; view.time = time;
     this.volumes.push({ target: { kind: neighbour ? 'neighbour-unit' : 'member', id: unit.id }, center: { x: unit.pos.x, y: unit.pos.y + view.body.position.y, z: unit.pos.z }, radius: view.radius });
   }
 
-  private updateBuilding(state: GameState, hut: TribeBuilding): void {
-    const key = `${hut.kind}:${hut.tool ?? ''}`;
+  private updateBuilding(state: GameState, hut: TribeBuilding, time: number, quality: Detail): void {
+    const industrial=state.stage>=4, simple=quality==='low';
+    const huts=state.tribe?.version===2?state.tribe.huts:[];
+    const home=!simple && huts[0]===hut;
+    const layout=home ? state.seed+':'+huts.map(h=>h.pos.x+','+h.pos.z).join(';') : '';
+    const key = `${hut.kind}:${hut.tool ?? ''}:${industrial}:${simple}:${layout}`;
     let view = this.buildings.get(hut.id);
-    if (view && view.key !== key) { this.remove(view.group); this.buildings.delete(hut.id); view = undefined; }
-    if (!view) {
-      const building = lodge(hut.kind, hut.tool); building.group.name = `tribe-hut-${hut.id}`; this.group.add(building.group);
-      view = { ...building, progress: bar(building.group, 2.6, COLORS.food, 2.4), health: bar(building.group, 2.6, COLORS.hostile, 2.75), key }; this.buildings.set(hut.id, view);
+    if (view?.key !== key) {
+      // The physical camp survives era changes; replace only its visual shell.
+      if(view){ disposeObject(view.group); view.group.clear(); }
+      const building = lodge(hut.kind, hut.tool, industrial, simple,view?.group);
+      if(home)building.group.add(lodgeClearing(state.seed,state.world.stage,hut.pos,huts));
+      building.group.name = `tribe-hut-${hut.id}`; if(!view)this.group.add(building.group);
+      view = { ...building, shade: lodgeShadow(building.group, industrial), progress: bar(building.group, 2.6, COLORS.food, 2.4), health: bar(building.group, 2.6, COLORS.hostile, 2.75), key }; this.buildings.set(hut.id, view);
     }
     const ground = groundHeight(hut.pos.x, hut.pos.z, state.world.stage), progress = THREE.MathUtils.clamp(hut.progress, 0, 1);
     view.group.position.set(hut.pos.x, ground, hut.pos.z); view.built.scale.y = Math.max(.08, progress); view.scaffold.visible = progress < 1;
+    view.shade.visible = quality !== 'low';
+    if (view.shade.visible) {
+      drapeOverlay(view.shade, view.group.position, 0, state.world.stage, .04);
+      (view.shade.material as THREE.MeshBasicMaterial).opacity = .25 + .75 * progress;
+    }
+    if(view.banner) {
+      view.banner.flag.visible=progress>=1; view.banner.update(time+hut.id*.16);
+    }
+    view.roof.emissive.setHex(0xf98428);
+    view.roof.emissiveIntensity = quality === 'low' || progress < 1 ? 0 : .028 + .016 * Math.sin(time*1.7 + hut.id);
     alignBar(view.progress, view.group.position, 0, state.world.stage); alignBar(view.health, view.group.position, 0, state.world.stage);
     view.progress.group.visible = progress < 1; fillBar(view.progress, progress);
     view.health.group.visible = hut.health < 100; fillBar(view.health, hut.health / 100);
     this.volumes.push({ target: { kind: 'hut', id: hut.id }, center: { x: hut.pos.x, y: ground + 1.3, z: hut.pos.z }, radius: 2.2 });
   }
 
-  private updateNeighbour(state: GameState, neighbour: TribeNeighbour): void {
+  private updateNeighbour(state: GameState, neighbour: TribeNeighbour, time: number): void {
     let view = this.neighbours.get(neighbour.id);
     if (view && view.key !== neighbour.identity) { this.remove(view.group); this.neighbours.delete(neighbour.id); view = undefined; }
     if (!view) { view = neighbourModel(neighbour.identity); view.group.name = `tribe-neighbour-${neighbour.id}`; this.group.add(view.group); this.neighbours.set(neighbour.id, view); }
     const ground = groundHeight(neighbour.pos.x, neighbour.pos.z, state.world.stage);
     view.group.position.set(neighbour.pos.x, ground, neighbour.pos.z);
     alignBar(view.relation, view.group.position, 0, state.world.stage); alignBar(view.health, view.group.position, 0, state.world.stage);
-    const ring = view.group.getObjectByName('sanctuary-ring'); if (ring) drapeGround(ring as THREE.Mesh, view.group.position, 0, state.world.stage, .055);
+    const ring = view.group.getObjectByName('sanctuary-ring'); if (ring) drapeOverlay(ring as THREE.Mesh, view.group.position, 0, state.world.stage, .055);
     const color = neighbour.resolved === 'allied' ? COLORS.ally : neighbour.resolved === 'conquered' ? COLORS.conquered : neighbourDisposition(neighbour)==='friendly' ? COLORS.ally : neighbourDisposition(neighbour)==='neutral' ? COLORS.pale : COLORS.hostile;
     view.accent.color.setHex(color); view.accent.emissive.setHex(color); view.accent.emissiveIntensity = neighbour.resolved ? .18 : Math.min(.28, neighbour.alarm / 12 * .28);
+    view.banner.update(time + neighbour.id * .23);
     fillBar(view.relation, (neighbour.relation + 100) / 200); view.relation.fill.material.color.setHex(neighbour.resolved ? color : COLORS.ally);
     const maxHealth = neighbourMaxHealth(neighbour);
     view.health.group.visible = neighbour.resolved === null && neighbour.health < maxHealth; fillBar(view.health, neighbour.health / maxHealth);

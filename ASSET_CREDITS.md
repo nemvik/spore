@@ -11,7 +11,8 @@ LUMAVORA používá původní procedurální obsah vytvořený pro tento repozit
 | Kolébky, průchody a prameny | `src/render/habitat.ts`: vlastní geometrie a animace reagující na stav světa. |
 | Kontaktní stíny | `src/render/contact-shadows.ts`: vlastní radiální textura vytvořená lokálním Canvas2D a instancované roviny. |
 | Potrava a herní efekty | `src/render/renderer.ts`: lokálně sestavované geometrie a materiály. |
-| Atmosféra a zvukové efekty | `src/render/audio.ts`: vlastní oscilátory, frekvenční průběhy a obálky Web Audio; bez samplů a nahrávek. |
+| Hudba | [Paměť přílivu](docs/spore/SOUNDTRACK.md): původní partitura a syntéza nástrojů v `src/render/music-score.ts` a `music-voices.ts`. |
+| Atmosféra a zvukové efekty | `src/render/audio.ts`, `sound-room.ts` a `sfx.ts`: vlastní oscilátory, obálky, prostor a zvukové vzorky počítané přímo v prohlížeči. Bez externích nahrávek. |
 | Rozhraní, ornamenty a barevná paleta | Vlastní HTML/CSS, text a jednoduché grafické prvky v tomto projektu. |
 | Názvy, popisy a pravidla světa | Původní obsah projektu; hlavní katalogy v `src/game/content.ts` a `src/game/genome.ts`. |
 

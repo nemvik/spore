@@ -51,6 +51,9 @@ async function reachable(locator) {
 }
 try {
   await page.goto(`${base}/?test=1`);
+  assert.ok(await page.locator('.menu-refined h1').evaluate(el => el.clientHeight > 0),
+    'The menu title has a usable local font');
+  assert.ok(await page.locator('#ui[data-still][data-low]').count(), 'Saved low and reduced-motion preferences reach the UI');
   await action('new');
   assert.ok(await page.locator('#world').isVisible());
   const guide = page.locator('.cell-pointer');
@@ -71,6 +74,8 @@ try {
   await action('cell-guide');
   assert.ok(await guide.locator('span').isVisible());
   checks.push('First swim: one highlighted food and swim key, reduced motion, reversible full HUD, pause persistence');
+  assert.equal(await page.locator('.meter i').first().evaluate(el => getComputedStyle(el).transitionDuration), '0s');
+  checks.push('Offline title and reduced-motion HUD styling');
   assert.equal(await panel('organism-vitals').count(), 1, 'Vitals can be collapsed');
   const initialFont = await page.locator('#objective-next').evaluate(el => parseFloat(getComputedStyle(el.querySelector('p')).fontSize));
   assert.ok(await page.locator('#objective-next').isVisible());
@@ -92,6 +97,11 @@ try {
   await toggle(panel('organism-vitals'), false, true);
   assert.equal(await page.locator('#health-wrap').isVisible(), false);
   await page.keyboard.press('Escape');
+  const motion = page.locator('[data-setting="reducedMotion"]');
+  await motion.uncheck();
+  assert.equal(await page.locator('#ui[data-still]').count(), 0);
+  await motion.check();
+  assert.equal(await page.locator('#ui[data-still]').count(), 1);
   await page.locator('#interface-text-size').selectOption('1.3');
   await action('close');
   assert.equal(await isOpen(panel('organism-vitals')), false, 'Collapsed state survives the pause');
@@ -146,6 +156,19 @@ try {
       assert.equal(await isOpen(panel(id)), true, 'Live updates preserve the open panel');
     }
     await reachable(page.locator('[data-action="pause"]').first());
+    if (ids.includes('planet-vehicle')) {
+      for (const id of [0, 3, 1]) {
+        await page.keyboard.press('Digit' + id);
+        await settled();
+        assert.equal(await page.evaluate(() => JSON.parse(window.render_game_to_text()).planetBiome), id);
+      }
+      const dock = page.locator('.space-dock');
+      if (await dock.count()) {
+        await toggle(dock, false);
+        const box = await dock.boundingBox(), vehicle = await panel('planet-vehicle').boundingBox();
+        assert.ok(vehicle.y + vehicle.height <= box.y, 'The ship dock does not hide the vehicle controls');
+      }
+    }
     if (ids.includes('tribe-neighbours')) {
       await action('tribe-all');
       await reachable(page.locator('[data-action="tribe-retreat"]'));

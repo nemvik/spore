@@ -12,22 +12,22 @@
 .cell-toggle svg { width: 18px; height: 18px; }
 .cell-toggle:hover { background: var(--panel); }
 
-#ui:has(> .cell-pointer) {
+#ui[data-mode=game]:has(> .cell-pointer) {
   --sun: #ffe09f;
   --deep: #0a2b36;
   --edge: clamp(16px, 3vw, 36px);
   --control: calc(99px * var(--ui-text-scale));
 }
-#ui:has(> .cell-pointer) :is(.brand, .chapter-pill, .biome-title, .compass, .actions, .interaction-hint,
+#ui[data-mode=game]:has(> .cell-pointer) :is(.brand, .chapter-pill, .biome-title, .compass, .actions, .interaction-hint,
   .travel-shortcut, .toolbar [data-action="journal"],
   .vitals-name, .vitals > .row, #depth-status, #bond-status, #oxygen-wrap, #moisture-wrap) { display: none; }
-#ui:has(> .cell-pointer) .topbar { top: 20px; left: var(--edge); right: var(--edge); }
-#ui:has(> .cell-pointer) .planet-location { padding: 8px 12px; background: #0a28358f; border-color: var(--line); }
-#ui:has(> .cell-pointer) .toolbar { align-items: stretch; margin-left: auto; }
-#ui:has(> .cell-pointer) .hud-vignette {
+#ui[data-mode=game]:has(> .cell-pointer) .topbar { top: 20px; left: var(--edge); right: var(--edge); }
+#ui[data-mode=game]:has(> .cell-pointer) .planet-location { padding: 8px 12px; background: #0a28358f; border-color: var(--line); }
+#ui[data-mode=game]:has(> .cell-pointer) .toolbar { align-items: stretch; margin-left: auto; }
+#ui[data-mode=game]:has(> .cell-pointer) .hud-vignette {
   background: linear-gradient(0deg, #041f2dbf, transparent 34%, transparent 85%, #05273366);
 }
-#ui:has(> .cell-pointer) .vitals {
+#ui[data-mode=game]:has(> .cell-pointer) .vitals {
   left: var(--edge);
   bottom: var(--edge);
   width: min(185px, 19vw);
@@ -39,10 +39,10 @@
   backdrop-filter: none;
   text-shadow: 0 1px 5px var(--deep);
 }
-#ui:has(> .cell-pointer) .vitals > summary { padding: 0; margin: 0; border: 0; color: var(--ink); }
-#ui:has(> .cell-pointer) .meter-label { margin-top: 6px; font-size: calc(10px * var(--ui-text-scale)); }
+#ui[data-mode=game]:has(> .cell-pointer) .vitals > summary { padding: 0; margin: 0; border: 0; color: var(--ink); }
+#ui[data-mode=game]:has(> .cell-pointer) .meter-label { margin-top: 6px; font-size: calc(10px * var(--ui-text-scale)); }
 
-#ui:has(> .cell-pointer) .objective {
+#ui[data-mode=game]:has(> .cell-pointer) .objective {
   top: auto;
   z-index: 1;
   bottom: var(--edge);
@@ -57,25 +57,25 @@
   box-shadow: 0 6px 35px #061d2940;
   border-radius: 18px;
 }
-#ui:has(> .cell-pointer) .objective > summary {
+#ui[data-mode=game]:has(> .cell-pointer) .objective > summary {
   font-size: calc(24px * var(--ui-text-scale));
   line-height: 1.15;
   padding: 0;
   margin: 0;
   border: 0;
 }
-#ui:has(> .cell-pointer) .objective[open] > summary, #ui:has(> .cell-pointer) #objective-next p {
+#ui[data-mode=game]:has(> .cell-pointer) .objective[open] > summary, #ui[data-mode=game]:has(> .cell-pointer) #objective-next p {
   margin-left: calc(var(--control) + 18px);
 }
-#ui:has(> .cell-pointer) #objective-next p {
+#ui[data-mode=game]:has(> .cell-pointer) #objective-next p {
   font-size: calc(13px * var(--ui-text-scale));
   color: #cbe2d7;
   line-height: 1.4;
   margin-block: 4px 0;
   min-height: calc(24px * var(--ui-text-scale));
 }
-#ui:has(> .cell-pointer) .hud-goal-details { margin: 6px 0 0; padding: 0; border: none; }
-#ui:has(> .cell-pointer) .hud-goal-details > summary {
+#ui[data-mode=game]:has(> .cell-pointer) .hud-goal-details { margin: 6px 0 0; padding: 0; border: none; }
+#ui[data-mode=game]:has(> .cell-pointer) .hud-goal-details > summary {
   width: fit-content;
   margin-block: 0;
   margin-left: calc(var(--control) + 18px);
@@ -84,8 +84,8 @@
   min-height: 24px;
   padding: 0;
 }
-#ui:has(> .cell-pointer) #requirements { border-top: 1px solid var(--line); }
-#ui:has(> .cell-pointer) #requirements p { color: var(--ink); font-size: calc(13px * var(--ui-text-scale)); }
+#ui[data-mode=game]:has(> .cell-pointer) #requirements { border-top: 1px solid var(--line); }
+#ui[data-mode=game]:has(> .cell-pointer) #requirements p { color: var(--ink); font-size: calc(13px * var(--ui-text-scale)); }
 .cell-control {
   width: var(--control);
   position: absolute;
@@ -124,7 +124,7 @@
 }
 .cell-key:disabled { opacity: 1; cursor: wait; }
 .cell-key:active:not(:disabled) { transform: translateY(2px); }
-#ui:has(> .cell-pointer) .toast {
+#ui[data-mode=game]:has(> .cell-pointer) .toast {
   top: 76px;
   bottom: auto;
   z-index: 1;
@@ -201,7 +201,7 @@
   @keyframes cell-ripple { from { transform: scale(1); opacity: .65; } to { transform: scale(1.55); opacity: 0; } }
 }
 @media (min-width: 901px) {
-  #ui:has(> .cell-pointer) .objective { overflow: visible; }
+  #ui[data-mode=game]:has(> .cell-pointer) .objective { overflow: visible; }
   .cell-notes {
     position: absolute;
     right: calc(50% - 50vw + var(--edge));
@@ -215,20 +215,20 @@
     border-radius: 15px;
     background: #0a2b36f2;
   }
-  #ui:has(> .cell-pointer) #requirements { margin-top: 0; border-top: 0; }
+  #ui[data-mode=game]:has(> .cell-pointer) #requirements { margin-top: 0; border-top: 0; }
 }
 @media (max-width: 900px) {
-  #ui:has(> .cell-pointer) .objective { width: min(560px, 94vw); max-height: max(150px, calc(50dvh - 60px)); }
-  #ui:has(> .cell-pointer) .vitals { top: 75px; bottom: auto; width: 145px; }
+  #ui[data-mode=game]:has(> .cell-pointer) .objective { width: min(560px, 94vw); max-height: max(150px, calc(50dvh - 60px)); }
+  #ui[data-mode=game]:has(> .cell-pointer) .vitals { top: 75px; bottom: auto; width: 145px; }
 }
 @media (max-width: 680px) {
-  #ui:has(> .cell-pointer) { --control: 82px; }
-  #ui:has(> .cell-pointer) .planet-location span, .cell-toggle svg { display: none; }
-  #ui:has(> .cell-pointer) .topbar { gap: 6px; flex-wrap: wrap; top: 10px; }
-  #ui:has(> .cell-pointer) .toolbar { gap: 4px; }
-  #ui:has(> .cell-pointer) .icon-btn { width: 32px; height: 32px; }
-  #ui:has(> .cell-pointer) .objective > summary { font-size: calc(19px * var(--ui-text-scale)); }
-  #ui:has(> .cell-pointer) .objective { padding: 14px; }
+  #ui[data-mode=game]:has(> .cell-pointer) { --control: 82px; }
+  #ui[data-mode=game]:has(> .cell-pointer) .planet-location span, .cell-toggle svg { display: none; }
+  #ui[data-mode=game]:has(> .cell-pointer) .topbar { gap: 6px; flex-wrap: wrap; top: 10px; }
+  #ui[data-mode=game]:has(> .cell-pointer) .toolbar { gap: 4px; }
+  #ui[data-mode=game]:has(> .cell-pointer) .icon-btn { width: 32px; height: 32px; }
+  #ui[data-mode=game]:has(> .cell-pointer) .objective > summary { font-size: calc(19px * var(--ui-text-scale)); }
+  #ui[data-mode=game]:has(> .cell-pointer) .objective { padding: 14px; }
   .cell-control { left: 14px; }
   .cell-key { font-size: 13px; }
   .cell-player { padding-left: 46px; }

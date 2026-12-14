@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { recordCellMeal } from '../src/game/cell-growth';
 import { createGame } from '../src/game/simulation';
 import { createWorld } from '../src/game/world';
 import { cellGuide } from '../src/ui/cell-growth';
@@ -24,4 +25,17 @@ it('keeps the actionable current cell instruction outside the optional condition
   expect(markup).toContain(guide.instruction);
   expect(markup).not.toContain(guide.done);
   expect(JSON.stringify(state)).toBe(before);
+});
+
+it('keeps shell guidance relative to the camera and reports actual growth', () => {
+  const state = createGame(67, false, true, true, true, true, true, [], true, true, true);
+  recordCellMeal(state);
+  recordCellMeal(state);
+  const guide = cellGuide(state)!;
+  const target = guide.target!;
+  const facing = -Math.atan2(target.x - state.player.pos.x, state.player.pos.z - target.z);
+  const front = objectiveNextMarkup(state, guide, facing);
+  expect(front).toContain('aria-valuenow="2"');
+  expect(front).toContain('rotate(0deg)');
+  expect(objectiveNextMarkup(state, guide, facing + Math.PI / 2)).toContain('rotate(90deg)');
 });

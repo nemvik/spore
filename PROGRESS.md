@@ -902,3 +902,9 @@ Prošlo 4 832 testů ve 221 souborech, kontrola typů a produkční sestavení. 
 V 62 světech prošlo do útesů všech 186 simulací s různou kamerou a 310 s úvodní zacházkou. V produkčním náhledu prošla hra podle zvýrazněných kláves včetně uložení po prvním soustu, opětovného načtení a přechodu do útesu. Další kontroly pokryly obě dědictví, všechny tři schránky, vlastní úpravy těla, klávesnici, omezený pohyb i návrat k plnému rozhraní. S textem na 130 % zůstal popisek i šipka vidět v 64 kombinacích natočení a rozměrů okna. Jde o automatické kontroly. Při dalším hraní s novým hráčem sleduj, jestli sám najde první sousto a bez vysvětlení přidá objevenou část.
 
 Ve složce `evidence/opening-20261214/` zůstalo pět snímků, malé souhrny a `cleanup-manifest.json`. Dočasné kopie, testovací uložené hry a mezisnímky z tohoto běhu jsou uklizené. Před testy bylo volných 6,3 GiB, po úklidu 4,8 GiB. Aktivní kampaň má před ověřením i po něm SHA-256 `7f357263d7c2666ce0bb545c6313eee3bbb46df2ace92b106efe084f68ee8aa6`.
+
+## 2026-12-15 — průvodce po sloučení s vizuálními změnami
+
+Po sloučení s `b27a58e` míří světelná stopa i zlatá značka ke stejnému cíli. Kliknutím na potravu se buňka sama nají. Při dojídání může hráč stisknout T a průvodce potvrdí, že se schránka otevírá. Přepnutí na celé rozhraní zachovává ukazatel růstu a směrovou šipku. V malém okně se popisek vyhne ukazatelům energie.
+
+Prošly kontrola typů a produkční sestavení. V Chromu prošly obě varianty dědictví, přechod do útesů, obnovení hry, přepínání panelů, zvuk a kontrola 16 úhlů kamery v šesti velikostech okna při 130% textu. V prvním úplném běhu prošlo 4 884 z 4 891 testů. Pět souborů překročilo výchozí časový limit a jeden test očekával staré mezery v popisku. Po úpravě očekávaného textu a s delším limitem prošlo všech šest souborů. Kontrola panelu regionů teď před výběrem otevře sbalený přehled.
