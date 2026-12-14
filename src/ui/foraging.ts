@@ -24,14 +24,14 @@ export class ForagingControls {
       return command;
     }
 
-    // One T edge beats a held Space. Buffer for at most ¾ s, only while the
-    // same open shell remains reachable; never unlock a different site.
+    // One T edge beats a held Space. Allow for one 1.1 s bite plus two fixed ticks. Only the
+    // original, still reachable shell may consume the press.
     if (command.tend || this.discovery) {
       this.approach = undefined;
       const site = cellSiteTarget(s);
       if (site && site.distance <= 5 && cellTier(s) >= site.requiredTier
           && !lineBlocked(s, s.player.pos, site.pos)) {
-        if (command.tend) this.discovery = { world: s.world, id: site.part, until: s.tick + 45 };
+        if (command.tend) this.discovery = { world: s.world, id: site.part, until: s.tick + 68 };
         const intent = this.discovery;
         if (intent && intent.world === s.world && intent.id === site.part && s.tick <= intent.until) {
           const ready = s.player.cooldown <= 0;

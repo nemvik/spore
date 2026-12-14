@@ -56,9 +56,9 @@ describe('first swim', () => {
     const shell = s.cellGrowth!.sites[2];
     s.player.pos = { ...shell.pos };
     expect(cellGuide(s)?.target).toEqual(shell.pos);
-    s.player.cooldown = .55;
+    s.player.cooldown = 1.1;
     const dna = s.player.totalDna;
-    for (let n = 0; n < 42; ++n) {
+    for (let n = 0; n < 76; ++n) {
       const command = controls.input(s, { ...EMPTY_INPUT, feed: true, tend: n === 0 });
       if (n === 0) expect(controls.waitingForShell).toBe(true);
       step(s, command);

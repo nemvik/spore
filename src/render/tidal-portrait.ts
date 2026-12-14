@@ -20,12 +20,11 @@ const sea = /* glsl */ `
   vec3 motes(vec2 p,float scale,float lift,float r) {
     vec2 g=p*scale+vec2(.01,-.02)*lift*t;
     vec2 j=hash(floor(g));
-    vec2 xy=fract(g)-.18-.64*j;
+    vec2 xy=fract(g)-.35-.3*j;
     float d=dot(xy,xy)*r;
     // Keep the bokeh kernel inside its own lattice cell. The derivative
     // also vanishes at cell boundaries while motes drift across the view.
-    vec2 cell=abs(fract(g)-.5);
-    float fade=1.-smoothstep(.31,.5,max(cell.x,cell.y));
+    float fade=1.-smoothstep(.19,.345,length(xy));
     return mix(vec3(.12,.81,.94),vec3(1.,.51,.18),step(.74,j.x))*
       (exp(-d*95.)*.17+exp(-d*1500.)*.83)*smoothstep(.42,.95,j.y)*fade;
   }
@@ -47,7 +46,7 @@ const sea = /* glsl */ `
       // Sand and shallow ripples fade into a distant bank.
       float bank=.23+.09*sin(p.x*7.)+.08*grain(vec2(p.x*16.,.2));
       c*=.43+.57*smoothstep(bank-.14,bank+.03,y);
-      c+=motes(p,23.,5.,1.4)+motes(p+.17,10.,2.,.028)*.11;
+      c+=motes(p,23.,5.,1.4)+motes(p+.17,10.,2.,.02)*.09;
       if(detail>1.5)c+=motes(p+.32,34.,7.,1.5);
     }
     gl_FragColor=vec4(c,1.);
@@ -158,7 +157,7 @@ function strands() {
     const style=i<9?1:0, steps=style?96:62;
     const a=6.2831853*(style?i/9:(i-9)/33);
     const length=style?2.45+.53*Math.cos(i*3.8):2.75+1.37*Math.sin(9.14*i);
-    const width=style?.192:.009+.007*Math.sin(i*7.31);
+    const width=style?.192:.014+.006*Math.sin(i*7.31);
     for(let j=0;j<=steps;j++){
       const n=pos.length/3;
       for(const side of [0,1]) {

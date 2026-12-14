@@ -152,3 +152,89 @@
   #ui[data-mode=menu] .menu-refined h1 { font-size:9.6vw; }
   #ui[data-mode=menu] .hero-caption { display:none; }
 }
+
+/* Edge instruments. The central third of the world stays available for
+ * swimming, a social approach and the player's silhouette at any zoom. */
+#ui[data-mode=game]:has(.vitals) .hud-vignette {
+  background: linear-gradient(90deg, #01082063, transparent 26%,transparent 73%,#01082059),
+              linear-gradient(0deg,#020919aa,transparent 23%,transparent 80%,#03102588);
+}
+#ui[data-mode=game] :is(.vitals,.objective,.field-panel,.city-panel).hud-panel {
+  background:linear-gradient(98deg,#051324e6,#061628c4);
+  border:0; border-top:1px solid #b7e9ef59; border-radius:0 0 6px 6px;
+  box-shadow:0 4px 32px #0513242b; padding:12px 15px;
+}
+#ui[data-mode=game] .objective.hud-panel { border-top-color:#ffe0a6; }
+#ui[data-mode=game] .hud-panel:is(.vitals,.objective)[open]>.hud-panel-toggle {
+  border-bottom:none; padding:0; margin-bottom:5px;
+}
+#ui[data-mode=game] .vitals-name {margin-bottom:6px;}
+#ui[data-mode=game] .hud-panel .meter-label { margin-top:7px; color:#d5f8ff; }
+#ui[data-mode=game] .hud-panel .meter { height:4px; }
+#ui[data-mode=game] .hud-panel .meter.health i { background:linear-gradient(90deg,#ffad97,#f5dbc6); }
+#ui[data-mode=game] .hud-panel .meter.energy i { background:linear-gradient(90deg,#4ababa,#88f6ee); }
+#ui[data-mode=game] #objective-next p { line-height:1.55; }
+#ui[data-mode=game] .quest-location { color:#ffe7b0; }
+.quest-bearing {
+  display:inline-block; font-size:17px; line-height:1;
+  color:#ffe394; text-align:center; width:17px;
+}
+#ui[data-mode=game] .hud-goal-details { margin-top:9px; padding-block:4px; }
+#ui[data-mode=game] #interaction {
+  top:auto; bottom:86px; transform:translateX(-50%);
+  width:max-content; max-width:min(470px, calc(100vw - 548px));
+  padding:10px 18px; border:0; border-radius:0; color:#e7faff;
+  background:linear-gradient(90deg,transparent,#021125bd 12%,#021125bd 88%,transparent);
+  backdrop-filter:none; text-shadow:0 1px 5px #000;
+  line-height:1.5; font-size:calc(12px * var(--ui-text-scale,1));
+}
+#ui[data-mode=game] #interaction b { display:inline; margin-right:12px; font-size:calc(17px * var(--ui-text-scale,1)); }
+#ui[data-mode=game] #interaction .vertical-approach { display:inline; padding-left:10px; }
+#ui[data-mode=game]:has(.species-controls:not(:empty)) #interaction { bottom:214px; }
+#ui[data-mode=game]:has(.vitals):not(:has(.species-controls:not(:empty))) #toast {
+  top:97px; bottom:auto; max-width:min(440px,calc(100vw - 540px));
+  padding:9px 14px; background:#031627de; border:0; border-top:1px solid #e8c7977d;
+}
+#ui[data-mode=game] .compass {
+  width:clamp(110px,16vh,160px); height:clamp(110px,16vh,160px);
+  bottom:130px; right:40px; background:#06142cc4;
+  border-color:#aad4de6e; box-shadow:inset 0 0 20px #5590b626;
+}
+#ui[data-mode=game] .compass .caption {
+  top:calc(100% + 6px); bottom:auto; left:50%; right:auto;
+  color:#d2e8eb; line-height:1.45; letter-spacing:.04em;
+  width:185px; transform:translateX(-50%); text-shadow:0 1px 3px #010619;
+}
+#ui[data-mode=game] .actions {
+  border:0; border-top:1px solid #b7e9ef52; border-radius:2px;
+  background:linear-gradient(100deg,#071324c7,#152c3dd1,#071324c7);
+}
+#ui[data-mode=game][data-cell] .objective { width:clamp(208px,19vw,282px); }
+#ui[data-mode=game][data-cell] .actions .unavailable:not([data-action=feed]) {display:none;}
+#ui[data-mode=game][data-cell] .actions [data-action=feed] {opacity:1;}
+#ui[data-mode=game][data-cell] .action { font-size:calc(12px * var(--ui-text-scale,1)); }
+#ui[data-mode=game] .growth-steps {
+  display:flex; gap:3px; align-items:center;
+  font:500 calc(11px * var(--ui-text-scale,1)) var(--sans); color:#e3fcff;
+}
+.growth-steps i { display:block; height:5px; background:#91baca47; flex:1; border-radius:2px; }
+.growth-steps i.tier { margin-right:5px; }
+.growth-steps i.eaten { background:#80efd7; box-shadow:0 0 5px #80efd748; }
+.growth-steps i.eaten.tier { background:#ffdca2; }
+#ui[data-mode=game][data-cell] .vitals {width:clamp(190px,16.5vw,245px);}
+#ui[data-mode=game][data-cell] .vitals #bond-status { margin-top:7px !important; color:#d3dfe9; }
+@media (min-width:761px) {
+  #ui[data-mode=game] .city-panel:has(#city-economy) { width:clamp(274px,24vw,326px); right:14px; }
+  #ui[data-mode=game] .field-panel:has(~.city-panel) { width:clamp(198px,19vw,260px); left:14px; }
+}
+@media (max-width:1070px), (max-height:660px) {
+  #ui[data-mode=game] :is(.vitals,.objective,.field-panel,.city-panel).hud-panel { padding:9px 12px; }
+  #ui[data-mode=game] .compass { right:47px; bottom:115px; }
+  #ui[data-mode=game] .objective { right:12px; }
+  #ui[data-mode=game] #interaction { bottom:75px; max-width:calc(100vw - 460px); }
+}
+@media (max-width:760px) {
+  #ui[data-mode=game] #interaction { max-width:48vw; }
+  #ui[data-mode=game] .compass { display:none; }
+  #ui[data-mode=game]:has(.vitals):not(:has(.species-controls:not(:empty))) #toast { max-width:60vw; }
+}
