@@ -5,11 +5,21 @@ import { SOCIAL_ACTIONS } from '../game/creature-stage-types';
 import type { GameState } from '../game/types';
 import { groundHeight } from '../game/random';
 import { createOrganism, animateOrganism, disposeObject, organismGroundClearance } from './organism';
+import { wovenNest } from './woven-nest';
 import { CreatureCombatPresentation } from './creature-combat';
 
 function ring(radius: number, color: number) {
   const geometry = new THREE.RingGeometry(radius, radius + .15, 36); geometry.rotateX(-Math.PI / 2);
   return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: .8, depthWrite: false }));
+}
+
+const axis = new THREE.Vector3(0, 1, 0), normal = new THREE.Vector3();
+// A tangent plane keeps moving social cues above ground without rebuilding the rings.
+function placeCue(cue: THREE.Mesh, x: number, z: number, lift: number) {
+  cue.position.set(x, groundHeight(x, z, 2) + lift, z);
+  normal.set(groundHeight(x - .5, z, 2) - groundHeight(x + .5, z, 2), 1,
+    groundHeight(x, z - .5, 2) - groundHeight(x, z + .5, 2));
+  cue.quaternion.setFromUnitVectors(axis, normal.normalize());
 }
 
 /** Fixed small pools: no per-frame geometry or texture allocations. */
@@ -47,13 +57,16 @@ export class CreatureStagePresentation {
       }
       this.nests = []; this.world = s.world;
       for (const n of life.nests) {
-        const group = new THREE.Group(), wood = new THREE.MeshStandardMaterial({ color: 0xa68a62, roughness: 1 });
-        group.position.set(n.pos.x, n.pos.y, n.pos.z); group.name = `species-nest-${n.species}`;
-        for (let i = 0; i < 12; i++) {
-          const a = i * Math.PI / 6, twig = new THREE.Mesh(new THREE.CylinderGeometry(.09, .12, 2, 5), wood);
-          twig.position.set(Math.cos(a) * 2.5, .25, Math.sin(a) * 2.5); twig.rotation.set(Math.PI / 2, 0, -a); group.add(twig);
+        const group = new THREE.Group();
+        group.position.copy(n.pos); group.name = `species-nest-${n.species}`;
+        const boundary = ring(3.1, 0xe7d5a5);
+        // Keep the relationship cue continuous across sloping terrain.
+        const rim = boundary.geometry.getAttribute('position');
+        for (let i = 0; i < rim.count; i++) {
+          const y = groundHeight(n.pos.x + rim.getX(i), n.pos.z + rim.getZ(i), 2);
+          rim.setY(i, y - n.pos.y + .1);
         }
-        const boundary = ring(3.1, 0xe7d5a5); boundary.position.y = .1; group.add(boundary); group.userData.ring = boundary;
+        group.add(wovenNest(n.pos), boundary); group.userData.ring = boundary;
         this.nests.push(group); this.group.add(group);
       }
     }
@@ -69,13 +82,13 @@ export class CreatureStagePresentation {
     const d = discoveryState(s);
     this.remains.forEach((bones, i) => { const site = d?.remains[i]; bones.visible = !!site; if (site) { bones.userData.glow.visible = !site.collected; bones.scale.setScalar(site.collected ? .85 : 1); } });
     const alpha = s.world.creatures.find(c => c.id === d?.alpha?.id && c.health > 0);
-    this.alpha.visible = !!alpha; if (alpha) this.alpha.position.set(alpha.pos.x, groundHeight(alpha.pos.x, alpha.pos.z, 2) + .17, alpha.pos.z);
+    this.alpha.visible = !!alpha; if (alpha) placeCue(this.alpha, alpha.pos.x, alpha.pos.z, .17);
     const home = d?.migration?.pos ?? s.world.landmarks[0].pos;
     this.kin.forEach((k, i) => { const x = home.x + (i ? 3 : -3), z = home.z + 3; k.position.set(x, groundHeight(x, z, 2) + organismGroundClearance(s.player.genome) * .65, z); k.rotation.y = d?.migration?.heading ?? (i ? -.5 : .5); animateOrganism(k, reducedMotion ? 0 : s.world.time + i, d?.migration ? .7 : 0, 0, 2, 0, 0); });
-    this.companions.forEach((r, i) => { const c = s.world.creatures.find(c => c.id === life.pack[i]); r.visible = !!c; if (c) r.position.set(c.pos.x, groundHeight(c.pos.x, c.pos.z, 2) + .13, c.pos.z); });
+    this.companions.forEach((r, i) => { const c = s.world.creatures.find(c => c.id === life.pack[i]); r.visible = !!c; if (c) placeCue(r, c.pos.x, c.pos.z, .13); });
     const e = life.encounter, cue = life.cue, target = s.world.creatures.find(c => c.id === (e?.target ?? cue?.target));
     this.reaction.visible = !!target && (!!e || !!cue && SOCIAL_ACTIONS.some(a => a === cue.action));
-    if (target) { this.reaction.position.set(target.pos.x, groundHeight(target.pos.x, target.pos.z, 2) + .17, target.pos.z); this.reaction.scale.setScalar(reducedMotion || !cue ? 1 : 1 + (1.2 - cue.remaining) * .45); this.reaction.material.color.setHex(cue?.success === false ? 0xee947d : cue?.success ? 0xacecc3 : 0xf4d99c); }
+    if (target) { placeCue(this.reaction, target.pos.x, target.pos.z, .17); this.reaction.scale.setScalar(reducedMotion || !cue ? 1 : 1 + (1.2 - cue.remaining) * .45); this.reaction.material.color.setHex(cue?.success === false ? 0xee947d : cue?.success ? 0xacecc3 : 0xf4d99c); }
   }
 }
 

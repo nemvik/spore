@@ -7,18 +7,34 @@ import type { CreatureGenome, Vec3 } from '../game/types';
 export function createCreatureSurface(g: CreatureGenome): THREE.BufferGeometry {
   const positions:number[]=[],uv:number[]=[],colors:number[]=[],indices:number[]=[];
   const rings=96,sides=48,skin=g.body.skin;
-  const primary=new THREE.Color().setHSL(g.hue/360,.60,.43),secondary=new THREE.Color().setHSL(skin.secondaryHue/360,.58,.61);
+  // The dorsal mantle, paired flank marks and pale ventral surface follow
+  // the authored spine. Bake once, without changing the editable skin or UVs.
+  const primary=new THREE.Color().setHSL(g.hue/360,.77,.32);
+  const secondary=new THREE.Color().setHSL(skin.secondaryHue/360,.65,.62);
+  const pearl=new THREE.Color(0xe4f3d9), pigment=new THREE.Color();
+  const frequency=(5+g.pattern)*skin.patternScale*Math.PI*2;
+  const scales=Math.round(7*skin.patternScale);
   for(let i=0;i<=rings;i++){
     const axial=-Math.cos(i/rings*Math.PI),v=(axial+1)/2;
+    const mask=THREE.MathUtils.smoothstep(1-axial*axial,0,.32);
     for(let j=0;j<=sides;j++){
-      const u=j/sides,angle=u*Math.PI*2,point=creatureSurfacePoint(g,axial,angle);
+      // Both UV edges and every copy of a pole must close without a seam.
+      const u=j/sides,angle=j===sides?0:u*Math.PI*2,point=creatureSurfacePoint(g,axial,angle);
       positions.push(point.x,point.y,point.z);uv.push(u,v);
-      const stripes=Math.sin(v*(16+g.pattern*3)*skin.patternScale*Math.PI+Math.cos(angle*3));
-      const pebble=Math.sin(angle*17*skin.patternScale)*Math.sin(v*83*skin.patternScale);
-      const plates=Math.pow(Math.abs(Math.sin(angle*8*skin.patternScale)*Math.sin(v*36*skin.patternScale)),.3);
-      const finish=skin.finish==='pebbled'?pebble*.18:skin.finish==='plated'?(plates-.5)*.36:0;
-      const color=primary.clone().lerp(secondary,Math.max(0,stripes)*skin.contrast*.72).multiplyScalar(.87+.13*Math.cos(angle)+finish);
-      colors.push(color.r,color.g,color.b);
+      const y=Math.cos(angle), back=THREE.MathUtils.smoothstep(y,-.16,.84);
+      const phase=v*frequency+2.6*y+.55*Math.cos(4*angle);
+      const stripe=THREE.MathUtils.smoothstep(Math.sin(phase),.14,.94);
+      const band=Math.max(0,1-Math.abs(y-.32-.10*Math.sin(phase)) * 5);
+      const fleck=Math.max(0,Math.sin(phase+.85))*band;
+      const grain=Math.cos(scales*angle)*Math.sin(v*scales*9);
+      const relief=skin.finish==='smooth'?0:skin.finish==='pebbled'?
+        grain*grain*.25-.08:THREE.MathUtils.smoothstep(Math.abs(grain),0,.22)*.33-.22;
+      const pattern=skin.contrast*mask;
+      pigment.copy(primary)
+        .multiplyScalar(1-.48*back*mask+relief*mask)
+        .lerp(secondary,pattern*(stripe*back*.86+fleck))
+        .lerp(pearl,mask*.44*THREE.MathUtils.smoothstep(-y,.1,.86)+pattern*fleck*fleck*.52);
+      colors.push(pigment.r,pigment.g,pigment.b);
       if(i<rings&&j<sides){const k=i*(sides+1)+j;indices.push(k,k+sides+1,k+1,k+1,k+sides+1,k+sides+2);}
     }
   }
@@ -43,14 +59,28 @@ function ellipsoid(parent:THREE.Object3D,material:THREE.Material,x:number,y:numb
   mesh.position.set(x,y,z);mesh.scale.set(sx,sy,sz);mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh;
 }
 
+/** Rounded muscle bellies taper to a tendon rather than a pointed cone.
+ * The open ends sit entirely inside the joint caps. */
+function limbSegment(root: number, tip: number): THREE.BufferGeometry {
+  return new THREE.LatheGeometry([
+    new THREE.Vector2(root*.93,-.5), new THREE.Vector2(root,-.31),
+    new THREE.Vector2(root*.66+tip*.24,-.05), new THREE.Vector2(tip*.68,.31),
+    new THREE.Vector2(tip*.90,.5),
+  ], 10);
+}
+
 /** All coordinates and end sizes have already been scaled and reflected by anatomy. */
 export function createCreatureLimb(limb: ResolvedLimb, materials: LimbMaterials): THREE.Group {
   const group=new THREE.Group();group.name='creature-limb';group.userData.partId=limb.partId;group.userData.side=limb.side;
   const bones:THREE.Mesh[]=[],joints:THREE.Mesh[]=[];
   for(let i=0;i<limb.points.length;i++){
     const radius=limb.radii[Math.max(0,i-1)];
-    const joint=ellipsoid(group,materials.detail,0,0,0,radius,radius,radius);joint.name='creature-joint';joint.userData.jointIndex=i;joints.push(joint);
-    if(i){const bone=new THREE.Mesh(new THREE.CylinderGeometry(i === limb.points.length-1 && limb.end.kind === 'foot' ? 0 : radius*.8,limb.radii[Math.max(0,i-2)],1,10),materials.skin);bone.name='creature-bone';bone.castShadow=true;group.add(bone);bones.push(bone);}
+    const joint=ellipsoid(group,i===0?materials.skin:materials.detail,0,0,0,radius,radius,radius);
+    joint.name='creature-joint';joint.userData.jointIndex=i;joints.push(joint);
+    if(i){
+      const bone=new THREE.Mesh(limbSegment(limb.radii[Math.max(0,i-2)],radius),materials.skin);
+      bone.name='creature-bone';bone.castShadow=true;bone.receiveShadow=true;group.add(bone);bones.push(bone);
+    }
   }
   const end=new THREE.Group();group.add(end);
   if(limb.end.kind!=='none'){
@@ -80,12 +110,23 @@ export function createCreatureLimb(limb: ResolvedLimb, materials: LimbMaterials)
   group.userData.bones=bones;group.userData.joints=joints;group.userData.end=end;
   poseCreatureLimb(group,limb.points);return group;
 }
-const up=new THREE.Vector3(0,1,0);
+const up=new THREE.Vector3(0,1,0), direction=new THREE.Vector3(), previous=new THREE.Vector3();
 export function poseCreatureLimb(group:THREE.Group,points:Vec3[],gesture=0):void{
   const bones=group.userData.bones as THREE.Mesh[],joints=group.userData.joints as THREE.Mesh[];
   points.forEach((p,i)=>{
     joints[i].position.set(p.x,p.y+(i===points.length-1?group.userData.footRadius:0),p.z);
-    if(i){const a=points[i-1],delta=new THREE.Vector3(p.x-a.x,p.y-a.y,p.z-a.z),bone=bones[i-1];bone.position.set((p.x+a.x)/2,(p.y+a.y)/2,(p.z+a.z)/2);bone.scale.y=delta.length();bone.quaternion.setFromUnitVectors(up,delta.normalize());}
+    if(!i)return;
+    const a=joints[i-1].position,b=joints[i].position,bone=bones[i-1];
+    // Follow the rendered ankle rather than the floor target. Bending the
+    // joint compresses the muscle, never the solver's chain or sole position.
+    direction.subVectors(b,a);
+    bone.position.lerpVectors(a,b,.5);
+    const length=direction.length();
+    direction.normalize();
+    const flex=i>1?Math.max(0,1-previous.dot(direction))*.065:0;
+    bone.scale.set(.93+flex,length,.93+flex);
+    bone.quaternion.setFromUnitVectors(up,direction);
+    previous.copy(direction);
   });
   const end=group.userData.end as THREE.Group,phase=Math.min(1,Math.max(0,gesture));
   if(end.userData.kind==='hand')for(const finger of end.children){const side=finger.userData.finger;if(side===undefined)continue;finger.rotation.z=end.userData.style==='palm'?side*.12*phase:-side*(.35+.22*phase);}
