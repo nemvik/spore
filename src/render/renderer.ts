@@ -170,7 +170,7 @@ export class GameRenderer {
   const existing=new Set(s.world.creatures.map(c=>c.id));this.creatureMeshes.forEach((m,id)=>{if(!existing.has(id)){this.scene.remove(m);disposeObject(m);this.creatureMeshes.delete(id);}});
   for(const c of s.world.creatures){let m=this.creatureMeshes.get(c.id);const spec=worldSpecies(s.world,c.species);if(!m){m=createSpeciesModel(spec);if(spec.role==='predator')applyLivingFinish(m,'predator');this.creatureMeshes.set(c.id,m);this.scene.add(m);}m.position.set(c.pos.x,c.pos.y,c.pos.z);m.rotation.set(0,c.heading,0);m.scale.setScalar(spec.size);spec.genome?animateOrganism(m,t,Math.hypot(c.velocity.x,c.velocity.z),0,2,c.intent==='forage'&&c.cooldown>9?.5:0,0,undefined,{position:c.pos,heading:c.heading,groundAt:(x,z)=>groundHeight(x,z,2)}):animateSpeciesModel(m,t,Math.hypot(c.velocity.x,c.velocity.z),spec);animateSpeciesResponse(m,campaignState,c.id,this.settings.reducedMotion);animateSpeciesCombat(m,campaignState,c.id,this.settings.reducedMotion);syncAnimalMarker(m,campaignState,c,t,this.settings.reducedMotion);if(spec.role==='predator')setLivingDanger(m,hunterCue(s,c.id));}
   this.updateResources(s,t);
-  updateHabitat(this.worldGroup!,s.world,this.settings.reducedMotion?0:t,climate);this.contact.update(s,!remote);
+  updateHabitat(this.worldGroup!,s.world,this.settings.reducedMotion?0:t,climate,this.settings.quality);this.contact.update(s,!remote);
   this.migrationCues?.update(s,this.settings.reducedMotion?0:t);
   if (s.stage === 0) syncCellWater(this.worldGroup!, this.settings, t);
   setCellMembrane(model, s.stage === 0 && this.settings.quality !== 'low');

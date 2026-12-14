@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import type { Landmark, Obstacle, Patch, Stage, World } from '../game/types';
+import type { Landmark, Obstacle, Patch, Settings, Stage, World } from '../game/types';
 import { groundHeight } from '../game/random';
 import type { ClimateView } from '../game/climate';
 import { prepareCellWater, tintCellNest } from './cell-optics';
+import { ReefLight, pleatReefFan, shadeReefGrowth } from './reef-light';
 
 /** Original procedural scenery. All positions are deterministic functions of the seed. */
 export const HABITAT_PALETTES = [
@@ -45,6 +46,7 @@ type HabitatData = {
   oases: OasisRecord[];
   oasisGeometry: THREE.BufferGeometry | null;
   rootPockets: RootPocketRecord[];
+  reefLight: ReefLight | null;
   floorUniforms: FloorUniforms;
 };
 
@@ -172,7 +174,8 @@ function floor(world: World, parent: THREE.Group, data: HabitatData): void {
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
   const floorMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0.02 });
-  {
+  if (data.reefLight) data.reefLight.finishFloor(floorMaterial);
+  else {
     // World-space interference makes quiet mineral veins and caustic grain without
     // texture assets, added meshes, or geometry tessellation at texture resolution.
     floorMaterial.onBeforeCompile = shader => {
@@ -365,6 +368,7 @@ function patchFlora(world: World, patch: Patch, data: HabitatData, parent: THREE
         mesh(combine(blooms), tips, node);
       }
     }
+    if (world.stage === 1) shadeReefGrowth(node);
     parent.add(node);
     data.flora.push({ node, patch: patch.id, phase: hash(world.seed, key + 9) * Math.PI * 2, scale });
   }
@@ -468,7 +472,9 @@ function obstacle(world: World, rock: Obstacle, parent: THREE.Group): void {
       const a = phase + i * Math.PI * 2 / branchCount, reach = r * (.36 + hash(world.seed, rock.id * 31 + i) * .25), top = h * (0.48 + hash(world.seed, rock.id * 17 + i) * 0.40);
       const tip = new THREE.Vector3(Math.cos(a) * reach, top, Math.sin(a) * reach);
       branches.push({ geometry: tube([new THREE.Vector3(0, 0.05, 0), new THREE.Vector3(tip.x * 0.65, top * 0.55, tip.z * 0.65), tip], r * 0.09, 9) });
-      const g = canopy(r * (0.30 + hash(world.seed, rock.id * 11 + i) * .10), Math.min(r * .22, h * .04), 7 + i % 3);
+      const radius = r * (0.30 + hash(world.seed, rock.id * 11 + i) * .10);
+      const g = canopy(radius, Math.min(r * .22, h * .04), 7 + i % 3);
+      if (world.stage === 1) pleatReefFan(g, radius, a);
       g.rotateZ(Math.sin(phase + i) * .17); g.rotateY(a); g.translate(tip.x, tip.y, tip.z); fans.push({ geometry: g });
     }
     mesh(combine(branches), material(world.stage === 0 ? 0x465d69 : 0x406b70, 0.025), node);
@@ -556,6 +562,7 @@ function obstacle(world: World, rock: Obstacle, parent: THREE.Group): void {
     geometry.computeVertexNormals();
     geometry.computeBoundingSphere();
   });
+  if (world.stage === 1 && rock.kind === 'coral') shadeReefGrowth(node);
   parent.add(node);
 }
 
@@ -727,6 +734,7 @@ export function createHabitat(world: World, climate?: ClimateView): THREE.Group 
   motes.castShadow = false;
   const data: HabitatData = { flora: [], patches: new Map(), landmarks: [], motes, moteOrigins: [], stage: world.stage, lastEcology: -10,
     tidalSurface: null, oases: [], oasisGeometry: world.stage === 2 ? oasisGeometry() : null, rootPockets: [],
+    reefLight: world.stage === 1 ? new ReefLight(hash(world.seed, 9871) * 30) : null,
     floorUniforms: { lumavoraDrought: { value: 0 }, lumavoraShoreline: { value: 54 },
       lumavoraClimatePatches: { value: Array.from({ length: 3 }, (_, i) => new THREE.Vector4(world.patches[i]?.center.x ?? 0, world.patches[i]?.center.z ?? 0, 0, world.patches[i]?.radius ?? 29)) },
       lumavoraOases: { value: Array.from({ length: 7 }, () => new THREE.Vector4(0, 0, 0, 0)) },
@@ -735,6 +743,7 @@ export function createHabitat(world: World, climate?: ClimateView): THREE.Group 
   };
   root.userData.habitat = data;
   floor(world, root, data);
+  if (data.reefLight) root.add(data.reefLight.shafts);
   for (const patch of world.patches) patchFlora(world, patch, data, root);
   for (const item of world.obstacles) obstacle(world, item, root);
   for (const item of world.landmarks) landmark(world, item, data, root);
@@ -766,9 +775,10 @@ const matrix = new THREE.Matrix4();
 const faded = new THREE.Color(0x514f43);
 const newOasisGreen = new THREE.Color(0x9fc685);
 
-export function updateHabitat(group: THREE.Group, world: World, time: number, climate?: ClimateView): void {
+export function updateHabitat(group: THREE.Group, world: World, time: number, climate?: ClimateView, quality: Settings['quality'] = 'medium'): void {
   const data = group.userData.habitat as HabitatData | undefined;
   if (!data) return;
+  data.reefLight?.update(time, quality);
   const drought = world.stage === 2 ? unit(climate?.drought) : 0;
   const shoreline = Number.isFinite(climate?.shorelineZ) ? climate!.shorelineZ : 54;
   data.floorUniforms.lumavoraDrought.value = drought;
@@ -809,8 +819,12 @@ export function updateHabitat(group: THREE.Group, world: World, time: number, cl
   }
   for (const flora of data.flora) {
     const amplitude = data.stage === 2 ? 0.015 : 0.038;
-    flora.node.rotation.z = Math.sin(time * 0.7 + flora.phase) * amplitude;
-    flora.node.rotation.x = Math.cos(time * 0.55 + flora.phase) * amplitude * 0.6;
+    // A broad swell passes between neighbouring fronds. It never substitutes
+    // for the gameplay stream markers, and uses the reduced-motion clock.
+    const swell = data.reefLight && quality !== 'low'
+      ? Math.sin(time * 0.53 - flora.node.position.x * 0.19 + flora.node.position.z * 0.11) * 0.047 : 0;
+    flora.node.rotation.z = Math.sin(time * 0.7 + flora.phase) * amplitude + swell;
+    flora.node.rotation.x = Math.cos(time * 0.55 + flora.phase) * amplitude * 0.6 - swell * 0.4;
   }
   for (const record of data.landmarks) {
     const current = world.landmarks.find(item => item.id === record.id);
