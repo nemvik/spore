@@ -1,6 +1,6 @@
 import { discoveryState } from '../game/creature-discovery';
 import * as THREE from 'three';
-import { activeCreatureStage } from '../game/creature-stage';
+import { activeCreatureStage, socialBeat } from '../game/creature-stage';
 import { SOCIAL_ACTIONS } from '../game/creature-stage-types';
 import type { GameState } from '../game/types';
 import { groundHeight } from '../game/random';
@@ -33,8 +33,17 @@ export class CreatureStagePresentation {
   private genome = '';
   private combat = new CreatureCombatPresentation();
   private companions = Array.from({ length: 3 }, () => ring(1.3, 0xacecc3));
+  // The arc connects the *actual* partners. The light arrives at the player
+  // on the same simulation beat as the optional echo bonus. No separate timer.
+  private duet = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1),
+    new THREE.MeshBasicMaterial({color:0xffffff}),24);
+  private note = new THREE.Matrix4();
   private reaction = ring(1.7, 0xf4d99c);
-  constructor() { this.group.add(this.combat.group, ...this.companions, this.reaction, this.alpha); }
+  constructor() {
+    this.duet.name='social-echo';this.duet.frustumCulled=false;this.duet.visible=false;
+    this.duet.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.duet.geometry.addEventListener('dispose',()=>this.duet.dispose());
+    this.group.add(this.duet,this.combat.group, ...this.companions, this.reaction, this.alpha); }
   update(s: GameState, reducedMotion: boolean) {
     const life = activeCreatureStage(s); this.group.visible = !!life;
     if (!life) return;
@@ -87,6 +96,21 @@ export class CreatureStagePresentation {
     this.kin.forEach((k, i) => { const x = home.x + (i ? 3 : -3), z = home.z + 3; k.position.set(x, groundHeight(x, z, 2) + organismGroundClearance(s.player.genome) * .65, z); k.rotation.y = d?.migration?.heading ?? (i ? -.5 : .5); animateOrganism(k, reducedMotion ? 0 : s.world.time + i, d?.migration ? .7 : 0, 0, 2, 0, 0); });
     this.companions.forEach((r, i) => { const c = s.world.creatures.find(c => c.id === life.pack[i]); r.visible = !!c; if (c) placeCue(r, c.pos.x, c.pos.z, .13); });
     const e = life.encounter, cue = life.cue, target = s.world.creatures.find(c => c.id === (e?.target ?? cue?.target));
+    this.duet.visible=!!(e&&target);
+    if(e&&target){
+      const from=target.pos,to=s.player.pos,beat=socialBeat(e);
+      const note=beat==='echo'?1:Math.min(1,(12-e.remaining)/2.25);
+      this.duet.material.color.setHex(beat==='echo'?0xffd362:cue?.success===false?0xff9273:0x9de8d6);
+      for(let i=0;i<this.duet.count;i++){
+        const t=(i+1)/(this.duet.count+1);
+        const size=.026+(beat==='echo'?.046:0)+(reducedMotion?0:.095*Math.max(0,1-Math.abs(t-note)*7));
+        const wave=reducedMotion?0:Math.sin(t*21-s.world.time*7)*.09;
+        this.note.makeScale(size,size*1.35,size);
+        this.note.setPosition(from.x+(to.x-from.x)*t,from.y+(to.y-from.y)*t+1.24+4*t*(1-t)*(1.15+wave),from.z+(to.z-from.z)*t);
+        this.duet.setMatrixAt(i,this.note);
+      }
+      this.duet.instanceMatrix.needsUpdate=true;
+    }
     this.reaction.visible = !!target && (!!e || !!cue && SOCIAL_ACTIONS.some(a => a === cue.action));
     if (target) { placeCue(this.reaction, target.pos.x, target.pos.z, .17); this.reaction.scale.setScalar(reducedMotion || !cue ? 1 : 1 + (1.2 - cue.remaining) * .45); this.reaction.material.color.setHex(cue?.success === false ? 0xee947d : cue?.success ? 0xacecc3 : 0xf4d99c); }
   }

@@ -96,3 +96,24 @@ export function creatureAbilityRows(preview:CreaturePreviewRevision,original:Gen
  if(c){const mode=c.communicate.mode,oldMode=old?.communicate.mode;rows.push({key:'communicate',label:mode==='gesture'?CC.gesture:CC.voice,value:c.communicate.range,previous:old?.communicate.range??0,unit:' m',detail:`${CC.signal} · 0,8 s · obnova 2 s${oldMode&&oldMode!==mode?`; původně ${oldMode==='voice'?'hlas':oldMode==='gesture'?'gesto':'bez signálu'}`:''}`,reason:c.reasons.communicate});}
  return rows;
 }
+
+/** Colour-only looks for the sculpture studio. Leave the actual anatomy,
+ * investment and capability values to the editor's existing revision path. */
+export const MANTLE_LOOKS = [
+  { name:'Jantarová laguna', hue:178, pattern:0, skin:{ finish:'smooth',secondaryHue:42,contrast:.93,patternScale:1 } },
+  { name:'Šafránový útes', hue:8, pattern:1, skin:{ finish:'pebbled',secondaryHue:45,contrast:.85,patternScale:1.15 } },
+  { name:'Půlnoční korál', hue:252, pattern:2, skin:{ finish:'smooth',secondaryHue:332,contrast:.82,patternScale:.8 } },
+  { name:'Měsíční prales', hue:145, pattern:3, skin:{ finish:'plated',secondaryHue:83,contrast:.85,patternScale:.75 } },
+] as const;
+
+export function applyMantleLook(g:CreatureGenome, index:number) {
+  const look=MANTLE_LOOKS[index];
+  if(!look)return;
+  g.hue=look.hue;g.pattern=look.pattern;g.body.skin={...look.skin};
+}
+
+export function mantleLooksMarkup() {
+  return `<div class="mantle-looks">${MANTLE_LOOKS.map((look,i)=>
+    `<button data-action="creature-look:${i}" style="--dorsal:${look.hue};--accent:${look.skin.secondaryHue}"><i aria-hidden="true"></i>${look.name}</button>`
+  ).join('')}</div>`;
+}

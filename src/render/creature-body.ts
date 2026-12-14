@@ -9,8 +9,8 @@ export function createCreatureSurface(g: CreatureGenome): THREE.BufferGeometry {
   const rings=96,sides=48,skin=g.body.skin;
   // The dorsal mantle, paired flank marks and pale ventral surface follow
   // the authored spine. Bake once, without changing the editable skin or UVs.
-  const primary=new THREE.Color().setHSL(g.hue/360,.77,.32);
-  const secondary=new THREE.Color().setHSL(skin.secondaryHue/360,.65,.62);
+  const primary=new THREE.Color().setHSL(g.hue/360,.84,.225);
+  const secondary=new THREE.Color().setHSL(skin.secondaryHue/360,.77,.63);
   const pearl=new THREE.Color(0xe4f3d9), pigment=new THREE.Color();
   const frequency=(5+g.pattern)*skin.patternScale*Math.PI*2;
   const scales=Math.round(7*skin.patternScale);
@@ -23,7 +23,11 @@ export function createCreatureSurface(g: CreatureGenome): THREE.BufferGeometry {
       positions.push(point.x,point.y,point.z);uv.push(u,v);
       const y=Math.cos(angle), back=THREE.MathUtils.smoothstep(y,-.16,.84);
       const phase=v*frequency+2.6*y+.55*Math.cos(4*angle);
-      const stripe=THREE.MathUtils.smoothstep(Math.sin(phase),.14,.94);
+      const bead=Math.max(0,Math.cos(phase)*.5+.5)*Math.max(0,Math.cos(angle*6)*.5+.5);
+      const stripe=g.pattern===0?THREE.MathUtils.smoothstep(bead,.5,.89)
+        :g.pattern===1?THREE.MathUtils.smoothstep(Math.sin(phase),.05,.72)
+        :g.pattern===2?THREE.MathUtils.smoothstep(bead,.31,.63)
+        :1-THREE.MathUtils.smoothstep(Math.abs(Math.cos(phase+Math.sin(angle*15)*.64)),.05,.5);
       const band=Math.max(0,1-Math.abs(y-.32-.10*Math.sin(phase)) * 5);
       const fleck=Math.max(0,Math.sin(phase+.85))*band;
       const grain=Math.cos(scales*angle)*Math.sin(v*scales*9);
@@ -31,8 +35,8 @@ export function createCreatureSurface(g: CreatureGenome): THREE.BufferGeometry {
         grain*grain*.25-.08:THREE.MathUtils.smoothstep(Math.abs(grain),0,.22)*.33-.22;
       const pattern=skin.contrast*mask;
       pigment.copy(primary)
-        .multiplyScalar(1-.48*back*mask+relief*mask)
-        .lerp(secondary,pattern*(stripe*back*.86+fleck))
+        .multiplyScalar(1-.55*back*mask+relief*mask)
+        .lerp(secondary,Math.min(1,pattern*(stripe*(.55+back*.8)+fleck)))
         .lerp(pearl,mask*.44*THREE.MathUtils.smoothstep(-y,.1,.86)+pattern*fleck*fleck*.52);
       colors.push(pigment.r,pigment.g,pigment.b);
       if(i<rings&&j<sides){const k=i*(sides+1)+j;indices.push(k,k+sides+1,k+1,k+1,k+sides+1,k+sides+2);}

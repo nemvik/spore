@@ -6,6 +6,7 @@ import { CellPresentation } from './cell-growth';
 import { setCellMembrane, syncCellWater } from './cell-optics';
 import { worldSpecies } from '../game/npc-genome';
 import { CreatureStagePresentation, animateSpeciesResponse } from './creature-stage';
+import { syncMantle } from './creature-mantle';
 import { animateSpeciesCombat } from './creature-combat';
 import { creaturePreviewTarget, PREVIEW_ENVIRONMENT, type CreaturePreview } from '../ui/creature-preview';
 import { creaturePoseContext } from '../game/creature-motion';
@@ -121,12 +122,16 @@ export class GameRenderer {
  private rebuild(s:GameState){
   this.migrationCues?.dispose();this.migrationCues=null;this.reefFilterCues?.dispose();this.reefFilterCues=null;
   if(s.stage===1&&s.journey.reefEvolution&&!s.journey.legacy){this.reefFilterCues=new ReefFilterCues();this.scene.add(this.reefFilterCues.group);}
-  if(this.worldGroup){this.scene.remove(this.worldGroup);disposeObject(this.worldGroup);}this.worldGroup=createHabitat(s.world,getClimate(s));finishPlanetBasalt(this.worldGroup,s);this.scene.add(this.worldGroup);this.worldRef=s.world;this.lastStage=s.stage;this.cameraReady=false;
+  if(this.worldGroup){this.scene.remove(this.worldGroup);disposeObject(this.worldGroup);}this.worldGroup=createHabitat(s.world,getClimate(s),s.stage===2);finishPlanetBasalt(this.worldGroup,s);this.scene.add(this.worldGroup);this.worldRef=s.world;this.lastStage=s.stage;this.cameraReady=false;
   this.occluders=[];this.nextBoundsUpdate=0;this.worldGroup.updateMatrixWorld(true);this.worldGroup.traverse(node=>{if(node.name.startsWith('flora-')||node.name.startsWith('obstacle-'))this.occluders.push({node,bounds:new THREE.Box3().setFromObject(node),opacity:1,materials:null});});
   this.obstacleContours=new ObstacleContours(s.world);this.worldGroup.add(this.obstacleContours.group);
   if(s.world.stage===2){this.migrationCues=new MigrationCues();this.worldGroup.add(this.migrationCues.mesh);}
   this.creatureMeshes.forEach(m=>{this.scene.remove(m);disposeObject(m);});this.creatureMeshes.clear();this.resources.forEach(m=>{this.scene.remove(m);disposeObject(m);});this.resources.clear();
   const backgrounds=[0x04152c,0x063249,0x8bafaa],fogs=[0x08203c,0x10556b,0xabc4b1];this.scene.background=new THREE.Color(backgrounds[s.world.stage]);this.scene.fog=new THREE.FogExp2(fogs[s.world.stage],s.world.stage===2?.008:s.world.stage===1?.021:.026);this.focus.set(s.player.pos.x,s.player.pos.y,s.player.pos.z);this.sun.intensity=s.world.stage===2?2.6:1.9;
+  if(s.stage===2){
+   this.scene.fog=new THREE.FogExp2(0xc5c2a6,.016);
+   this.sun.position.set(-32,31,-43);this.sun.color.setHex(0xffcd8d);this.sun.intensity=3.45;
+  }else{this.sun.position.set(-25,60,25);this.sun.color.setHex(0xffdfb2);}
  }
  private resourceMesh(r:Resource){
   const g=new THREE.Group();const colors={algae:0xaff0b5,mineral:0xabdcea,nectar:0xf4c285,meat:0xe4969e,detritus:0xc3afe2};const mat=new THREE.MeshStandardMaterial({color:colors[r.kind],emissive:colors[r.kind],emissiveIntensity:.25,roughness:.42,metalness:.12});
@@ -155,6 +160,7 @@ export class GameRenderer {
   const key=JSON.stringify(s.player.genome);if(key!==this.playerKey){if(this.player){this.scene.remove(this.player);disposeObject(this.player);}this.player=createOrganism(s.player.genome);applyLivingFinish(this.player,'player');this.scene.add(this.player);this.playerKey=key;if(s.player.genome.version===2){const bounds=creaturePresentationBounds(this.player.userData.creatureAnatomy.bounds);this.playerOcclusionRadius=bounds.radius+bounds.center.length();}else this.playerOcclusionRadius=Math.max(1.5,s.player.genome.length*1.76,bodyWidth(s.player.genome)*.9)+.5;}
   const p=s.player,t=s.world.time;const model=this.player!;model.visible=!remote;model.scale.setScalar(cellScale(s));model.position.set(p.pos.x,p.pos.y,p.pos.z);model.rotation.set(0,p.heading,0);const speed=Math.hypot(p.velocity.x,p.velocity.z);animateOrganism(model,t,speed,p.heading-this.lastHeading,s.stage,p.feeding,p.invulnerable>0&&p.invulnerable<1?1:0,playerSoftCeiling(s),p.genome.version===2?creaturePoseContext(p.genome,{...p,actions:p.creatureActions??emptyCreatureActions()},{groundAt:(x,z)=>groundHeight(x,z,s.world.stage),obstacles:s.world.obstacles,bound:WORLD_BOUND},model.userData.creatureAnatomy):undefined);this.lastHeading=p.heading;animateSpeciesCombat(model,campaignState,-1,this.settings.reducedMotion);
   const reefOpening=s.stage===1&&s.journey.reefEvolution&&!s.journey.legacy?s.journey.reefEvolution.pumping:null;setReefFilterOpening(model,reefOpening);this.reefFilterCues?.update(s,this.settings.reducedMotion?0:t,model);
+  syncMantle(model,p.genome,campaignState.stage===2,this.settings.reducedMotion?0:t,speed,Math.min(1,(p.creatureActions?.communicationTime??0)*2));
   const existing=new Set(s.world.creatures.map(c=>c.id));this.creatureMeshes.forEach((m,id)=>{if(!existing.has(id)){this.scene.remove(m);disposeObject(m);this.creatureMeshes.delete(id);}});
   for(const c of s.world.creatures){let m=this.creatureMeshes.get(c.id);const spec=worldSpecies(s.world,c.species);if(!m){m=createSpeciesModel(spec);if(spec.role==='predator')applyLivingFinish(m,'predator');this.creatureMeshes.set(c.id,m);this.scene.add(m);}m.position.set(c.pos.x,c.pos.y,c.pos.z);m.rotation.set(0,c.heading,0);m.scale.setScalar(spec.size);spec.genome?animateOrganism(m,t,Math.hypot(c.velocity.x,c.velocity.z),0,2,c.intent==='forage'&&c.cooldown>9?.5:0,0,undefined,{position:c.pos,heading:c.heading,groundAt:(x,z)=>groundHeight(x,z,2)}):animateSpeciesModel(m,t,Math.hypot(c.velocity.x,c.velocity.z),spec);animateSpeciesResponse(m,campaignState,c.id,this.settings.reducedMotion);animateSpeciesCombat(m,campaignState,c.id,this.settings.reducedMotion);syncAnimalMarker(m,campaignState,c,t,this.settings.reducedMotion);if(spec.role==='predator')setLivingDanger(m,hunterCue(s,c.id));}
   this.updateResources(s,t);
@@ -175,8 +181,11 @@ export class GameRenderer {
   this.updateInteractionMarker(interaction,p.pos);
   this.cellPresentation.update(s,this.settings.reducedMotion,interaction);
   const focus=vehicle?{...vehicle.pos,y:Math.min(vehicle.pos.y,groundHeight(vehicle.pos.x,vehicle.pos.z,2)+5)}:(commanding&&this.commandFocus?this.commandFocus:p.pos);
-  this.target.set(focus.x,focus.y+.5,focus.z);this.focus.lerp(this.target,1-Math.exp(-dt*7));
-  const desired=control==='command'?overheadCamera(this.target,this.yaw,THREE.MathUtils.clamp(this.zoom,18,60),s.world):compositionCamera(this.target,this.yaw,this.pitch,cellCameraZoom(s,this.zoom),s.world);this.cameraDestination.set(desired.x,desired.y,desired.z);
+  const safari=campaignState.stage===2&&control==='body'&&!remote;
+  this.target.set(focus.x,focus.y+(safari?.55:.5),focus.z);this.focus.lerp(this.target,1-Math.exp(-dt*7));
+  const desired=control==='command'?overheadCamera(this.target,this.yaw,THREE.MathUtils.clamp(this.zoom,18,60),s.world)
+   :safari?compositionCamera(this.target,this.yaw,this.pitch<.55?.21+(this.pitch-.55)*.32:.21+(this.pitch-.55)*1.58,this.zoom*.56+1+Math.max(0,this.zoom-25)*.8,s.world,2.5)
+   :compositionCamera(this.target,this.yaw,this.pitch,cellCameraZoom(s,this.zoom),s.world);this.cameraDestination.set(desired.x,desired.y,desired.z);
   if(!this.cameraReady){this.camera.position.copy(this.cameraDestination);this.focus.copy(this.target);this.cameraReady=true;}
   else{const smoothed=smoothCameraOrbit(this.camera.position,this.cameraDestination,this.target,dt);this.camera.position.set(smoothed.x,smoothed.y,smoothed.z);}
   if(control!=='command'){const safe=keepCameraOutside(this.camera.position,this.target,s.world);this.camera.position.set(safe.x,safe.y,safe.z);}this.camera.lookAt(this.focus);
@@ -226,6 +235,7 @@ export class GameRenderer {
     this.previewTarget.material.color.setHex(trial.feeding>0?0xd6ffb1:0xeac887);
     this.previewTarget.material.emissive.setHex(trial.feeding>0?0x426020:0x000000);
    }else animateOrganism(this.editorModel!,time,this.previewMode==='move'?motion.speed:0,0,stage,feeding,0,undefined,undefined,this.editorAnatomy);
+   syncMantle(this.editorModel!,g,stage===2,this.settings.reducedMotion||this.creatureConstruction?0:trial?.time??time,trial?Math.hypot(trial.runtime.velocity.x,trial.runtime.velocity.z):0,Math.min(1,(trial?.runtime.actions.communicationTime??0)*2));
    setReefFilterOpening(this.editorModel!,reef?pumping:null);
    this.editorFloor.position.y=stage===2?-(this.editorAnatomy?.groundClearance??organismGroundClearance(g)):-Math.max(2,bodyGroundClearance(g)+.2);
   }

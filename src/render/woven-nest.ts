@@ -4,7 +4,7 @@ import type { Vec3 } from '../game/types';
 
 /** One static, terrain-fitted draw per nest. The low woven lip stays clear of
  * residents and the relationship ring, even on the windward side of a hill. */
-export function wovenNest(origin: Vec3): THREE.Mesh {
+export function wovenNest(origin: Vec3, home = false): THREE.Mesh {
   const positions: number[] = [], colors: number[] = [], indices: number[] = [];
   const tau = 2 * Math.PI, phase = origin.x * .31 + origin.z * .83;
   const dark = new THREE.Color(0x513744), straw = new THREE.Color(0xe4ac62);
@@ -12,7 +12,7 @@ export function wovenNest(origin: Vec3): THREE.Mesh {
   const color = new THREE.Color();
   function point(angle: number, radius: number, height: number) {
     const x = Math.cos(angle) * radius, z = Math.sin(angle) * radius;
-    const floor = groundHeight(origin.x + x, origin.z + z, 2) - origin.y;
+    const floor = home ? .03 : groundHeight(origin.x + x, origin.z + z, 2) - origin.y;
     positions.push(x, floor + height, z);
     colors.push(color.r, color.g, color.b);
   }
@@ -37,7 +37,7 @@ export function wovenNest(origin: Vec3): THREE.Mesh {
   // Folded blades and alternating tips catch the light; no alpha sorting.
   for (let i = 0; i < 32; i++) {
     const a = i / 32 * tau + phase, start = positions.length / 3;
-    const height = .44 + .18 * Math.sin(i * 2.4) - .18 * Math.sin(a);
+    const height = .44 + .18 * Math.sin(i * 2.4) - .18 * Math.sin(a) + (home ? Math.max(0,-Math.sin(a))*.53 : 0);
     color.copy(green); point(a, 2.56, .035);
     color.lerp(tip, .21); point(a - .083, 2.76, height * .48);
     color.lerp(tip, .24); point(a, 2.71, height * .67);

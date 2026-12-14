@@ -69,11 +69,11 @@ function obstructionLength(focus:Vec3,eye:Vec3,world:World):number {
 }
 
 /** Keep the chosen orbit distance and bearing, lifting gently for a clearer view. */
-export function compositionCamera(focus:Vec3,yaw:number,pitch:number,zoom:number,world:World):Vec3 {
+export function compositionCamera(focus:Vec3,yaw:number,pitch:number,zoom:number,world:World,minimumRise=6):Vec3 {
  let best:Vec3|null=null,bestScore=Infinity;
  for(const lift of [0,.12,.24,.36]){
   const elevation=Math.min(1.15,pitch+lift);
-  const requested={x:focus.x+Math.sin(yaw)*zoom*Math.cos(elevation),y:focus.y+Math.max(6,zoom*Math.sin(elevation)),z:focus.z+Math.cos(yaw)*zoom*Math.cos(elevation)};
+  const requested={x:focus.x+Math.sin(yaw)*zoom*Math.cos(elevation),y:focus.y+Math.max(minimumRise,zoom*Math.sin(elevation)),z:focus.z+Math.cos(yaw)*zoom*Math.cos(elevation)};
   // Start lifting before the eye reaches a trunk so entering its padding does
   // not cause a sudden upward correction during ordinary movement or orbiting.
   let height=requested.y;
