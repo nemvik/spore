@@ -1,5 +1,7 @@
 # LUMAVORA #2 · vizuální průchod
 
+> Historický přehled prvního kola do `16d5756`. Druhé kolo upravuje také ovládání a herní odezvu: [Paměť přílivu](IMMERSION.md).
+
 Základ: `6e721484c0cd72edd0ffee57f44e1c7aed6bb3ea`. Změny jsou v prezentaci a jejích testech. Herní pravidla, ekonomika, AI, generátor náhodných čísel, formát uložených her a přechody mezi etapami se nemění. Žádné nové externí služby, fonty ani runtime balíčky.
 
 ## Co jsme ponechali a proč

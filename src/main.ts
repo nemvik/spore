@@ -172,7 +172,7 @@ let buildingTarget:number|undefined;
 let buildingReturn:'menu'|'game'|'pause'='menu';
 function buildingsUI(){if(!buildingStudio)return;syncMarkup(ui,buildingStudio.markup());ui.querySelectorAll<HTMLInputElement|HTMLSelectElement>('[data-building]').forEach(el=>{if(el instanceof HTMLInputElement)el.value=el.getAttribute('value')??'';else el.value=el.querySelector('option[selected]')?.getAttribute('value')??'';});}
 function openBuildings(target?:string){const c=cityAt(state);buildingReturn=mode==='game'?'game':mode==='pause'?'pause':'menu';buildingTarget=target&&target!=='build'?Number(target):undefined;const b=c?.economy?.buildings.find(b=>b.id===buildingTarget);buildingStudio=new BuildingStudio(localStorage,target?(b?.kind??cityDesignKind(state)):undefined,b?.appearance);switchMode('buildings');ui.querySelector<HTMLButtonElement>('button')?.focus();}
-let libraryEditing: { original?: CreatureCreation; description: string } | null = null;
+let libraryEditing: { original?: CreatureCreation; baseline: Genome; description: string } | null = null;
 let libraryEntries: CreatureCreation[] = [];
 let vehicleEntries:VehicleCreation[]=[];
 let vehicleEditing:{original?:VehicleCreation;description:string}|null=null;
@@ -421,7 +421,7 @@ function refreshCreatureTrialControls(){
 function creatureCatalogInvestment(kind:AdaptationId){return creaturePartInvestment({id:'catalog-preview',kind,axial:0,angle:0,scale:1,mirrored:['legs','arms','fins'].includes(kind),...(['legs','arms'].includes(kind)?{limb:defaultCreatureLimb(kind as 'legs'|'arms')}: {})});}
 function creatureAbilitiesMarkup(){
  const preview=creaturePreview();
- return `<h3>${CC.abilities}</h3>${creatureAbilityRows(preview,state.player.genome,state.journey.legacy).map(row=>`<div class="creature-ability" data-ability="${row.key}" data-change="${row.reason?'locked':row.value>row.previous?'gain':row.value<row.previous?'loss':'same'}"><div class="row"><span>${row.label}</span><b>${row.value.toFixed(1)}${row.unit} <em>${editorStatDelta(row.value,row.previous)}</em></b></div><p class="tiny">${escape(row.reason??row.detail)}</p></div>`).join('')}${preview.genome.version===1?`<p class="tiny">${CC.legacyAbilities}</p>`:''}`;
+ return `<h3>${CC.abilities}</h3>${creatureAbilityRows(preview,libraryEditing?.baseline??state.player.genome,libraryEditing?false:state.journey.legacy).map(row=>`<div class="creature-ability" data-ability="${row.key}" data-change="${row.reason?'locked':row.value>row.previous?'gain':row.value<row.previous?'loss':'same'}"><div class="row"><span>${row.label}</span><b>${row.value.toFixed(1)}${row.unit} <em>${editorStatDelta(row.value,row.previous)}</em></b></div><p class="tiny">${escape(row.reason??row.detail)}</p></div>`).join('')}${preview.genome.version===1?`<p class="tiny">${CC.legacyAbilities}</p>`:''}`;
 }
 function creatureEditor(){
  const leftScroll=ui.querySelector<HTMLElement>('.editor-left')?.scrollTop??0,rightScroll=ui.querySelector<HTMLElement>('.editor-right')?.scrollTop??0;
@@ -588,7 +588,7 @@ function libraryDescription(){return `<label class="library-description">Popis<i
 function libraryEditorFooter(){const q=editorQuote(draft);return `<footer class="editor-footer panel"><div><b class="library-footer-label">Samostatný tvor</b><br><small>${editorPriceNote(q)}</small></div><div class="editor-validation" role="status">${escape(editorMessage||q.errors.join(' '))}</div><div class="row">${button('cancel-editor',COPY.cancel)}${button('confirm-editor','Uložit tvora',true,q.ok?'':'disabled')}</div></footer>`;}
 function openLibraryEditor(genome:Genome,original?:CreatureCreation){
  vehicleEditing=null;vehicleLibraryBuild=false;
- libraryEditing={original,description:original?.description??''};graphics.previewStage=2;editingBody=true;selectedSpine=3;editorValueEdit=null;editorRangePointer=null;
+ libraryEditing={original,baseline:cloneGenome(genome),description:original?.description??''};graphics.previewStage=2;editingBody=true;selectedSpine=3;editorValueEdit=null;editorRangePointer=null;
  draft=fromGenome(genome);creatureEdit={draft:cloneGenome(genome),selection:null,undo:[],redo:[],before:null};skeletonMode=genome.version===2;creaturePanel='body';creatureView='build';selected=draft.parts[0]?.id??null;undo=[];redo=[];editorMessage='';category='all';switchMode('editor');
 }
 function libraryAction(command:string,id:string){

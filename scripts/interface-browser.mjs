@@ -118,6 +118,19 @@ try {
       assert.equal(await isOpen(panel(id)), true, 'Live updates preserve the open panel');
     }
     await reachable(page.locator('[data-action="pause"]').first());
+    if (ids.includes('planet-vehicle')) {
+      for (const id of [0, 3, 1]) {
+        await page.keyboard.press('Digit' + id);
+        await settled();
+        assert.equal(await page.evaluate(() => JSON.parse(window.render_game_to_text()).planetBiome), id);
+      }
+      const dock = page.locator('.space-dock');
+      if (await dock.count()) {
+        await toggle(dock, false);
+        const box = await dock.boundingBox(), vehicle = await panel('planet-vehicle').boundingBox();
+        assert.ok(vehicle.y + vehicle.height <= box.y, 'The ship dock does not hide the vehicle controls');
+      }
+    }
     if (ids.includes('tribe-neighbours')) {
       await action('tribe-all');
       await reachable(page.locator('[data-action="tribe-retreat"]'));

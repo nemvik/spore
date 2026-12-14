@@ -227,7 +227,16 @@ function floor(world: World, parent: THREE.Group, data: HabitatData): void {
               float pin = fract(sin(dot(floor(floorPoint * 27.), vec2(12.9898, 78.233))) * 43758.5453);
               diffuseColor.rgb *= .93 + .25*mottling + .17*pin - .08*vein;
               diffuseColor.rgb += vec3(.064,.037,.014)*pow(abs(mottling),6.);
-            ` : ''}
+            ` : `
+              // At command scale pick out warm clearings and cool gullies.
+              // Apply before drought, oasis and water so live climate always wins.
+              float glade = smoothstep(-.55, .82, waveA * .61 + waveB * .52 + (grain-.5) * .17);
+              vec3 shade = diffuseColor.rgb * vec3(.32, .62, .83) + vec3(.004,.012,.014);
+              vec3 openSoil = diffuseColor.rgb * vec3(1.30,1.16,.83);
+              diffuseColor.rgb = mix(shade,openSoil,glade);
+              float field = sin(floorPoint.x * 2.3 + waveB * 6.) * cos(floorPoint.y * 1.7 + waveA * 8.);
+              diffuseColor.rgb *= .90 + grain * .22 + field * .09;
+            `}
             float soilStress = lumavoraDrought * 0.45;
             for (int n = 0; n < 3; n++) {
               vec4 climatePatchValue = lumavoraClimatePatches[n];

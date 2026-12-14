@@ -276,3 +276,12 @@
 #ui[data-mode=game]:has(.species-tray[data-combat=false]):not(:has(.species-response,.species-danger)) #interaction {
   bottom:173px;
 }
+
+/* The folded orbital dock is a separate control, not a floating label:
+ * reserve room for it even as the vehicle panel scrolls. */
+#ui[data-mode=game]:has(.space-dock:not([open])) .planet-vehicle[open] {
+  bottom:calc(138px + 45px * var(--ui-text-scale,1));
+}
+#ui[data-mode=game] .space-dock:not([open]) {
+  top:auto; bottom:111px; padding:10px 12px; width:min(340px,38vw);
+}

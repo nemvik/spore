@@ -1,7 +1,7 @@
 import { TidalPortrait } from './tidal-portrait';
 import { syncAnimalMarker } from './domestication';
 import { cellScale, cellCameraZoom, cellFoodScale } from '../game/cell-growth';
-import { planktonFruit } from './cell-bloom';
+import { planktonFruit, shorePod } from './cell-bloom';
 import { CellPresentation } from './cell-growth';
 import { setCellMembrane, syncCellWater } from './cell-optics';
 import { worldSpecies } from '../game/npc-genome';
@@ -135,12 +135,12 @@ export class GameRenderer {
   }else{this.sun.position.set(-25,60,25);this.sun.color.setHex(0xffdfb2);}
  }
  private resourceMesh(r:Resource){
-  const g=new THREE.Group();const colors={algae:0xaff0b5,mineral:0xabdcea,nectar:0xf4c285,meat:0xe4969e,detritus:0xc3afe2};const mat=new THREE.MeshStandardMaterial({color:colors[r.kind],emissive:colors[r.kind],emissiveIntensity:.25,roughness:.42,metalness:.12});
+  const g=new THREE.Group();
+  if(r.kind==='detritus'||r.kind==='algae'){g.add(shorePod(r.kind==='algae'));return g;}
+  const colors={algae:0xaff0b5,mineral:0xabdcea,nectar:0xf4c285,meat:0xe4969e,detritus:0xc3afe2};const mat=new THREE.MeshStandardMaterial({color:colors[r.kind],emissive:colors[r.kind],emissiveIntensity:.25,roughness:.42,metalness:.12});
   if(r.kind==='mineral'){for(let i=0;i<3;i++){const m=new THREE.Mesh(new THREE.OctahedronGeometry(.55),mat);m.position.set((i-1)*.35,i===1?.6:.2,0);m.scale.y=1.8;g.add(m);}}
   else if(r.kind==='nectar'){const stem=new THREE.Mesh(new THREE.CylinderGeometry(.08,.14,1.3,6),mat);stem.position.y=.3;g.add(stem);for(let i=0;i<5;i++){const m=new THREE.Mesh(new THREE.SphereGeometry(.4,8,5),mat);const a=i*Math.PI*2/5;m.position.set(Math.cos(a)*.4,.95,Math.sin(a)*.4);m.scale.set(.8,.5,1.1);g.add(m);}}
-  else if(r.kind==='detritus'){const m=new THREE.Mesh(new THREE.TorusKnotGeometry(.43,.12,32,5,2,3),mat);g.add(m);}
   else if(r.kind==='meat'){const m=new THREE.Mesh(new THREE.IcosahedronGeometry(.7,1),mat);m.scale.set(1,.5,.8);g.add(m);}
-  else{for(let i=0;i<3;i++){const m=new THREE.Mesh(new THREE.SphereGeometry(.43,10,6),mat);m.scale.set(.52,1.6,.4);m.position.x=(i-1)*.32;m.rotation.z=(i-1)*-.5;g.add(m);}}
   g.position.set(r.pos.x,r.pos.y-.25,r.pos.z);return g;
  }
  render(s:GameState,dt:number,mode:'game'|'menu'|'editor',draft?:Genome|Blueprint,selection?:FeedSelection|null){

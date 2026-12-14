@@ -62,7 +62,9 @@ describe('planet biological presentation', () => {
     const s = fixture(), saved = JSON.stringify(s), view = new PlanetPresentation();
     try {
       view.update(s, 7, true);
-      expect(view.group.visible).toBe(true); expect(view.group.children).toHaveLength(21);
+      expect(view.group.visible).toBe(true);
+      expect(view.group.children.filter(child => child.name !== 'planet-bearing')).toHaveLength(21);
+      expect(view.group.children.filter(child => child.name === 'planet-bearing')).toHaveLength(1);
       for (const biome of s.planet.biomes) {
         const group = view.group.getObjectByName(`planet-biome-${biome.id}`)!;
         expect(group.userData.support).toBe(biomeLife(s, biome).support);

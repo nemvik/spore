@@ -84,3 +84,26 @@ export function planktonFruit(r: Resource): THREE.Group {
   node.name = 'plankton-' + r.id;
   return node;
 }
+
+/** The ocean's edible blossom reappears as a folded pod on dry land.
+ * Its lower leaves meet the ground at the resource's actual presentation scale. */
+export function shorePod(leaf: boolean) {
+  const shape = new Petals();
+  const root = new THREE.Color(leaf ? 0x073239 : 0x352353);
+  const blade = new THREE.Color(leaf ? 0x69ed98 : 0xe59af6);
+  const tip = new THREE.Color(leaf ? 0xdbff80 : 0xffc7a6);
+  const count = leaf ? 5 : 8;
+  for (let i = 0; i < count; i++) {
+    const a = i * Math.PI * 2 / count;
+    shape.add(a, .04, leaf ? .50 : .74, leaf ? .29 : .34,
+      leaf ? 1 + .21 * Math.cos(a) : .59, leaf ? .02 : -.11,
+      leaf ? .32 : .62, root, blade, 4, 3);
+    shape.add(a + .31, .035, leaf ? .19 : .25, .16,
+      leaf ? 1.44 : 1 + .12 * Math.sin(a), .15, -.31, root, tip, 3, 2);
+  }
+  const geo = shape.finish();
+  geo.translate(0, leaf ? -.68 : -.57, 0);
+  return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+    side: THREE.DoubleSide, vertexColors: true, roughness: .56, emissive: root, emissiveIntensity: .35,
+  }));
+}
