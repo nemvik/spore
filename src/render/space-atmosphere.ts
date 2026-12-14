@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { engineHalo } from './space-flow';
+import { skyVault, corona } from './space-vault';
 import type { Settings } from '../game/types';
 import type { StarSystem } from '../game/galaxy';
 import type { ForeignPlanet } from '../game/space-expedition-types';
@@ -61,7 +63,7 @@ const surfaceFragment = /* glsl */ `
   void main() {
     vec3 n = normalize(nWorld), v = normalize(eye), p = normalize(local);
     float incidence = dot(n,lightDir);
-    float day = smoothstep(-.13,.18,incidence);
+    float day = smoothstep(-.075,.145,incidence);
     float facing = clamp(dot(n,v),0.,1.);
     float grazing = 1.-facing;
     float sunset = 1.-smoothstep(.0,.24,abs(incidence));
@@ -74,7 +76,7 @@ const surfaceFragment = /* glsl */ `
     // receives wave sparkle; barren blue-grey ice is not a liquid ocean.
     float sea = wet * smoothstep(.015,.105,biome.b-biome.g + detail*.14);
     vec3 base = biome * (1. + detail * 1.65 + (rock-.5)*.8);
-    base *= mix(vec3(1.09,1.,.86), vec3(.38,.72,1.15), sea);
+    base *= mix(vec3(.87,1.06,.82), vec3(.12,.59,.99), sea);
     vec2 air = vec2(uv.x+.34*uv.y,uv.y*1.56) + vec2(drift,.09*p.x*p.y);
     float warp = texture2D(weather,air*.55).r;
     air += vec2(warp,-warp)*.095;
@@ -82,18 +84,22 @@ const surfaceFragment = /* glsl */ `
     #ifdef HIGH_DETAIL
       cloud += (texture2D(weather,air*8.2).r-.5)*.16;
     #endif
-    cloud = smoothstep(.516,.71,cloud) * min(1.,density*1.45);
+    cloud = smoothstep(.485,.698,cloud) * min(1.,density*1.45);
     vec3 noon = vec3(1.,.95,.79) * (1.38 * max(incidence,0.) + .19);
-    vec3 color = base * mix(vec3(.037,.045,.086),noon,day);
+    // Gradient of the same height field: copper sun catches raised coastal ridges.
+    vec2 ridgeGrad = vec2(dFdx(detail),dFdy(detail)) / max(.002,length(fwidth(uv)));
+    base *= 1. + clamp(dot(ridgeGrad,vec2(-.024,-.014)),-.36,.55)*(1.-sea);
+    vec3 color = base * mix(vec3(.029,.049,.12),noon,day);
     color += vec3(.003,.006,.02) * (1.-day);
     float specular = max(0.,dot(n,normalize(lightDir+v)));
     color += sea * day * (1.+detail*2.) * vec3(1.,.87,.64) *
       (.25 * pow(specular,24.) + 1.5 * pow(specular,182.));
+    color += vec3(.07,.55,.44)*sea*(1.-sea)*max(0.,incidence)*2.7;
     vec3 cloudLight = mix(vec3(.020,.036,.078),noon,day) + vec3(.58,.14,.035)*sunset;
-    color = mix(color,cloudLight,cloud*.86);
-    color += density * (vec3(.11,.38,.84) * (day+.12) * pow(grazing,2.1)
-      + vec3(.42,.84,1.) * (day+.08) * pow(grazing,6.)
-      + vec3(.58,.10,.045) * sunset * (.12+grazing));
+    color = mix(color,cloudLight,cloud*.92);
+    color += density * (vec3(.05,.46,.88) * (day+.12) * grazing*grazing
+      + vec3(.42,.84,1.) * (day+.08) * (grazing*grazing*grazing)*(grazing*grazing*grazing)
+      + vec3(.87,.22,.038) * sunset * (.12+grazing));
     gl_FragColor = vec4(color,1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -117,7 +123,7 @@ const limbFragment = /* glsl */ `
   }`;
 
 function starField(seed: number, quality: Settings['quality']) {
-  const count = quality === 'low' ? 1000 : quality === 'medium' ? 4000 : 6800;
+  const count = quality === 'low' ? 1100 : quality === 'medium' ? 5200 : 8000;
   const vertices = new Float32Array(count*3), intensity = new Float32Array(count);
   for (let i=0; i<count; i++) {
     const theta = grain(seed+i*3)*Math.PI*2, y = grain(seed+i*3+1)*2-1;
@@ -135,7 +141,7 @@ function starField(seed: number, quality: Settings['quality']) {
       varying vec3 tint;
       void main(){
         gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.);
-        gl_PointSize = 1.35 + pow(brightness,8.) * 5.;
+        gl_PointSize = 1.85 + pow(brightness,14.) * 8.;
         tint = mix(vec3(.72,.86,1.),vec3(1.,.81,.56),step(.8,fract(brightness*31.))) * (.32+.68*brightness);
       }`,
     fragmentShader: `
@@ -143,7 +149,7 @@ function starField(seed: number, quality: Settings['quality']) {
       void main(){
         vec2 p = gl_PointCoord-.5;
         float falloff = max(0.,1.-4.*dot(p,p));
-        gl_FragColor = vec4(tint,.13*falloff+.87*pow(falloff,6.));
+        gl_FragColor = vec4(tint,.11*falloff+1.15*pow(falloff,8.));
         #include <colorspace_fragment>
       }`
   }));
@@ -152,6 +158,7 @@ function starField(seed: number, quality: Settings['quality']) {
 export class OrbitalLight {
   readonly sky = new THREE.Group();
   private map: THREE.DataTexture | null = null;
+  private vault: THREE.DataTexture | null = null;
   private density = {value:1};
   private wet = {value:1};
   private drift = {value:0};
@@ -163,24 +170,20 @@ export class OrbitalLight {
     if (quality === 'low') return;
     this.map = weatherMap();
     const weather = {value:this.map}, lightDir = {value:solarDirection}, origin = {value:grain(system.seed)};
-    this.sky.add(new THREE.Mesh(new THREE.SphereGeometry(640,32,16),new THREE.ShaderMaterial({
-      uniforms:{weather,origin},side:THREE.BackSide,depthWrite:false,vertexShader:worldVertex,
-      fragmentShader: `
-        uniform sampler2D weather;
-        uniform float origin;
-        varying vec3 local;
-        void main(){
-          vec3 d=normalize(local);
-          vec2 uv=vec2(d.x+.48*d.z,d.y-.37*d.z)+origin;
-          float w=texture2D(weather,uv*.56).r;
-          float streak=d.y+.30+.40*d.x+.32*(w-.5);
-          float haze=texture2D(weather,uv*1.65+w*.25).r;
-          float nebula=exp(-19.*abs(streak))*(.15+haze*haze*1.8);
-          vec3 tint=mix(vec3(.053,.028,.115),vec3(.012,.103,.155),smoothstep(.26,.64,w));
-          gl_FragColor=vec4(vec3(.0018,.0034,.011)+tint*(nebula + .12*w),1.);
-          #include <colorspace_fragment>
-        }`
-    })));
+    this.vault = skyVault(tile!);
+    // Raw display-space RGB; only one bilinear lookup and no weather math.
+    const panorama = new THREE.Mesh(new THREE.SphereGeometry(640,64,32),new THREE.ShaderMaterial({
+      uniforms:{vault:{value:this.vault}}, side:THREE.BackSide, depthWrite:false,
+      vertexShader:`
+        varying vec2 tex;
+        void main(){ tex=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+      fragmentShader:`
+        varying vec2 tex;
+        uniform sampler2D vault;
+        void main(){ gl_FragColor=texture2D(vault,tex); }`
+    }));
+    panorama.renderOrder = 2; // fill only sky left uncovered by opaque land
+    this.sky.add(panorama,corona());
     const shell = globe.children.at(-1) as THREE.Mesh<THREE.SphereGeometry,THREE.MeshBasicMaterial>;
     shell.scale.setScalar(1.023);
     shell.material.side = THREE.BackSide; shell.material.blending = THREE.AdditiveBlending;
@@ -234,22 +237,38 @@ export class OrbitalLight {
       } else if (node.material instanceof THREE.MeshStandardMaterial) {
         if (node.parent?.userData.kind === 'hull') node.material.roughness = .29;
         if (node.parent === ship && node.geometry instanceof THREE.SphereGeometry) {
-          node.material.color.set('#65bcd7');
+          node.material.color.set('#1a465c');
           node.material.emissive.set('#0c3443');
+          // Broad reflected strips in the tinted canopy, no probe or cubemap.
+          node.material.onBeforeCompile = shader => {
+            shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+              vec3 reflection = reflect(-normalize(vViewPosition),normal);
+              float strip = 1.-smoothstep(.0,.11,abs(reflection.y-.35));
+              outgoingLight += vec3(.08,.33,.41)*max(0.,reflection.y)+vec3(.39,.73,.76)*strip;
+              #include <opaque_fragment>`);
+          };
         }
       }
     });
+    if (this.map) for (const plume of this.plumes) {
+      const halo=engineHalo();
+      halo.position.y=-.42;
+      plume.add(halo);
+    }
   }
 
   update(time: number, reducedMotion: boolean, system: StarSystem, climate?: ForeignPlanet) {
     // At 20 tiles all three cloud frequencies repeat, without a weather jump.
     this.drift.value = reducedMotion ? 0 : (time * .0014) % 20;
     // animateShip scales the cone about its center. Pin its base to the nozzle.
-    for (const plume of this.plumes) plume.position.z = .55 + .65 * plume.scale.y;
+    for (const plume of this.plumes) {
+      plume.scale.y *= this.map ? 2.15 : 1;
+      plume.position.z = .55 + .65 * plume.scale.y;
+    }
     this.density.value = system.index === 0 ? .9 : THREE.MathUtils.clamp((climate?.atmosphere ?? system.atmosphere)+.8,0,1);
     this.wet.value = system.index === 0 || (climate ? Math.hypot(climate.temperature,climate.atmosphere)<.66 : system.living) ? 1 : 0;
   }
 
   // disposeObject handles geometries/materials, but never shared texture uniforms.
-  dispose() { this.map?.dispose(); }
+  dispose() { this.map?.dispose(); this.vault?.dispose(); }
 }

@@ -373,3 +373,39 @@ describe('C1 hostile live and checkpoint space saves', () => {
     expect(s.space!.log).toHaveLength(2); s.space!.log.shift(); rejectBoth(s);
   });
 });
+
+describe('pilot beacon assist', () => {
+  const guide = { ...EMPTY_INPUT, homeBeacon:true };
+  it('uses the paid ship speed and energy, yields to manual flight and never auto-docks', () => {
+    const s = flying(), p = s.space!, l = p.location!, ship = p.ship!;
+    advance(s, 1, { ...EMPTY_INPUT, x:1, vertical:1 });
+    const pos = { ...l.pos }, energy = ship.energy;
+    step(s, guide, 1/30);
+    expect(l.pos.x).toBeLessThan(pos.x);
+    expect(l.pos.y).toBeLessThan(pos.y);
+    expect(Math.hypot(l.pos.x-pos.x,l.pos.y-pos.y)).toBeCloseTo(shipStats(ship.creation.blueprint).speed/30);
+    expect(ship.energy).toBeCloseTo(energy-.05/30);
+    const x = l.pos.x;
+    step(s, { ...guide,x:1 },1/30);
+    expect(l.pos.x).toBeGreaterThan(x);
+    advance(s, 3, guide);
+    expect(p.location).toBe(l);
+    expect(Math.hypot(l.pos.x, l.pos.y - 4, l.pos.z)).toBeLessThan(1e-6);
+    expect(changeSpaceScale(s,'down')).toBe(true);
+  });
+
+  it('never steers a paid transition, returns from deep orbit and releases without drift', () => {
+    const s = flying(), p = s.space!;
+    climb(s); expect(changeSpaceScale(s,'up')).toBe(true);
+    const original = structuredClone(p.location);
+    advance(s,1,guide); expect(p.location).toEqual(original); finishLeg(s);
+    advance(s,2.1,{...EMPTY_INPUT,x:1,sprint:true});
+    expect(changeSpaceScale(s,'down')).toBe(false);
+    advance(s,.6,guide);
+    const stop = structuredClone(p.location);
+    advance(s,.3); expect(p.location).toEqual(stop);
+    advance(s,3, {...guide,sprint:true});
+    expect(Math.hypot(...Object.values(p.location!.pos))).toBeLessThan(1e-6);
+    expect(changeSpaceScale(s,'down')).toBe(true);
+  });
+});

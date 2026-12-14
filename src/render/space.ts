@@ -12,6 +12,7 @@ import { colonyCapacity } from '../game/space-economy';
 import { foreignGround } from '../game/space-life';
 import * as THREE from 'three';
 import type { GameState, Settings } from '../game/types';
+import { FlightPose, climateProjector, slipstream } from './space-flow';
 import { OrbitalLight, solarDirection } from './space-atmosphere';
 import type { SpaceScale } from '../game/space-types';
 import { planetAtlas } from '../game/planet-geography';
@@ -24,8 +25,10 @@ import { createForeignGlobe, ForeignSurfaceView, foreignClimateColors, updateFor
 const normal = (longitude: number, latitude: number) => { const a = longitude * Math.PI / 180, b = latitude * Math.PI / 180; return new THREE.Vector3(Math.cos(b) * Math.sin(a), Math.sin(b), Math.cos(b) * Math.cos(a)); };
 const views: Record<SpaceScale, { radius: number; center: THREE.Vector3; offset: THREE.Vector3; distance: number }> = {
   surface: { radius: 34, center: new THREE.Vector3(0, -34, 0), offset: new THREE.Vector3(), distance: 19 },
-  orbit: { radius: 17, center: new THREE.Vector3(0, -18, -25), offset: new THREE.Vector3(0, 2, 0), distance: 23 },
-  system: { radius: 5, center: new THREE.Vector3(0, -3, 0), offset: new THREE.Vector3(0, 3, 14), distance: 29 },
+  // Keep the entire planet beyond the free-flight volume at every scale
+  // except the approach to a physical surface. Offset for a parallax horizon.
+  orbit: { radius: 100, center: new THREE.Vector3(-68, -166, -159), offset: new THREE.Vector3(0, 2, 0), distance: 23 },
+  system: { radius: 25.6, center: new THREE.Vector3(-32, -86, -117), offset: new THREE.Vector3(0, 3, 14), distance: 29 },
 };
 /** A single active scene in the existing WebGL context. The globe uses the real home atlas. */
 export class SpaceRenderer {
@@ -40,9 +43,11 @@ export class SpaceRenderer {
   private discoveries: SpaceDiscoveriesView | null = null;
   private core: SpaceCoreView | null = null;
   private orbit: OrbitalLight | null = null;
+  private stream: ReturnType<typeof slipstream> | null = null;
+  private projector: ReturnType<typeof climateProjector> | null = null;
   private haze = new THREE.Fog('#789eb0', 24, 76);
-  private key = ''; private focus = new THREE.Vector3(); private lastPos = new THREE.Vector3(); private size = new THREE.Vector2();
-  dispose() { this.orbit?.dispose(); this.orbit = null; disposeObject(this.scene); this.scene.clear(); this.ship = null; this.globe = null; this.star = null; this.beacon = null; this.surface = null; this.beam = null; this.colony = null; this.embassy = null; this.outfit = null; this.allies = null; this.combat = null; this.discoveries = null; this.core = null; this.homeAtlas = false; this.key = ''; }
+  private key = ''; private focus = new THREE.Vector3(); private pose = new FlightPose(); private size = new THREE.Vector2();
+  dispose() { this.stream = null; this.projector = null; this.orbit?.dispose(); this.orbit = null; disposeObject(this.scene); this.scene.clear(); this.ship = null; this.globe = null; this.star = null; this.beacon = null; this.surface = null; this.beam = null; this.colony = null; this.embassy = null; this.outfit = null; this.allies = null; this.combat = null; this.discoveries = null; this.core = null; this.homeAtlas = false; this.key = ''; }
   cameraState() { return { position: this.camera.position.toArray(), focus: this.focus.toArray(), ship: this.ship?.position.toArray() ?? null, globe: this.globe?.position.toArray() ?? null, renderedHomeAtlas: this.homeAtlas, foreignSurface: this.surface?.world.id ?? null }; }
   private build(s: GameState, quality: Settings['quality'], key: string) {
     const p = s.space!; this.dispose(); this.key = key;
@@ -73,6 +78,12 @@ export class SpaceRenderer {
     this.orbit = new OrbitalLight(this.globe, system, quality); this.scene.add(this.orbit.sky);
     this.star = new THREE.Group(); this.star.add(new THREE.Mesh(new THREE.SphereGeometry(8, 24, 16), new THREE.MeshBasicMaterial({ color: '#ffce80' }))); this.star.position.set(-65, 8, -50); this.scene.add(this.star);
     this.beacon = new THREE.Mesh(new THREE.TorusGeometry(3.2, .042, 6, 48), new THREE.MeshBasicMaterial({ color: '#ffe9a2', transparent: true, opacity: .73, depthWrite: false })); this.beacon.rotation.x = -Math.PI / 2; this.scene.add(this.beacon);
+    this.pose = new FlightPose();
+    if (quality !== 'low') {
+      this.projector = climateProjector();
+      this.stream = slipstream();
+      this.scene.add(this.projector,this.stream);
+    }
     this.ship = createShip(p.ship!.creation.blueprint); this.ship.scale.setScalar(.8); this.orbit.finishShip(this.ship); this.scene.add(this.ship);
     this.outfit = new ShipOutfitView(); this.ship.add(this.outfit.group);
     this.allies = new SpaceAlliesView(); this.scene.add(this.allies.group);
@@ -107,9 +118,9 @@ export class SpaceRenderer {
     let t = p.leg ? p.leg.elapsed / p.leg.duration : 0; t = t * t * (3 - 2 * t);
     const offset = from.offset.clone().lerp(to.offset, t);
     const source = new THREE.Vector3(l.pos.x, l.pos.y, l.pos.z), destination = p.leg ? new THREE.Vector3(p.leg.to.pos.x, p.leg.to.pos.y, p.leg.to.pos.z) : source;
-    this.ship!.position.copy(source.lerp(destination, t).add(offset)); this.ship!.rotation.y = l.heading;
-    const moving = this.lastPos.distanceToSquared(this.ship!.position) > .00001 || !!p.leg;
-    animateShip(this.ship!, p.elapsed, moving, reducedMotion, p.ship.health > 0); this.lastPos.copy(this.ship!.position);
+    this.ship!.position.copy(source.lerp(destination, t).add(offset));
+    const moving = this.pose.sync(this.ship!, p, reducedMotion || quality === 'low');
+    animateShip(this.ship!, p.elapsed, moving, reducedMotion, p.ship.health > 0);
     this.orbit!.update(p.elapsed, reducedMotion, system, climate);
     this.allies!.sync(p, offset, this.ship!.position, reducedMotion);
     this.combat!.sync(p, offset, this.ship!.position, reducedMotion);
@@ -127,13 +138,23 @@ export class SpaceRenderer {
       else this.beam!.visible=false;
     }
     const climateTool = p.expedition?.version === 2 ? p.expedition.biosphere.tool : 'off';
+    if (this.projector) this.projector.visible = false;
     if (world && !p.leg && climateTool !== 'off') {
       this.beam!.visible = true;
       const position = this.beam!.geometry.getAttribute('position');
       position.setXYZ(0, this.ship!.position.x, this.ship!.position.y, this.ship!.position.z);
-      position.setXYZ(1, this.ship!.position.x, .1, this.ship!.position.z);
+      const ground = foreignGround(world.seed, this.ship!.position.x, this.ship!.position.z);
+      position.setXYZ(1, this.ship!.position.x, ground + .02, this.ship!.position.z);
       position.needsUpdate = true; this.beam!.geometry.computeBoundingSphere();
       (this.beam!.material as THREE.LineBasicMaterial).color.set(climateTool === 'warm' ? '#ffc275' : climateTool === 'cool' ? '#9aceff' : '#b9ecd3');
+      if (this.projector) {
+        this.projector.visible = true;
+        this.projector.position.copy(this.ship!.position);
+        this.projector.position.y = ground;
+        this.projector.scale.y = this.ship!.position.y - ground;
+        this.projector.material.uniforms.phase.value = reducedMotion ? 0 : p.elapsed * 1.2 % 1;
+        this.projector.material.uniforms.tint.value.copy((this.beam!.material as THREE.LineBasicMaterial).color);
+      }
     } else (this.beam!.material as THREE.LineBasicMaterial).color.set('#97eddc');
     // Project the actual flight position and active climate tool onto the ground.
     // No fabricated effects on another planet, in transit, or while the tool is off.
@@ -143,7 +164,9 @@ export class SpaceRenderer {
     }
     this.scene.fog = this.surface?.group.visible && quality !== 'low' ? this.haze : null;
     if (this.scene.fog) this.haze.color.copy(this.scene.background as THREE.Color);
-    this.star!.visible = l.scale === 'system' || p.leg?.to.scale === 'system';
+    this.star!.visible = quality === 'low' && (l.scale === 'system' || p.leg?.to.scale === 'system');
+    // The amber landing ellipse is a destination, not a second hull ring.
+    this.beacon!.visible = !p.leg && (l.scale === 'surface' || Math.hypot(l.pos.x,l.pos.z) > 4);
     this.beacon!.position.copy(offset); this.beacon!.position.y -= l.scale === 'surface' ? 0 : 1;
     // The local relief can occlude half the landing ring at baseline y=0.
     if (world) this.beacon!.position.y += foreignGround(world.seed, 0, 0) + .16;
@@ -157,6 +180,14 @@ export class SpaceRenderer {
     this.camera.position.set(this.focus.x + Math.sin(yaw) * distance * Math.cos(elevation), this.focus.y + Math.sin(elevation) * distance, this.focus.z + Math.cos(yaw) * distance * Math.cos(elevation)); this.camera.lookAt(this.focus);
     this.orbit!.sky.visible = this.globe!.visible;
     this.orbit!.sky.position.copy(this.camera.position);
-    renderer.getSize(this.size); this.camera.aspect = this.size.x / Math.max(1, this.size.y); this.camera.updateProjectionMatrix(); renderer.render(this.scene, this.camera);
+    renderer.getSize(this.size); this.camera.aspect = this.size.x / Math.max(1, this.size.y); this.camera.updateProjectionMatrix();
+    if (this.stream) {
+      this.stream.visible = !!p.leg && !reducedMotion;
+      const uniforms = this.stream.material.uniforms;
+      uniforms.progress.value = t;
+      uniforms.aspect.value = this.camera.aspect;
+      uniforms.jump.value = p.leg && p.leg.from.systemId !== p.leg.to.systemId ? 1 : 0;
+    }
+    renderer.render(this.scene, this.camera);
   }
 }

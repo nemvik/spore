@@ -70,24 +70,53 @@ function plant(life: SpaceLife): THREE.Group {
   }
   return group;
 }
+function outcrops(seed: number, system: StarSystem, detail: boolean) {
+  const shape = new THREE.DodecahedronGeometry(1,0), src = shape.getAttribute('position');
+  const geo = new THREE.BufferGeometry(), points:number[]=[], colors:number[]=[];
+  const base = new THREE.Color(system.living ? '#30524b' : system.temperature > 0 ? '#743c31' : '#2d5672');
+  const rim = new THREE.Color(system.living ? '#97cba7' : system.temperature > 0 ? '#f5b477' : '#d8fcff');
+  const tone = new THREE.Color(), count = detail ? 128 : 30;
+  for (let i=0;i<count;i++) {
+    // Tall rock formations are restricted to the periphery, with small crystals
+    // broken off in clusters. Leave the home ring and settlement pads clear.
+    const band = Math.floor(i/4), angle = band * 2.4 + seed % 17;
+    const r = 14 + (band*11 % 31), size = (1.2 + band%4*.53)/(1+i%4);
+    const x = Math.sin(angle)*r + (i%4)*1.6, z = Math.cos(angle)*r - (i%4)*1.05;
+    const h = Math.min(r<22 ? 1.1 : 7,size*(1.15+Math.sin(angle)*.76));
+    const y = foreignGround(seed,x,z);
+    for(let k=0;k<src.count;k++) {
+      const t=src.getY(k), taper=1.-Math.max(0,t)*.35;
+      points.push(x+src.getX(k)*size*taper+h*t*.28, y+h*t, z+src.getZ(k)*size*taper*.72);
+      tone.copy(base).lerp(rim, Math.max(0,t)**3);
+      colors.push(tone.r,tone.g,tone.b);
+    }
+  }
+  shape.dispose();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geo.computeVertexNormals();
+  return new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.72}));
+}
 /** One active detailed foreign surface; it owns and releases all its GPU objects. */
 export class ForeignSurfaceView {
   readonly group = new THREE.Group(); private bodies = new Map<string, THREE.Group>();
   private selection: THREE.Mesh;
   private groundMaterial: THREE.MeshStandardMaterial;
+  private climate = {value:new THREE.Vector2()};
   private projection = {value:new THREE.Vector4()};
   private tool = {value:new THREE.Vector4()};
   constructor(readonly world: ForeignPlanet, system: StarSystem, terrainMap: THREE.Texture | null = null) {
-    const terrain = new THREE.PlaneGeometry(170, 170, 40, 40); terrain.rotateX(-Math.PI / 2);
+    const terrain = new THREE.PlaneGeometry(170, 170, terrainMap ? 84 : 40, terrainMap ? 84 : 40); terrain.rotateX(-Math.PI / 2);
     const positions = terrain.getAttribute('position');
     for (let i = 0; i < positions.count; i++) positions.setY(i, foreignGround(world.seed, positions.getX(i), positions.getZ(i)));
     terrain.computeVertexNormals();
-    this.groundMaterial = new THREE.MeshStandardMaterial({ color: system.living ? '#3b756b' : system.color, roughness: 1 });
+    this.groundMaterial = new THREE.MeshStandardMaterial({ color: system.living ? '#3b756b' : system.color, roughness: .88 });
     if (terrainMap) this.groundMaterial.onBeforeCompile = shader => {
       shader.uniforms.strata = { value:terrainMap };
       shader.uniforms.seedOffset = { value:(world.seed % 977) / 977 };
       shader.uniforms.projection = this.projection;
       shader.uniforms.tool = this.tool;
+      shader.uniforms.climate = this.climate;
       shader.vertexShader = 'varying vec3 terrainPoint;\n' + shader.vertexShader.replace(
         '#include <begin_vertex>', '#include <begin_vertex>\nterrainPoint = position;');
       shader.fragmentShader = `
@@ -95,16 +124,32 @@ export class ForeignSurfaceView {
         uniform sampler2D strata;
         uniform float seedOffset;
         uniform vec4 projection, tool;
+        uniform vec2 climate;
       ` + shader.fragmentShader.replace('#include <color_fragment>', `
         #include <color_fragment>
         vec2 ground = terrainPoint.xz;
         vec2 uvRock = ground*.014 + seedOffset;
         float basin = texture2D(strata, uvRock).r;
-        float flecks = texture2D(strata, uvRock*8.4 + basin*.12).r;
-        float crest = sin(terrainPoint.y*19. + basin*6. + flecks*.63);
-        float relief = clamp(.65*basin + .25*flecks + .10*crest,0.,1.);
-        diffuseColor.rgb *= mix(vec3(.35,.47,.58),vec3(1.34,1.18,.92),relief);
-        diffuseColor.rgb += vec3(.08,.065,.035)*smoothstep(.59,.87,flecks);
+        vec2 faultUv = uvRock*2.35 + vec2(basin,-basin)*.26;
+        float bed = texture2D(strata, faultUv).r;
+        float flecks = texture2D(strata, uvRock*16.4 + bed*.14).r;
+        float bank = abs(bed-.475);
+        float relief = clamp(.58*basin + .22*flecks + .42*bank,0.,1.);
+        float hot = smoothstep(.0,.76,climate.x);
+        float cold = smoothstep(.05,.7,-climate.x);
+        float scar = smoothstep(.005,.04,bank+.04*(flecks-.5));
+        float shelf = smoothstep(.48,.52,bed + .08*flecks);
+        vec3 silt = mix(vec3(.25,.34,.54),vec3(.92,.9,.68),shelf);
+        silt *= mix(vec3(.8,1.,1.),vec3(1.,.51,.35),hot);
+        vec3 frost = mix(vec3(.095,.27,.39),vec3(.79,.92,1.),smoothstep(.22,.74,basin));
+        diffuseColor.rgb *= mix(silt,frost,cold) * (.17+1.79*relief);
+        float grainSlope = dot(vec2(dFdx(flecks),dFdy(flecks)),vec2(-1.,1.));
+        diffuseColor.rgb *= (1. + clamp(grainSlope*4.,-.52,.46)) * (.44+.56*scar);
+        float striation = abs(fract(terrainPoint.y*5. + bed*4. + flecks*.44)-.5);
+        diffuseColor.rgb += smoothstep(.43,.5,striation) * vec3(.034,.024,.016);
+        // Mineral seams on dry worlds, shallow glacial blue in the cold.
+        vec3 salt = mix(vec3(.025,.25,.31), vec3(.90,.20,.036), hot);
+        diffuseColor.rgb += salt * (1.-smoothstep(.0,.009,bank)) * (.35+.55*abs(climate.y));
 
         // Soft contact under the hull, fading at altitude. The colony uses its
         // real workshop center and no footprint when absent.
@@ -115,22 +160,22 @@ export class ForeignSurfaceView {
         diffuseColor.rgb *= 1.-projection.w*.62*(1.-smoothstep(3.75,5.55,radius));
         float distanceToTool = length(delta);
         float wave = 1.-smoothstep(.0,.13,abs(distanceToTool-tool.w));
-        diffuseColor.rgb += tool.rgb*(.55*exp(-distanceToTool*.98) + .36*wave);
+        float outer = 1.-smoothstep(.0,.09,abs(distanceToTool-tool.w*1.95));
+        diffuseColor.rgb += tool.rgb*(1.38*exp(-distanceToTool*.93) + 1.07*wave + .45*outer);
       `);
     };
     this.group.add(new THREE.Mesh(terrain, this.groundMaterial));
     const seed = world.seed;
-    for (let i = 0; i < 18; i++) {
-      const angle = i * 2.4 + seed % 17, radius = 25 + i * 2.5, x = Math.sin(angle) * radius, z = Math.cos(angle) * radius;
-      const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(1.2 + i % 3, 0), new THREE.MeshStandardMaterial({ color: system.living ? '#6c9790' : '#c6b299', roughness: 1 }));
-      stone.position.set(x, foreignGround(seed, x, z), z); stone.scale.y = .6; this.group.add(stone);
-    }
+    // Baked basalt outcrops and mineral trails. One geometry, one call, no
+    // extra targetable bodies or alteration to ecological height sampling.
+    this.group.add(outcrops(seed,system,!!terrainMap));
     this.selection = new THREE.Mesh(new THREE.TorusGeometry(1.9, .055, 5, 36), new THREE.MeshBasicMaterial({ color: '#ffe0a3' }));
     this.selection.rotation.x = -Math.PI / 2; this.selection.visible = false; this.group.add(this.selection);
   }
   setLighting(ship: THREE.Vector3, settled: boolean, beam: THREE.Color | null, time: number) {
+    this.climate.value.set(this.world.temperature,this.world.atmosphere);
     this.projection.value.set(ship.x, ship.y, ship.z, settled ? 1 : 0);
-    this.tool.value.set(beam?.r ?? 0, beam?.g ?? 0, beam?.b ?? 0, 1.15 + .18*Math.sin(time*2.6));
+    this.tool.value.set(beam?.r ?? 0, beam?.g ?? 0, beam?.b ?? 0, 1.25 + .22*Math.sin(time*2.6));
   }
   sync(expedition: SpaceExpedition, selected: string | null, time: number, reducedMotion: boolean) {
     if (expedition.version === 2) this.groundMaterial.color.copy(foreignClimateColors(this.world).ground);

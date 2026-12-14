@@ -65,7 +65,13 @@ async function run(scene, quality, reducedMotion, frames) {
   assert.deepEqual(errors,[]);
   if (!frames && label==='after') {
     const before = JSON.parse(await readFile(name.replace('/after-','/before-')+'.json','utf8'));
-    for (const key of ['sha256','camera','location','elapsed','spaceCamera']) assert.deepEqual(result[key],before[key],key);
+    // Camera inputs and ship coordinates are invariant; the new horizon
+    // deliberately places the globe beyond the volume navigable by the ship.
+    const {globe: currentGlobe,...currentView} = result.spaceCamera;
+    const {globe: previousGlobe,...previousView} = before.spaceCamera;
+    assert.deepEqual(currentView,previousView);
+    assert.ok(currentGlobe?.every(Number.isFinite) && previousGlobe?.every(Number.isFinite));
+    for (const key of ['sha256','camera','location','elapsed']) assert.deepEqual(result[key],before[key],key);
   }
   await writeFile(name+'.json',JSON.stringify(result,null,2));
   console.log(name, result.elapsed,result.render.drawCalls, result.performance??'ok');

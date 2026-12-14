@@ -888,7 +888,7 @@ addEventListener('keydown',e=>{if(mode==='game'&&e.code==='F6'){e.preventDefault
  if(mode==='game'&&inSpace(state)){
   if(e.code==='Space'){e.preventDefault();action('space-pulse');return;}
   if(e.code==='KeyR'){e.preventDefault();action('space-up');return;}if(e.code==='KeyV'){e.preventDefault();action('space-down');return;}
-  if(!['Escape','KeyF','KeyJ'].includes(e.code)){if(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyC','ShiftLeft','ShiftRight','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code))keys.add(e.code);return;}
+  if(!['Escape','KeyF','KeyJ'].includes(e.code)){if(['KeyB','KeyW','KeyA','KeyS','KeyD','KeyQ','KeyC','ShiftLeft','ShiftRight','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code))keys.add(e.code);return;}
  }
  if(mode==='game'&&!inSpace(state)&&navigation(state)){
   if(e.code==='KeyN'){e.preventDefault();action(navigation(state)!.mode==='global'?'atlas-close':'atlas');return;}

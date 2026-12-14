@@ -28,7 +28,7 @@ export function pirateQuote(s: GameState, serial: number) {
   else if (activeSpaceBattle(p)) reason = 'Pirátská loď už je před tebou.';
   else if (!l || p.leg || l.scale !== 'orbit' || l.planetId === p.homePlanetId) reason = 'Pirátské signály prověříš na cizí orbitě.';
   else if (Math.hypot(l.pos.x, l.pos.z) > 24) reason = 'Přibliž se k orbitálnímu majáku do24 kroků.';
-  else if (b?.end && p.elapsed < b.end.at + COMBAT_REST - 1e-7) reason = `Další signál za${Math.ceil(b.end.at + COMBAT_REST - p.elapsed)}s letu. Nyní můžeš pokračovat v expedici.`;
+  else if (b?.end && p.elapsed < b.end.at + COMBAT_REST - 1e-7) reason = `Další signál za ${Math.ceil(b.end.at + COMBAT_REST - p.elapsed)}s letu. Nyní můžeš pokračovat v expedici.`;
   return { ok: !reason, reason };
 }
 export function investigatePirates(s: GameState, serial: number): boolean {
@@ -57,9 +57,9 @@ export function pulseQuote(s: GameState) {
 }
 function endBattle(s: GameState, b: SpaceBattle, outcome: NonNullable<SpaceBattle['end']>['outcome']) {
   const p = s.space!; b.end = { outcome, at: p.elapsed, economyAt: b.economyAt + p.elapsed - b.start.at, health: p.ship!.health };
-  p.notice = outcome === 'won' ? 'Pirátský střep umlkl. Další signál nejdříve za90s letu; můžeš pokračovat v expedici.'
+  p.notice = outcome === 'won' ? 'Pirátský střep umlkl. Další signál nejdříve za 90s letu; můžeš pokračovat v expedici.'
     : outcome === 'lost' ? 'Loď je vrak. Kabina i náklad přežily; spusť12s nouzovou opravu. Potom doletíš k placenému servisu.'
-    : 'Ústup z pirátského boje. Odolnost a náklad zůstávají; další signál nejdříve za90s letu.';
+    : 'Ústup z pirátského boje. Odolnost a náklad zůstávají; další signál nejdříve za 90s letu.';
   finishWarBattle(s, b);
   finishEventBattle(s, b);
   finishCoreBattle(s, b);

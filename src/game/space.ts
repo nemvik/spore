@@ -118,8 +118,21 @@ export function stepSpace(s: GameState, input: Input, dt: number): void {
   if (ship.health <= 0) return;
   const foreign = activeForeignPlanet(s); if (foreign) foreign.elapsed += dt;
   const stats = shipCapabilities(p)!;
-  const x = Number.isFinite(input.x) ? clamp(input.x, -1, 1) : 0, z = Number.isFinite(input.z) ? clamp(input.z, -1, 1) : 0, y = Number.isFinite(input.vertical) ? clamp(input.vertical, -1, 1) : 0;
-  const length = Math.hypot(x, y, z), speed = stats.speed * (input.sprint && ship.energy > 1 ? 1.6 : 1);
+  let x = Number.isFinite(input.x) ? clamp(input.x, -1, 1) : 0, z = Number.isFinite(input.z) ? clamp(input.z, -1, 1) : 0, y = Number.isFinite(input.vertical) ? clamp(input.vertical, -1, 1) : 0;
+  const speed = stats.speed * (input.sprint && ship.energy > 1 ? 1.6 : 1);
+  // Hold-to-guide, never a teleport or a queued action. Manual axes override
+  // immediately. Fly to a transfer-safe surface altitude but never auto-dock.
+  if (input.homeBeacon && !(x || y || z) && dt > 0) {
+    const target = l.scale === 'surface' ? 4 : 0;
+    const distance = Math.hypot(l.pos.x, target - l.pos.y, l.pos.z);
+    if (distance > 1e-6) {
+      const divisor = Math.max(speed * dt, distance);
+      x = -l.pos.x / divisor;
+      y = (target - l.pos.y) / divisor;
+      z = -l.pos.z / divisor;
+    }
+  }
+  const length = Math.hypot(x, y, z);
   if (length) {
     const distance = speed * dt / Math.max(1, length);
     l.pos.x = clamp(l.pos.x + x * distance, -80, 80); l.pos.z = clamp(l.pos.z + z * distance, -80, 80);

@@ -15,7 +15,9 @@ import type { GameState } from '../game/types';
 import type { ShipCreation } from '../game/ship-library';
 import { SCALE_NAMES, shipQuote } from '../game/space';
 import { launchShipAvailability, spaceScaleAvailability } from '../game/space';
-import { activeSpaceBattle } from '../game/space-combat-content';
+import { CLIMATE_TOOL_NAMES, climaticTier } from '../game/space-climate';
+import { livingPlanet } from '../game/space-biosphere';
+import { activeSpaceBattle, enemyProfile, vecDistance, SPACE_PULSE } from '../game/space-combat-content';
 import { spaceGuide } from '../game/space-guidance';
 import { shipCapabilities } from '../game/space-outfit-content';
 import { spacePlaceName } from '../game/space-expedition';
@@ -33,6 +35,36 @@ export function spaceDock(s: GameState, offer: ShipCreation | null): string {
   const ship = s.space.ship, q = offer ? shipQuote(s, offer) : null;
   return `<details id="space-dock" data-preserve-open class="space-dock panel"><summary>✧ ${ship ? esc(ship.creation.blueprint.name) + ' · vlastní loď' : 'Vlastní loď · cesta ke hvězdám'}</summary><p>${ship ? `Zaplacená konstrukce · ${ship.purchase.paid} ◈. Loď čeká v domácí dílně.` : 'V domácí dílně sestav loď a vzlétni. Obnova planety může pokračovat po návratu.'}</p>${guidance(s)}<div class="row">${button('ship-open', 'Knihovna / editor lodí')}${ship ? navigationButton('space-launch', 'Nastoupit a vzlétnout', launchShipAvailability(s)) : ''}</div>${offer && q ? `<div class="ship-offer"><b>${esc(offer.blueprint.name)} · revize ${offer.revision}</b><p>Stavba ${q.price} ◈ z domácího jantaru. ${esc(q.reason)}</p>${button('ship-confirm', 'Zaplatit a postavit', !q.ok)}${button('ship-cancel', 'Zrušit výběr')}</div>` : ''}${spaceCombatPanel(s)}${spaceWarPanel(s)}${spaceEventsPanel(s)}${spaceDiscoveriesPanel(s)}${spaceCorePanel(s)}${spaceEconomyPanel(s)}${spaceEmpiresPanel(s)}${spaceOutfitPanel(s)}${spaceAlliesPanel(s)}<p role="status">${esc(s.space.notice)}</p></details>`;
 }
+/** One contextual strip, only while the pilot has something to act on. */
+function flightCue(s: GameState) {
+  const p = s.space!, ship = p.ship!, l = p.location!;
+  if (ship.health <= 0) return '';
+  const row = (title: string, value: string, progress: number, warning = false) =>
+    `<div class="space-cue${warning ? ' warn' : ''}"><strong>${esc(title)}</strong><span>${esc(value)}</span><progress aria-label="${esc(title)}" max="1" value="${Math.max(0,Math.min(1,progress))}"></progress></div>`;
+  if (p.leg) {
+    const dest = planetSystem(p.homePlanetId,p.leg.to.planetId)!;
+    return row(SCALE_NAMES[p.leg.to.scale],`${dest.name} · ${Math.ceil(p.leg.duration-p.leg.elapsed)} s`,p.leg.elapsed/p.leg.duration);
+  }
+  const battle = activeSpaceBattle(p);
+  if (battle) {
+    const distance = vecDistance(l.pos,battle.enemy.pos), enemy = enemyProfile(battle.kind);
+    const cue = distance > SPACE_PULSE.range ? 'Přibliž se' : distance <= enemy.range ? 'Jsi v dostřelu' : 'Mimo dosah protivníka';
+    return row(cue,`${distance.toFixed(1)} kroků · cíl ${battle.enemy.health}/${enemy.health}`,battle.enemy.health/enemy.health,distance <= enemy.range);
+  }
+  const world = livingPlanet(s), tool = p.expedition?.version === 2 ? p.expedition.biosphere.tool : 'off';
+  if (world && tool !== 'off') {
+    const changing = tool === 'warm' || tool === 'cool' ? world.temperature : world.atmosphere;
+    return row(`T${climaticTier(world)} · ${CLIMATE_TOOL_NAMES[tool]}`,
+      `Teplota ${world.temperature.toFixed(2)} · tlak ${world.atmosphere.toFixed(2)}`,1-Math.abs(changing),
+      changing * (tool === 'warm' || tool === 'thicken' ? 1 : -1) > 0);
+  }
+  const distance = Math.hypot(l.pos.x,l.pos.z);
+  const reach = l.scale === 'surface' ? (l.planetId === p.homePlanetId ? 10 : 12) : 16;
+  if (distance > reach || l.scale === 'surface' && l.pos.y > 8)
+    return row('Drž B · návrat',`Maják ${distance.toFixed(1)} · výška ${l.pos.y.toFixed(1)}`,
+      Math.min(reach/Math.max(1,distance), l.scale === 'surface' ? 8/l.pos.y : 1));
+  return '';
+}
 export function spaceStatus(s: GameState, selected: string | null = null, band: HabitatBand = 1): string {
   const p = s.space!, l = p.location!, ship = p.ship!, stats = shipCapabilities(p)!, home = l.planetId === p.homePlanetId;
   const scale = l.scale === 'surface' ? 'Nad povrchem' : l.scale === 'orbit' ? 'Orbita' : 'Soustava';
@@ -40,8 +72,8 @@ export function spaceStatus(s: GameState, selected: string | null = null, band: 
   const urgent = ship.health <= 0 || !!activeSpaceBattle(p);
   return `<header class="space-heading panel"><div><div class="eyebrow">LUMAVORA · ${scale}</div><h2>${esc(ship.creation.blueprint.name)}</h2></div><div class="row">${button('journal', 'Deník · J')}${button('save', 'Uložit')}${button('pause', 'Pauza · Esc')}</div></header>
   ${hudPanelStart('space-instruments',`Loď · ${ship.health.toFixed(0)}/${stats.health} ♥ · ${ship.energy.toFixed(0)} energie`,'space-instruments space-compact panel',`aria-label="Loď a další krok"`)}<section class="space-vitals"><div class="space-gauge"><span>ODOLNOST <b>${ship.health.toFixed(0)} / ${stats.health}</b></span><meter min="0" max="${stats.health}" value="${Math.max(0, ship.health)}" aria-label="Odolnost lodi"></meter></div><div class="space-gauge energy"><span>ENERGIE <b>${ship.energy.toFixed(1)} / ${stats.energy}</b></span><meter min="0" max="${stats.energy}" value="${Math.max(0, ship.energy)}" aria-label="Energie lodi"></meter></div><div class="space-telemetry"><span>Výška <b>${l.pos.y.toFixed(1)}</b></span><span>Maják <b>${Math.hypot(l.pos.x, l.pos.z).toFixed(1)}</b></span><span>Náklad <b>${shipCargoCount(s)} / ${stats.cargo}</b></span></div><p class="tiny">${ship.health <= 0 ? 'Motory i solár jsou vypnuté. Spusť nouzovou opravu vpravo.' : `Zastavení dobíjí +${stats.solar.toFixed(1)} energie/s. Shift přidá tah za energii.`}</p></section>${guidance(s, band)}<div class="space-tool-list">${spaceBiology(s, selected, band)}</div></details>
-  ${hudPanelStart('space-navigation',spacePlaceName(s)+' · '+scale,'space-navigation space-compact panel',`aria-label="Navigace a systémy"`)}<section class="space-flight"><span class="eyebrow">${scale} · ${home ? 'Domov' : 'Cizí svět'}</span><h3>${esc(spacePlaceName(s))}</h3><div class="space-scale-actions">${l.scale !== 'system' ? navigationButton('space-up', l.scale === 'surface' ? 'Na orbitu · 4 energie · R' : 'Do soustavy · 4 energie · R', spaceScaleAvailability(s, 'up')) : ''}${home || l.scale !== 'surface' ? navigationButton('space-down', l.scale === 'surface' ? 'Přistát v dílně · V' : l.scale === 'orbit' ? 'Nad povrch · V' : 'K planetě · V', spaceScaleAvailability(s, 'down')) : ''}</div>${p.leg ? `<p class="space-flight-progress" role="status">${Math.round(p.leg.elapsed / p.leg.duration * 100)} % · ${esc(planetSystem(p.homePlanetId,p.leg.to.planetId)?.name ?? '')}</p>` : ''}<details id="space-flight-help" data-preserve-open><summary>Jak létat a přistát</summary><p>${approach}</p></details>${urgent ? `<div class="space-urgent">${spaceCombatPanel(s)}</div>` : ''}</section><div class="space-system-list" aria-label="Volitelné systémy výpravy">${spaceEconomyPanel(s)}${spaceClimate(s)}${spaceWarPanel(s)}${spaceEventsPanel(s)}${spaceEmpiresPanel(s)}${spaceCorePanel(s)}${spaceDiscoveriesPanel(s)}${spaceOutfitPanel(s)}${spaceAlliesPanel(s)}${urgent ? '' : spaceCombatPanel(s)}</div></details>
-  ${spaceMap(s)}<footer class="space-controls panel">${ship.health <= 0 ? '<span>Vrak · oprava vpravo</span><span>Myš · kamera</span><span>Esc · pauza</span>' : '<span>WASD / šipky · let</span><span>Q / C · výška</span><span>Myš · kamera</span><span>R / V · měřítko</span>'}</footer><p class="space-notice" role="status">${esc(p.notice)}</p>`;
+  ${hudPanelStart('space-navigation',spacePlaceName(s)+' · '+scale,'space-navigation space-compact panel',`aria-label="Navigace a systémy"`)}<section class="space-flight"><span class="eyebrow">${scale} · ${home ? 'Domov' : 'Cizí svět'}</span><h3>${esc(spacePlaceName(s))}</h3><div class="space-scale-actions">${l.scale !== 'system' ? navigationButton('space-up', l.scale === 'surface' ? 'Na orbitu · 4 energie · R' : 'Do soustavy · 4 energie · R', spaceScaleAvailability(s, 'up')) : ''}${home || l.scale !== 'surface' ? navigationButton('space-down', l.scale === 'surface' ? 'Přistát v dílně · V' : l.scale === 'orbit' ? 'Nad povrch · V' : 'K planetě · V', spaceScaleAvailability(s, 'down')) : ''}</div>${p.leg ? `<p class="space-flight-progress" role="status">${Math.round(p.leg.elapsed / p.leg.duration * 100)} % · ${esc(planetSystem(p.homePlanetId,p.leg.to.planetId)?.name ?? '')}</p>` : ''}<details id="space-flight-help" data-preserve-open><summary>Jak létat a přistát</summary><p>${approach}${ship.health > 0 ? " Drž B pro návrat k majáku. Nad povrchem tě navede do výšky 4. Ruční řízení má přednost." : ""}</p></details>${urgent ? `<div class="space-urgent">${spaceCombatPanel(s)}</div>` : ''}</section><div class="space-system-list" aria-label="Volitelné systémy výpravy">${spaceEconomyPanel(s)}${spaceClimate(s)}${spaceWarPanel(s)}${spaceEventsPanel(s)}${spaceEmpiresPanel(s)}${spaceCorePanel(s)}${spaceDiscoveriesPanel(s)}${spaceOutfitPanel(s)}${spaceAlliesPanel(s)}${urgent ? '' : spaceCombatPanel(s)}</div></details>
+  ${flightCue(s)}${spaceMap(s)}<footer class="space-controls panel">${ship.health <= 0 ? '<span>Vrak · oprava vpravo</span><span>Myš · kamera</span><span>Esc · pauza</span>' : '<span>WASD / šipky · let</span><span>Q / C · výška</span><span>Drž B · k majáku</span><span>Myš · kamera</span><span>R / V · měřítko</span>'}</footer><p class="space-notice" role="status">${esc(p.notice)}</p>`;
 }
 export const spaceHud = (s: GameState, selected: string | null = null, band: HabitatBand = 1) => `<main id="space-hud">${spaceStatus(s, selected, band)}</main>`;
 
