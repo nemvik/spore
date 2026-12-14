@@ -35,7 +35,7 @@ import { functionalProfile, has } from '../game/genome';
 import { bondTarget, feedTarget, primaryInteraction, tendTarget, type InteractionTarget } from '../game/interactions';
 import { getClimate } from '../game/climate';
 import { groundHeight } from '../game/random';
-import { compositionCamera, overheadCamera, keepCameraOutside, smoothCameraOrbit } from '../game/camera';
+import { coastalCamera, compositionCamera, overheadCamera, keepCameraOutside, smoothCameraOrbit } from '../game/camera';
 import { ContactShadows } from './contact-shadows';
 import { applyLivingFinish, setLivingDanger, setPartnerActivity, targetBracketGeometry } from './world-style';
 import { hunterCue } from '../game/encounter-ai';
@@ -164,7 +164,7 @@ export class GameRenderer {
   const existing=new Set(s.world.creatures.map(c=>c.id));this.creatureMeshes.forEach((m,id)=>{if(!existing.has(id)){this.scene.remove(m);disposeObject(m);this.creatureMeshes.delete(id);}});
   for(const c of s.world.creatures){let m=this.creatureMeshes.get(c.id);const spec=worldSpecies(s.world,c.species);if(!m){m=createSpeciesModel(spec);if(spec.role==='predator')applyLivingFinish(m,'predator');this.creatureMeshes.set(c.id,m);this.scene.add(m);}m.position.set(c.pos.x,c.pos.y,c.pos.z);m.rotation.set(0,c.heading,0);m.scale.setScalar(spec.size);spec.genome?animateOrganism(m,t,Math.hypot(c.velocity.x,c.velocity.z),0,2,c.intent==='forage'&&c.cooldown>9?.5:0,0,undefined,{position:c.pos,heading:c.heading,groundAt:(x,z)=>groundHeight(x,z,2)}):animateSpeciesModel(m,t,Math.hypot(c.velocity.x,c.velocity.z),spec);animateSpeciesResponse(m,campaignState,c.id,this.settings.reducedMotion);animateSpeciesCombat(m,campaignState,c.id,this.settings.reducedMotion);syncAnimalMarker(m,campaignState,c,t,this.settings.reducedMotion);if(spec.role==='predator')setLivingDanger(m,hunterCue(s,c.id));}
   this.updateResources(s,t);
-  updateHabitat(this.worldGroup!,s.world,this.settings.reducedMotion?0:t,climate,this.settings.quality);this.contact.update(s,!remote);
+  updateHabitat(this.worldGroup!,s.world,this.settings.reducedMotion?0:t,climate,this.settings.quality);this.contact.update(s,!remote,this.creatureLife?.visibleKin);
   this.migrationCues?.update(s,this.settings.reducedMotion?0:t);
   if (s.stage === 0) syncCellWater(this.worldGroup!, this.settings, t);
   setCellMembrane(model, s.stage === 0 && this.settings.quality !== 'low');
@@ -184,7 +184,7 @@ export class GameRenderer {
   const safari=campaignState.stage===2&&control==='body'&&!remote;
   this.target.set(focus.x,focus.y+(safari?.55:.5),focus.z);this.focus.lerp(this.target,1-Math.exp(-dt*7));
   const desired=control==='command'?overheadCamera(this.target,this.yaw,THREE.MathUtils.clamp(this.zoom,18,60),s.world)
-   :safari?compositionCamera(this.target,this.yaw,this.pitch<.55?.21+(this.pitch-.55)*.32:.21+(this.pitch-.55)*1.58,this.zoom*.56+1+Math.max(0,this.zoom-25)*.8,s.world,2.5)
+   :safari?coastalCamera(this.target,this.yaw,this.pitch,this.zoom,s.world)
    :compositionCamera(this.target,this.yaw,this.pitch,cellCameraZoom(s,this.zoom),s.world);this.cameraDestination.set(desired.x,desired.y,desired.z);
   if(!this.cameraReady){this.camera.position.copy(this.cameraDestination);this.focus.copy(this.target);this.cameraReady=true;}
   else{const smoothed=smoothCameraOrbit(this.camera.position,this.cameraDestination,this.target,dt);this.camera.position.set(smoothed.x,smoothed.y,smoothed.z);}

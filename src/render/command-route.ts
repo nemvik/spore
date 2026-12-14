@@ -111,10 +111,11 @@ export class CommandRoute {
       geometry.setAttribute(name,data.setUsage(THREE.DynamicDrawUsage));
     }
     const mesh = new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({
-      vertexColors:true,transparent:true,opacity:.94,depthWrite:false,side:THREE.DoubleSide,
+      // Intent markers stay legible even when a roof sits between the camera and a waypoint.
+      vertexColors:true,transparent:true,opacity:.92,depthWrite:false,depthTest:false,side:THREE.DoubleSide,
       toneMapped:false,forceSinglePass:true,
     }));
-    mesh.name='command-bearing'; mesh.raycast=()=>{}; mesh.frustumCulled=false;
+    mesh.renderOrder=3; mesh.name='command-bearing'; mesh.raycast=()=>{}; mesh.frustumCulled=false;
     parent.add(mesh);
     return mesh;
   }

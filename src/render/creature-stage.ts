@@ -28,6 +28,9 @@ export class CreatureStagePresentation {
   private world: unknown = null;
   private nests: THREE.Group[] = [];
   private kin: THREE.Group[] = [];
+  get visibleKin(): readonly THREE.Group[] | undefined {
+    return this.group.visible ? this.kin : undefined;
+  }
   private remains: THREE.Group[] = [];
   private alpha = ring(2.2, 0xffb759);
   private genome = '';

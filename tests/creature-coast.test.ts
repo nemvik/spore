@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { InstancedMesh } from 'three';
+import type { InstancedMesh, Mesh } from 'three';
+import { coastalCameraZoom, coastalCamera } from '../src/game/camera';
 import { ECHO_BONUS, performSpeciesAction, socialBeat, startEncounter, stepCreatureStage } from '../src/game/creature-stage';
 import { creatureMutationInvestment } from '../src/game/creature-body';
 import { createOrganism, disposeObject } from '../src/render/organism';
@@ -59,6 +60,16 @@ describe('the eclipse coast', () => {
     disposeObject(model);
   });
 
+  it('uses the same coastal framing for the diagnostics and the clear orbit', () => {
+    const { world } = creatureStageFixture();
+    const focus={x:0,y:2,z:0};
+    const eye=coastalCamera(focus,0,.55,25,{...world,obstacles:[]});
+    expect(coastalCameraZoom(25)).toBeCloseTo(15);
+    expect(coastalCameraZoom(13)).toBeCloseTo(8.28);
+    expect(coastalCameraZoom(45)).toBeGreaterThan(40);
+    expect(Math.hypot(eye.x,eye.y-focus.y,eye.z)).toBeCloseTo(coastalCameraZoom(25));
+  });
+
   it('keeps society maps untouched and trims real ground-cover instances on low', () => {
     const { world } = creatureStageFixture();
     const society = createHabitat(world);
@@ -68,11 +79,16 @@ describe('the eclipse coast', () => {
     expect(coast.getObjectByName('coastal-eclipse')).toBeDefined();
     const tiles = coast.getObjectsByProperty('name','coastal-sedge') as InstancedMesh[];
     const total = () => tiles.reduce((n, tile) => n + tile.count, 0);
+    const ground = (coast.getObjectByName('coastal-ground') as Mesh).geometry;
+    const full = ground.drawRange.count;
     const budget = total();
     updateHabitat(coast, world, 0, undefined, 'low');
+    expect(ground.drawRange).toEqual({start:full, count:full/4});
+    expect(ground.drawRange.start + ground.drawRange.count).toBe(ground.getIndex()!.count);
     expect(total()).toBeGreaterThan(0);
     expect(total()).toBeLessThan(budget*.35);
     updateHabitat(coast, world, 1, undefined, 'medium');
+    expect(ground.drawRange).toEqual({start:0, count:full});
     expect(total()).toBe(budget);
     disposeObject(coast);
   });

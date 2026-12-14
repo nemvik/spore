@@ -155,7 +155,7 @@ function ribbon(height: number, width: number, phase: number): THREE.BufferGeome
 
 function floor(world: World, parent: THREE.Group, data: HabitatData): void {
   // Finer coast grid keeps contact shadows, footholds and stems on the hillside.
-  const geometry = data.coast ? new THREE.PlaneGeometry(340, 340, 198, 198) : new THREE.PlaneGeometry(600, 600, 94, 94);
+  const geometry = data.coast?.ground() ?? new THREE.PlaneGeometry(600, 600, 94, 94);
   geometry.rotateX(-Math.PI / 2);
   const positions = geometry.getAttribute('position');
   const colors: number[] = [];
@@ -183,7 +183,9 @@ function floor(world: World, parent: THREE.Group, data: HabitatData): void {
       const sun = THREE.MathUtils.smoothstep(moss + grain,.33,.92);
       color.lerp(shade, .78).lerp(amber, sun*.78);
       for (const o of world.obstacles) {
-        const d = Math.hypot(x-o.pos.x-o.height*.3,z-o.pos.z-o.height*.46);
+        const dx = x-o.pos.x-o.height*.3, dz = z-o.pos.z-o.height*.46;
+        if (Math.abs(dx) >= 1.9*o.radius || Math.abs(dz) >= 1.9*o.radius) continue;
+        const d = Math.hypot(dx,dz);
         color.multiplyScalar(.32 + .68*THREE.MathUtils.smoothstep(d,.2*o.radius,1.9*o.radius));
       }
     }
@@ -191,6 +193,7 @@ function floor(world: World, parent: THREE.Group, data: HabitatData): void {
   }
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
+  data.coast?.finishGround(geometry);
   const floorMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0.02 });
   if (data.reefLight) data.reefLight.finishFloor(floorMaterial);
   else {
@@ -249,7 +252,8 @@ function floor(world: World, parent: THREE.Group, data: HabitatData): void {
     floorMaterial.customProgramCacheKey = () => `lumavora-climate-floor-v3-stage-${world.stage}-${!!data.coast}`;
   }
   if (world.stage === 0) prepareCellWater(floorMaterial, parent, hash(world.seed, 9871) * 30);
-  mesh(geometry, floorMaterial, parent);
+  const terrain = mesh(geometry, floorMaterial, parent);
+  if (data.coast) terrain.name = 'coastal-ground';
 
   if (world.stage > 0) {
     const water = mesh(new THREE.PlaneGeometry(600, world.stage === 2 ? 320 : 600, 1, 1),
@@ -460,7 +464,7 @@ function shelfGeometry(radius: number, height: number, phase: number): THREE.Buf
   return geometry;
 }
 
-function obstacle(world: World, rock: Obstacle, parent: THREE.Group, coast: boolean): void {
+function obstacle(world: World, rock: Obstacle, parent: THREE.Group, coast: CreatureCoast | null): void {
   const node = new THREE.Group();
   node.position.set(rock.pos.x, rock.pos.y, rock.pos.z);
   node.userData.obstacleId = rock.id;
@@ -476,12 +480,13 @@ function obstacle(world: World, rock: Obstacle, parent: THREE.Group, coast: bool
     const body = mesh(shelfGeometry(r, h, phase), top, node);
     body.material = [top, underside]; body.name = 'shelf-body';
   } else if (rock.kind === 'tree') {
-    const trunk = tube([new THREE.Vector3(), new THREE.Vector3(r * 0.13, h * 0.45, 0), new THREE.Vector3(-r * 0.08, h * 0.76, r * 0.06)], Math.min(r * 0.28, 0.55), 12);
+    const trunk = tube([new THREE.Vector3(), new THREE.Vector3(r * 0.13, h * 0.45, 0), new THREE.Vector3(-r * 0.08, h * (coast ? .95 : .76), r * 0.06)], Math.min(r * 0.28, 0.55), 12);
     const roots: Piece[] = [{ geometry: trunk }];
     for (let i = 0; i < 5; i++) {
       const a = i * Math.PI * 0.4;
       roots.push({ geometry: tube([new THREE.Vector3(Math.cos(a) * r * 0.85, 0.08, Math.sin(a) * r * 0.85), new THREE.Vector3(Math.cos(a) * r * 0.4, h * 0.11, Math.sin(a) * r * 0.4), new THREE.Vector3(0, h * 0.27, 0)], r * 0.1, 7) });
     }
+    const barkCount = coast ? roots.reduce((n, r) => n + r.geometry.getIndex()!.count, 0) : 0;
     if(coast){
       for(let i=0;i<8;i++){
         const a=phase+i*.7854, span=.5+.4*hash(world.seed,137*i+rock.id);
@@ -493,7 +498,8 @@ function obstacle(world: World, rock: Obstacle, parent: THREE.Group, coast: bool
         roots.push({geometry:bud});
       }
     }
-    mesh(combine(roots), material(0x435a50, 0.035), node);
+    const tree = mesh(combine(roots), material(0x435a50, 0.035), node);
+    coast?.trimVines(tree, rock, barkCount);
     const caps: Piece[] = [];
     for (let i = 0; i < 3; i++) {
       const cap = canopy(r * (0.85 - i * 0.13), h * (0.055 + hash(world.seed, rock.id + i) * .035), 9 + (rock.id % 4));
@@ -803,7 +809,7 @@ export function createHabitat(world: World, climate?: ClimateView, coastalView =
   if (data.reefLight) root.add(data.reefLight.shafts);
   if (world.stage < 2) data.gardens = new ReefGardens(world, root);
   for (const patch of world.patches) patchFlora(world, patch, data, root);
-  for (const item of world.obstacles) obstacle(world, item, root, !!data.coast);
+  for (const item of world.obstacles) obstacle(world, item, root, data.coast);
   for (const item of world.landmarks) landmark(world, item, data, root);
   if (world.stage === 2) rootWaterSurfaces(root, data);
   const matrix = new THREE.Matrix4();

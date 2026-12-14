@@ -6,6 +6,7 @@ import { fieldGround, type FieldLocation } from '../game/planet-travel';
 import type { AtlasCell } from '../game/planet-geography';
 import { biomeStyle } from '../ui/home-planet';
 import type { Detail } from './command-style';
+import { loamMaterial, meadow, type PavedLane } from './civic-meadow';
 
 /** Color the existing topography once, on entry. Buildings shade only the ground;
  * no per-pixel noise, shadow maps or additional simulation/selection entities. */
@@ -23,7 +24,15 @@ export function civicLandscape(scene: THREE.Scene, field: FieldLocation, cell: A
   const sample = new THREE.Color();
   const footprints = city ? [cityHall(city.address.position), ...(city.economy?.buildings ?? []).map(b =>
     ({ ...cityLot(city,b.lot)!, radius: CITY_BUILDINGS[b.kind].radius }))] : [];
-  if (city && quality!=='low') scene.add(inlaidPaths(cell,seed,city.address.position,footprints));
+  if (quality!=='low') {
+    const lanes:PavedLane[]=[];
+    const pads=[...footprints,...field.world.patches.map(p=>({...p.center,radius:2.5}))];
+    if(city){
+      pads.push({...city.address.position,radius:CITY_SQUARE_RADIUS});
+      scene.add(inlaidPaths(cell,seed,city.address.position,footprints,lanes));
+    }
+    scene.add(meadow(cell,seed,city?.address.position??{x:0,z:0},pads,lanes,vegetation));
+  }
   for (let i=0;i<position.count;i++) {
     const x = position.getX(i), z = position.getZ(i), y = fieldGround(seed,cell,x,z);
     position.setY(i,y);
@@ -46,9 +55,9 @@ export function civicLandscape(scene: THREE.Scene, field: FieldLocation, cell: A
     colors.setXYZ(i,sample.r,sample.g,sample.b);
   }
   ground.setAttribute('color',colors); ground.computeVertexNormals();
-  scene.add(new THREE.Mesh(ground, new THREE.MeshStandardMaterial({vertexColors:true,roughness:1})));
+  scene.add(new THREE.Mesh(ground, loamMaterial(quality==='low')));
 
-  // Real decoration footprint and height, one batch instead of ~60 isolated calls.
+  // Real decoration footprint, varied silhouette, one batch instead of ~60 isolated calls.
   const sites = fieldDecorations(field,cell);
   if (!sites.length) return null;
   const geo = vegetation ? canopy(quality==='low') : new THREE.DodecahedronGeometry(1);
@@ -64,7 +73,9 @@ export function civicLandscape(scene: THREE.Scene, field: FieldLocation, cell: A
   const batch = new THREE.InstancedMesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:1}),sites.length);
   const pose = new THREE.Object3D();
   sites.forEach(({x,z,radius,index},i) => {
-    const height = cell.biome === 'rainforest' ? 7 : 1.5;
+    const stature=.5+.5*Math.sin(index*11.31+seed%71);
+    const height = cell.biome === 'rainforest' ? 4.5+3*stature : 1.6+3.1*stature;
+    if(vegetation) batch.setColorAt(i,sample.setRGB(.82+.65*stature,.81+.32*stature,1.12-.43*stature));
     pose.position.set(x,fieldGround(seed,cell,x,z) + (vegetation ? height*.5 : .6),z);
     pose.scale.set(radius, vegetation ? height : radius,radius);
     pose.rotation.y = index*2.4; pose.updateMatrix();
@@ -104,7 +115,7 @@ export function hallWindows() {
   return mesh;
 }
 
-/** One indexed, continuous ridge beyond the playable square. The bottom
+/** One continuous, faceted ridge beyond the playable square. The bottom
  * row follows the original boundary; the slopes never cover interior lots. */
 function fieldHorizon(cell:AtlasCell,seed:number,quality:Detail) {
   const rim=new THREE.Group(), simple=quality==='low';
@@ -112,33 +123,53 @@ function fieldHorizon(cell:AtlasCell,seed:number,quality:Detail) {
   const geometry=new THREE.BufferGeometry();
   const segments=simple ? 96 : 224;
   const xyz:number[]=[], rgb:number[]=[], idx:number[]=[];
-  const base=new THREE.Color(0x0d3348),peak=new THREE.Color(0x789894),shade=new THREE.Color(0x282e50);
+  const base=new THREE.Color(0x0e2d41),peak=new THREE.Color(0x729f91),shade=new THREE.Color(0x3c4867);
   const clouds=new THREE.Color(0xefbd89),sample=new THREE.Color();
   const courses=[0,5,12,16,24,32,49,61,73,102];
   for(let i=0;i<segments;i++){
     const a=2*Math.PI*i/segments,x=Math.sin(a),z=Math.cos(a),e=1/Math.max(Math.abs(x),Math.abs(z));
     const r=78*e,y=fieldGround(seed,cell,r*x,r*z);
     const fold=2*Math.cos(a*11+seed%47)+Math.sin(a*23+1.1)+Math.sin(a*41)*1.5;
-    const h=12+7*Math.cos(a*7)+fold*1.6;
-    const hr=20+8*Math.cos(a*6+4)+Math.sin(a*15)*6-fold;
-    const profile=[y-.13,y+1+fold*.5,h*.34,h*.57,h*.65,h,3,hr,hr*.65,2];
+    const h=8+4.4*Math.cos(a*7)+fold*1.18;
+    const hr=12+6*Math.cos(a*6+4)+Math.sin(a*15)*4-fold;
+    const profile=[y-.13,y+1+fold*.45,h*.34,h*.57,h*.53,h,1,hr,hr*.65,2];
     for(let j=0;j<courses.length;j++){
-      const radius=r+courses[j],k=xyz.length/3;
+      const radius=r+courses[j];
       xyz.push(radius*x,profile[j],radius*z);
-      if (j<=5) sample.copy(base).lerp(peak,.18+.08*fold+.36*(j===3||j===5?1:0));
+      if (j<=5) sample.copy(base).lerp(peak,.15+.04*fold+.27*(j===3||j===5?1:0));
       else sample.copy(shade).lerp(clouds,.27+.04*fold);
       sample.multiplyScalar(.62+.07*fold+.16*Math.sin(a*32));
       rgb.push(sample.r,sample.g,sample.b);
-      if(j>0){
-        const next=(k+courses.length)%(segments*courses.length);
-        idx.push(k-1,k,next-1,k,next,next-1);
-      }
     }
   }
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
   geometry.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
+  // Far to near since the backdrop doesn't write depth.
+  for(let j=courses.length-1;j>0;j--)for(let i=0;i<segments;i++){
+    const k=i*courses.length+j,next=((i+1)%segments)*courses.length+j;
+    idx.push(k-1,k,next-1,k,next,next-1);
+  }
   geometry.setIndex(idx);
-  rim.add(new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide})));
+  // A warm windward plane and cool leeward plane, baked once per face.
+  const ridge=geometry.toNonIndexed();geometry.dispose();
+  const vertices=ridge.getAttribute('position'), tints=ridge.getAttribute('color');
+  const normal=new THREE.Vector3(),a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3();
+  const light=new THREE.Vector3(-.84,.5,.18);
+  for(let i=0;i<vertices.count;i+=3){
+    a.fromBufferAttribute(vertices,i); b.fromBufferAttribute(vertices,i+1); c.fromBufferAttribute(vertices,i+2);
+    THREE.Triangle.getNormal(a,b,c,normal);
+    if(normal.y<0)normal.negate();
+    const slope=normal.dot(light);
+    for(let j=0;j<3;j++){
+      sample.fromBufferAttribute(tints,i+j).multiplyScalar(.65+.45*slope);
+      sample.lerp(clouds,.16*Math.max(0,slope-.23));
+      tints.setXYZ(i+j,sample.r,sample.g,sample.b);
+    }
+  }
+  // The diorama always paints over its backdrop, even when orbiting a border town.
+  const hills=new THREE.Mesh(ridge,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,fog:false,depthWrite:false}));
+  hills.renderOrder=-4;
+  rim.add(hills);
   const sky=new THREE.SphereGeometry(172,simple?24:48,26);
   const points=sky.getAttribute('position');
   const colors=new THREE.BufferAttribute(new Float32Array(points.count*3),3);
@@ -160,7 +191,7 @@ function fieldHorizon(cell:AtlasCell,seed:number,quality:Detail) {
 
 /** A minimum spanning tree of paved seams joining the real occupied lots,
  * not potential plots or nav hints. One draw including both stone borders. */
-function inlaidPaths(cell:AtlasCell,seed:number,origin:{x:number;z:number},sites:{x:number;z:number;radius:number}[]) {
+function inlaidPaths(cell:AtlasCell,seed:number,origin:{x:number;z:number},sites:{x:number;z:number;radius:number}[],lanes:PavedLane[]) {
   const linked=[{...origin,radius:CITY_SQUARE_RADIUS}],remaining=sites.slice();
   const xyz:number[]=[], rgb:number[]=[], idx:number[]=[];
   const courses=[-1,-.89,-.74,-.08,.08,.74,.89,1];
@@ -175,6 +206,7 @@ function inlaidPaths(cell:AtlasCell,seed:number,origin:{x:number;z:number},sites
     if(best<1)continue;
     const dx=(to.x-from.x)/best,dz=(to.z-from.z)/best;
     const width=to===sites[0] ? 1.22 : .78;
+    lanes.push({x:from.x,z:from.z,dx,dz,width,length:best});
     const length=best-to.radius-from.radius;
     const n=Math.max(2,Math.ceil(length*1.4));
     for(let j=0;j<=n;j++){

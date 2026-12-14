@@ -57,7 +57,7 @@ export function groupControls(s: GameState, selected: readonly number[]): string
     const active = ids.length > 0 && ids.length === selected.length && ids.every(id => selected.includes(id));
     const label = ids.length ? 'Vybrat skupinu ' + slot + ' · ' + ids.length + '× · znovu zaměřit · Shift přepíše'
       : 'Uložit výběr do skupiny ' + slot + ' · Shift + ' + slot;
-    return `<button data-action="squad:${slot}" aria-label="${label}" title="${label}" aria-pressed="${active}" class="${ids.length ? 'bound' : ''}"${!ids.length && !selected.length ? ' disabled' : ''}>${slot}<small>${ids.length || '+'}</small></button>`;
+    return `<button data-action="squad:${slot}" aria-label="${label}" title="${label}" aria-pressed="${active}" class="${ids.length ? 'bound' : ''}"${!ids.length && !selected.length ? ' disabled' : ''}>${slot}<small>${ids.length ? '×'+ids.length : '+'}</small></button>`;
   }).join('');
   return `<div class="command-groups" role="group" aria-label="Skupiny pro tuto hru"><button data-action="squad:idle" title="I: zaměřit další volnou jednotku · Shift + I: vybrat všechny volné"${r.idle.length ? '' : ' disabled'}>Volné ${r.idle.length} · I</button>${items}</div><span class="squad-status" role="status"></span>`;
 }

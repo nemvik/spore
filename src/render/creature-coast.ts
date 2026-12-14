@@ -90,6 +90,30 @@ function geometry(pos:number[],color:number[],index:number[]) {
   return geo;
 }
 
+/** Far above the playable basin: a migrating shoal of paired sails. One
+ * silhouette draw, independent of creatures that can be interacted with. */
+function gliders() {
+  const pos:number[]=[], indices:number[]=[];
+  for(let i=0;i<11;i++){
+    const scale=.87+.31*Math.cos(i*13.8);
+    const x=-47+2.7*i+.55*Math.sin(i*17);
+    const y=19.5+Math.cos(i*2.7)+1.2*Math.sin(i*.61);
+    const z=-101+Math.sin(i*2.3)*5;
+    for(const side of [-1,1]){
+      const j=pos.length/3, a=side*scale;
+      pos.push(x,y,z, x+.68*a,y+.63*scale,z+.23, x+1.57*a,y+(.64+.55*Math.sin(i*7))*scale,z+.55,
+        x+.74*a,y+.3*scale,z-.35, x,y-.29*scale,z-.61);
+      indices.push(j,j+1,j+3, j+1,j+2,j+3, j,j+3,j+4);
+    }
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geo.setIndex(indices);
+  const shoal=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:0x675a52,side:THREE.DoubleSide,fog:false}));
+  shoal.name='high-gliders';shoal.raycast=()=>{};
+  return shoal;
+}
+
 /** A rosette of broad, folded fronds with a warm backlit edge. */
 function rosette() {
   const pos:number[]=[],color:number[]=[],index:number[]=[];
@@ -106,12 +130,52 @@ function rosette() {
 
 export class CreatureCoast {
   readonly group=new THREE.Group();
+  private shoal=gliders();
   private wind={value:0};
   private dry={value:0};
   private tiles: THREE.InstancedMesh[] = [];
+  private low = false;
+  private terrain: THREE.BufferGeometry | undefined;
+  private fineCount = 0;
+
+  // Reserve most of the grid for traversable land. Outside the 80 m half-width,
+  // ten broad cells reach the horizon; there are no footholds out there.
+  ground() {
+    const grid = new THREE.PlaneGeometry(192, 192, 120, 120);
+    const p = grid.getAttribute('position');
+    const extend = (x:number) => Math.abs(x) <= 80 ? x : Math.sign(x)*(80+(Math.abs(x)-80)*5.625);
+    for(let i=0;i<p.count;i++) p.setXY(i,extend(p.getX(i)),extend(p.getY(i)));
+    return grid;
+  }
+
+  // Keep the same vertices, normals and one GPU buffer on quality changes.
+  // A second index range uses every other vertex, including all four corners.
+  finishGround(grid:THREE.PlaneGeometry) {
+    const indices = Array.from(grid.getIndex()!.array);
+    this.fineCount = indices.length;
+    const n = grid.parameters.widthSegments, stride = n+1;
+    for(let row=0; row<n; row+=2) for(let col=0; col<n; col+=2) {
+      const a = row*stride+col, b = a+2*stride;
+      indices.push(a,b,a+2,b,b+2,a+2);
+    }
+    grid.setIndex(indices);
+    grid.setDrawRange(0,this.fineCount);
+    this.terrain = grid;
+  }
+
+  // Vines and buds are appended to trunk geometry so they never cost a draw.
+  // Omit their indices entirely once individual strands no longer resolve.
+  trimVines(trunk:THREE.Mesh, rock:Obstacle, barkCount:number) {
+    const fullCount = trunk.geometry.getIndex()!.count;
+    trunk.onBeforeRender = (_renderer, _scene, camera) => {
+      const distance = Math.hypot(camera.position.x-rock.pos.x, camera.position.z-rock.pos.z);
+      trunk.geometry.setDrawRange(0,distance > (this.low ? 21 : 42) ? barkCount : fullCount);
+    };
+  }
+
   constructor(world: World) {
     this.group.name='coastal-nursery';
-    this.group.add(eclipseSky(),ridges(world.seed));
+    this.group.add(eclipseSky(),ridges(world.seed),this.shoal);
     // The local stream only distributes decoration. Never consume simulation RNG.
     let seed=world.seed;
     const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
@@ -166,6 +230,10 @@ export class CreatureCoast {
         // submitting them, rather than shading zero-sized grass in the distance.
         const d=Math.hypot(camera.position.x-bounds.center.x,camera.position.z-bounds.center.z);
         tile.count=d>46+bounds.radius?0:tile.userData.budget;
+        // The first four blades already fill a whorl. Retain all eight at
+        // close range; thin the silhouette first, then let the shader fade it.
+        const blades = this.low ? (d>34 ? 3 : 5) : (d>42 ? 3 : d>30 ? 5 : 8);
+        geo.setDrawRange(0,blades*12);
       };
       tile.userData.count=count;tile.userData.budget=count;
       this.group.add(tile);
@@ -173,6 +241,11 @@ export class CreatureCoast {
     }
   }
   update(time:number,drought:number,low:boolean) {
+    this.low=low;
+    this.shoal.visible=!low;
+    this.shoal.rotation.y=-time*.032;
+    this.shoal.position.y=.6*Math.sin(time*.66);
+    this.terrain?.setDrawRange(low ? this.fineCount : 0, low ? this.fineCount/4 : this.fineCount);
     this.wind.value=low?0:time*1.75;
     this.dry.value=drought;
     for(const tile of this.tiles) {

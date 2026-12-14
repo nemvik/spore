@@ -76,11 +76,18 @@ export function setCellMembrane(model: THREE.Group, enabled: boolean): void {
   const original = mat.onBeforeCompile;
   const key = mat.customProgramCacheKey();
   coatings.set(mat, { onBeforeCompile: original, customProgramCacheKey: mat.customProgramCacheKey });
-  mat.customProgramCacheKey = () => key + '-microskin-v1';
+  mat.customProgramCacheKey = () => key + '-microskin-v2';
   mat.onBeforeCompile = (shader, renderer) => {
     original.call(mat, shader, renderer);
     shader.vertexShader = 'varying vec2 vCellUV;\n' + shader.vertexShader.replace(
-      '#include <begin_vertex>', '#include <begin_vertex>\nvCellUV = uv;');
+      '#include <begin_vertex>', '#include <begin_vertex>\nvCellUV = uv;').replace(
+      // Pulling back for a mature swimmer at the outflow should reveal more
+      // water, not bury its luminous body in the same haze as distant reefs.
+      '#include <fog_vertex>', `#include <fog_vertex>
+        #ifdef USE_FOG
+          vFogDepth = min(vFogDepth, 16.0);
+        #endif
+      `);
     shader.fragmentShader = 'varying vec2 vCellUV;\n' + shader.fragmentShader.replace(
       '#include <emissivemap_fragment>', `
         #include <emissivemap_fragment>

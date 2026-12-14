@@ -33,12 +33,19 @@ it('keeps orbital weather cosmetic, freezes drift and releases the shared map on
     expect(mat.uniforms.drift.value).toEqual(0);
     expect(disposals).toBe(0);
     view.render(renderer,saved,0,.55,25,true,null,'low');
-    expect(surface()).toBeUndefined();
+    const low = surface()!;
+    expect(low.defines.LOW_DETAIL).toBe(1);
+    expect(scene.getObjectByName('orbital-sky')!.children).toHaveLength(1);
+    let lowDisposals=0;
+    low.uniforms.weather.value.addEventListener('dispose',()=>lowDisposals++);
+    view.render(renderer,saved,0,.55,25,false,null,'low');
+    expect(low.uniforms.drift.value).toBe(0);
     expect(view.cameraState()).toEqual(camera);
     expect(disposals).toBe(1);
     view.dispose();
     expect(disposals).toBe(1);
     expect(vaultDisposals).toBe(1);
+    expect(lowDisposals).toBe(1);
     expect(JSON.stringify(saved)).toEqual(original);
   } finally { view.dispose(); }
 });

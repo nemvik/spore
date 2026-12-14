@@ -70,30 +70,43 @@ const surfaceFragment = /* glsl */ `
     // Oblique projections avoid a hard longitude seam at either pole.
     vec2 uv = vec2(p.x+.43*p.z,p.y-.57*p.z)+origin;
     float grain = texture2D(weather,uv*2.7).r;
-    float rock = texture2D(weather,p.zy*1.7 + uv*.74 + grain*.045).r;
+    #ifdef LOW_DETAIL
+      float rock = grain;
+    #else
+      float rock = texture2D(weather,p.zy*1.7 + uv*.74 + grain*.045).r;
+    #endif
     float detail = (.6*grain+.4*rock)-.5;
     // Keep the original atlas / live climate vertex palette. Only blue water
     // receives wave sparkle; barren blue-grey ice is not a liquid ocean.
     float sea = wet * smoothstep(.015,.105,biome.b-biome.g + detail*.14);
     vec3 base = biome * (1. + detail * 1.65 + (rock-.5)*.8);
     base *= mix(vec3(.87,1.06,.82), vec3(.12,.59,.99), sea);
-    vec2 air = vec2(uv.x+.34*uv.y,uv.y*1.56) + vec2(drift,.09*p.x*p.y);
-    float warp = texture2D(weather,air*.55).r;
-    air += vec2(warp,-warp)*.095;
-    float cloud = texture2D(weather,air).r*.74 + texture2D(weather,air*3.1).r*.26;
-    #ifdef HIGH_DETAIL
-      cloud += (texture2D(weather,air*8.2).r-.5)*.16;
+    // Low: two samples total, static weather, no relief derivatives or glint.
+    #ifdef LOW_DETAIL
+      float cloud = texture2D(weather,vec2(uv.x+.34*uv.y,uv.y*1.56)+grain*.073).r;
+    #else
+      vec2 air = vec2(uv.x+.34*uv.y,uv.y*1.56) + vec2(drift,.09*p.x*p.y);
+      float warp = texture2D(weather,air*.55).r;
+      air += vec2(warp,-warp)*.095;
+      float cloud = texture2D(weather,air).r*.74 + texture2D(weather,air*3.1).r*.26;
+      #ifdef HIGH_DETAIL
+        cloud += (texture2D(weather,air*8.2).r-.5)*.16;
+      #endif
     #endif
     cloud = smoothstep(.485,.698,cloud) * min(1.,density*1.45);
     vec3 noon = vec3(1.,.95,.79) * (1.38 * max(incidence,0.) + .19);
-    // Gradient of the same height field: copper sun catches raised coastal ridges.
-    vec2 ridgeGrad = vec2(dFdx(detail),dFdy(detail)) / max(.002,length(fwidth(uv)));
-    base *= 1. + clamp(dot(ridgeGrad,vec2(-.024,-.014)),-.36,.55)*(1.-sea);
+    #ifndef LOW_DETAIL
+      // Gradient of the same height field: copper sun catches raised coastal ridges.
+      vec2 ridgeGrad = vec2(dFdx(detail),dFdy(detail)) / max(.002,length(fwidth(uv)));
+      base *= 1. + clamp(dot(ridgeGrad,vec2(-.024,-.014)),-.36,.55)*(1.-sea);
+    #endif
     vec3 color = base * mix(vec3(.029,.049,.12),noon,day);
     color += vec3(.003,.006,.02) * (1.-day);
-    float specular = max(0.,dot(n,normalize(lightDir+v)));
-    color += sea * day * (1.+detail*2.) * vec3(1.,.87,.64) *
-      (.25 * pow(specular,24.) + 1.5 * pow(specular,182.));
+    #ifndef LOW_DETAIL
+      float specular = max(0.,dot(n,normalize(lightDir+v)));
+      color += sea * day * (1.+detail*2.) * vec3(1.,.87,.64) *
+        (.25 * pow(specular,24.) + 1.5 * pow(specular,182.));
+    #endif
     color += vec3(.07,.55,.44)*sea*(1.-sea)*max(0.,incidence)*2.7;
     vec3 cloudLight = mix(vec3(.020,.036,.078),noon,day) + vec3(.58,.14,.035)*sunset;
     color = mix(color,cloudLight,cloud*.92);
@@ -157,7 +170,8 @@ function starField(seed: number, quality: Settings['quality']) {
 
 export class OrbitalLight {
   readonly sky = new THREE.Group();
-  private map: THREE.DataTexture | null = null;
+  private readonly map: THREE.DataTexture;
+  private readonly low: boolean;
   private vault: THREE.DataTexture | null = null;
   private density = {value:1};
   private wet = {value:1};
@@ -167,23 +181,11 @@ export class OrbitalLight {
   constructor(globe: THREE.Group, system: StarSystem, quality: Settings['quality']) {
     this.sky.name = 'orbital-sky';
     this.sky.add(starField(system.seed,quality));
-    if (quality === 'low') return;
+
+    this.low = quality === 'low';
     this.map = weatherMap();
     const weather = {value:this.map}, lightDir = {value:solarDirection}, origin = {value:grain(system.seed)};
-    this.vault = skyVault(tile!);
-    // Raw display-space RGB; only one bilinear lookup and no weather math.
-    const panorama = new THREE.Mesh(new THREE.SphereGeometry(640,64,32),new THREE.ShaderMaterial({
-      uniforms:{vault:{value:this.vault}}, side:THREE.BackSide, depthWrite:false,
-      vertexShader:`
-        varying vec2 tex;
-        void main(){ tex=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-      fragmentShader:`
-        varying vec2 tex;
-        uniform sampler2D vault;
-        void main(){ gl_FragColor=texture2D(vault,tex); }`
-    }));
-    panorama.renderOrder = 2; // fill only sky left uncovered by opaque land
-    this.sky.add(panorama,corona());
+    if (!this.low) this.addVault();
     const shell = globe.children.at(-1) as THREE.Mesh<THREE.SphereGeometry,THREE.MeshBasicMaterial>;
     shell.scale.setScalar(1.023);
     shell.material.side = THREE.BackSide; shell.material.blending = THREE.AdditiveBlending;
@@ -193,7 +195,7 @@ export class OrbitalLight {
     };
     const surface = new THREE.ShaderMaterial({
       vertexColors:true, vertexShader:worldVertex, fragmentShader:surfaceFragment,
-      defines:quality === 'high' ? {HIGH_DETAIL:1} : {},
+      defines:quality === 'high' ? {HIGH_DETAIL:1} : this.low ? {LOW_DETAIL:1} : {},
       uniforms:{weather,origin,lightDir,density:this.density,drift:this.drift,wet:this.wet}
     });
     for (const layer of globe.children) {
@@ -208,8 +210,25 @@ export class OrbitalLight {
     }
   }
 
+  private addVault() {
+    this.vault = skyVault(tile!);
+    // Raw display-space RGB; only one bilinear lookup and no weather math.
+    const panorama = new THREE.Mesh(new THREE.SphereGeometry(640,64,32),new THREE.ShaderMaterial({
+      uniforms:{vault:{value:this.vault}}, side:THREE.BackSide, depthWrite:false,
+      vertexShader:`
+        varying vec2 tex;
+        void main(){ tex=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+      fragmentShader:`
+        varying vec2 tex;
+        uniform sampler2D vault;
+        void main(){ gl_FragColor=texture2D(vault,tex); }`
+    }));
+    panorama.renderOrder = 2; // fill only sky left uncovered by opaque land
+    this.sky.add(panorama,corona());
+  }
+
   // The planet owns this texture; its surface borrows it without another upload.
-  get terrainMap() { return this.map; }
+  get terrainMap() { return this.low ? null : this.map; }
 
   /** Flight-only finishes. Keep editor geometry, part transforms and paid colors. */
   finishShip(ship: THREE.Group) {
@@ -217,7 +236,7 @@ export class OrbitalLight {
       if (!(node instanceof THREE.Mesh)) return;
       if (node.userData.exhaust) {
         this.plumes.push(node);
-        if (!this.map) return;
+        if (this.low) return;
         node.material.dispose();
         node.material = new THREE.ShaderMaterial({
           transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
@@ -250,7 +269,7 @@ export class OrbitalLight {
         }
       }
     });
-    if (this.map) for (const plume of this.plumes) {
+    if (!this.low) for (const plume of this.plumes) {
       const halo=engineHalo();
       halo.position.y=-.42;
       plume.add(halo);
@@ -259,10 +278,10 @@ export class OrbitalLight {
 
   update(time: number, reducedMotion: boolean, system: StarSystem, climate?: ForeignPlanet) {
     // At 20 tiles all three cloud frequencies repeat, without a weather jump.
-    this.drift.value = reducedMotion ? 0 : (time * .0014) % 20;
+    this.drift.value = reducedMotion || this.low ? 0 : (time * .0014) % 20;
     // animateShip scales the cone about its center. Pin its base to the nozzle.
     for (const plume of this.plumes) {
-      plume.scale.y *= this.map ? 2.15 : 1;
+      plume.scale.y *= this.low ? 1 : 2.15;
       plume.position.z = .55 + .65 * plume.scale.y;
     }
     this.density.value = system.index === 0 ? .9 : THREE.MathUtils.clamp((climate?.atmosphere ?? system.atmosphere)+.8,0,1);
@@ -270,5 +289,5 @@ export class OrbitalLight {
   }
 
   // disposeObject handles geometries/materials, but never shared texture uniforms.
-  dispose() { this.map?.dispose(); this.vault?.dispose(); }
+  dispose() { this.map.dispose(); this.vault?.dispose(); }
 }

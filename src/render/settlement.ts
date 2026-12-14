@@ -1,4 +1,5 @@
 import { lodgeCarving } from './civic-craft';
+import { lodgeClearing } from './civic-meadow';
 import { CommandRoute } from './command-route';
 import { commandRing, drapeOverlay, wovenFlag, canopyGeometry, lodgeShadow, type Detail } from './command-style';
 import { neighbourProfile } from '../game/tribe-roster';
@@ -267,12 +268,16 @@ export class SettlementPresentation {
 
   private updateBuilding(state: GameState, hut: TribeBuilding, time: number, quality: Detail): void {
     const industrial=state.stage>=4, simple=quality==='low';
-    const key = `${hut.kind}:${hut.tool ?? ''}:${industrial}:${simple}`;
+    const huts=state.tribe?.version===2?state.tribe.huts:[];
+    const home=!simple && huts[0]===hut;
+    const layout=home ? state.seed+':'+huts.map(h=>h.pos.x+','+h.pos.z).join(';') : '';
+    const key = `${hut.kind}:${hut.tool ?? ''}:${industrial}:${simple}:${layout}`;
     let view = this.buildings.get(hut.id);
     if (view?.key !== key) {
       // The physical camp survives era changes; replace only its visual shell.
       if(view){ disposeObject(view.group); view.group.clear(); }
       const building = lodge(hut.kind, hut.tool, industrial, simple,view?.group);
+      if(home)building.group.add(lodgeClearing(state.seed,state.world.stage,hut.pos,huts));
       building.group.name = `tribe-hut-${hut.id}`; if(!view)this.group.add(building.group);
       view = { ...building, shade: lodgeShadow(building.group, industrial), progress: bar(building.group, 2.6, COLORS.food, 2.4), health: bar(building.group, 2.6, COLORS.hostile, 2.75), key }; this.buildings.set(hut.id, view);
     }

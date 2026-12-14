@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { fiveTribes } from './fixtures/five-tribes';
 import { issueTribeOrder, stopTribeUnits } from '../src/game/tribe';
@@ -10,6 +10,9 @@ import { SettlementPresentation } from '../src/render/settlement';
 import { FleetPresentation } from '../src/render/fleet';
 import { CITY_BUILDINGS, type CityBuildingKind } from '../src/game/city-economy';
 import { civicArchetype } from '../src/render/civic-craft';
+import { loamMaterial, meadow } from '../src/render/civic-meadow';
+import { activeField } from '../src/game/planet-travel';
+import { planetAtlas } from '../src/game/planet-geography';
 import { disposeObject } from '../src/render/organism';
 
 it('stores groups outside saves, recalls only living members and does not inherit them in a new run', () => {
@@ -75,4 +78,30 @@ it('keeps new civic silhouettes inside the original collision footprints with a 
     expect(model.children.length).toBe(0);
     disposeObject(model);
   }
+});
+
+it('keeps grass roots away from roads and lots, and frees the only terrain texture on exit', () => {
+  const s=parseGame(readFileSync('tests/fixtures/geography/sp-009c-buildings.save.json','utf8'));
+  const cell=planetAtlas(s.homePlanet!)!.cells[activeField(s)!.cellId];
+  const before=JSON.stringify(s);
+  const grass=meadow(cell,s.seed,{x:0,z:0},[{x:0,z:0,radius:5}],
+    [{x:-30,z:0,dx:1,dz:0,length:60,width:2}],true);
+  const vertices=grass.geometry.getAttribute('position');
+  let nearest=Infinity, roadside=Infinity;
+  for(let i=0;i<vertices.count;i+=3){
+    const x=vertices.getX(i),z=vertices.getZ(i);
+    nearest=Math.min(nearest,Math.hypot(x,z));
+    if(Math.abs(x)<29)roadside=Math.min(roadside,Math.abs(z));
+  }
+  expect(Number.isFinite(nearest+roadside)).toBe(true);
+  expect(nearest).toBeGreaterThan(5);
+  expect(roadside).toBeGreaterThan(2);
+  expect(vertices.count/3).toBeLessThan(10000);
+  expect(JSON.stringify(s)).toBe(before);
+  disposeObject(grass);
+  const simple=loamMaterial(true), full=loamMaterial(false);
+  expect(simple.map).toBeNull();
+  const dispose=vi.spyOn(full.map!,'dispose');
+  simple.dispose(); full.dispose();
+  expect(dispose).toHaveBeenCalledTimes(1);
 });
