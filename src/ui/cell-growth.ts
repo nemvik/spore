@@ -1,20 +1,47 @@
-import { activeCell, CELL_THRESHOLDS, cellTier, cellOpeningReady } from '../game/cell-growth';
+import { activeCell, CELL_THRESHOLDS, cellTier, cellOpeningReady, cellSiteTarget } from '../game/cell-growth';
 import { journeyRequirements } from '../game/journey';
 import { getAdaptation } from '../game/adaptation-catalog';
 import { targetLocation } from './journey-guide';
-import type { GameState } from '../game/types';
+import type { GameState, Vec3 } from '../game/types';
+
+// A legal cell body can have a default diet but no mouth to take a bite.
+export function needsCellMouth(s: GameState, body = s.player.genome) {
+  const cell = activeCell(s);
+  return !!cell && cell.nutrition < CELL_THRESHOLDS[3] && !body.parts.some(p => getAdaptation(p.kind).category === 'feeding');
+}
 
 export function cellGuide(s: GameState) {
-  const cell=activeCell(s);if(!cell)return null;
-  const tier=cellTier(s),unused=cell.parts.find(p=>p.usedGeneration===null),site=cell.sites.map((site,i)=>({...site,requiredTier:i+1})).find(site=>!site.collected),home=s.world.landmarks.find(l=>l.kind==='nest')!;
-  const progress=`Růst ${tier} / 3 · ${cell.nutrition} / ${CELL_THRESHOLDS[Math.min(3,tier+1)]} soust`;
-  if(cellOpeningReady(s)||journeyRequirements(s).every(r=>r.met)){const gate=s.world.landmarks.find(l=>l.kind==='gate')!;return {title:'Útes je otevřený',step:progress,instruction:'Doplavej k severnímu odtoku ◇ a stiskni G. Další schránky a porosty jsou dobrovolné.',target:gate.pos,location:targetLocation(s.player.pos,gate.pos),done:'Růst a první přestavba jsou hotové.'};}
-  if(unused&&!cell.parts.some(p=>p.usedGeneration!==null))return {title:'Přestav se',step:progress,instruction:`Objeveno: ${getAdaptation(unused.part).name}. Vrať se do kolébky ◇, otevři Tab a přidej část. DNA platí stavbu, objev zůstává.`,target:home.pos,location:targetLocation(s.player.pos,home.pos),done:'Potvrzením přestavby začne další generace.'};
-  if(site&&tier>=site.requiredTier&&!cell.parts.some(p=>p.usedGeneration!==null))return {title:'Objev část',step:progress,instruction:'Doplavej k zářící schránce ✧. Zblízka stiskni T a odhal novou část.',target:site.pos,location:targetLocation(s.player.pos,site.pos),done:'Objev se dědí do dalších etap.'};
-  if(tier<3)return {title:'Sním → vyrostu',step:progress,instruction:`WASD · plav. Mezerník · jez malé řasy nebo detrit. ${tier===0?'Dvě sousta zvětší tělo i rozhled.':'Větší tělo zvládá i velká sousta.'}`,target:null,location:'✧ schránky · ◇ kolébka a editor',done:'Pak prozkoumej ✧ a přestav se v kolébce (Tab).'};
-  return {title:'První přestavba',step:progress,instruction:'V kolébce otevři Tab a přidej objevenou část. Zvol její dědictví pro útes; současné tělo půjde měnit dál.',target:home.pos,location:targetLocation(s.player.pos,home.pos),done:'Stačí jedna přestavba s objevenou částí.'};
+  const cell = activeCell(s);
+  if (!cell) return null;
+  const tier = cellTier(s);
+  const step = `Růst ${tier} / 3 · ${cell.nutrition} / ${CELL_THRESHOLDS[Math.min(3, tier + 1)]} soust`;
+  const goal = (phase: 'feed' | 'tend' | 'editor' | 'mouth' | 'gate', title: string, instruction: string, target: Vec3 | null, done: string) => ({
+    phase, title, step, instruction, target, location: target ? targetLocation(s.player.pos, target) : '', done,
+  });
+  if (cellOpeningReady(s) || journeyRequirements(s).every(r => r.met)) {
+    const gate = s.world.landmarks.find(l => l.kind === 'gate')!;
+    return goal('gate', 'Útes je otevřený', 'Doplavej k severnímu odtoku △ a stiskni G.', gate.pos, 'Další schránky a porosty jsou dobrovolné.');
+  }
+  if (needsCellMouth(s)) {
+    const home = s.world.landmarks.find(l => l.kind === 'nest')!;
+    return goal('mouth', 'Přidej ústa', 'U kolébky otevři editor klávesou Tab a v části Potrava přidej filtrační věnec.', home.pos, 'Pak můžeš znovu jíst a růst.');
+  }
+  const rebuilt = cell.parts.some(p => p.usedGeneration !== null);
+  if (!rebuilt) {
+    const unused = cell.parts[0];
+    if (unused) {
+      const home = s.world.landmarks.find(l => l.kind === 'nest')!;
+      return goal('editor', 'Přestav se', `U kolébky ◇ otevři editor klávesou Tab. Přidej novou část „${getAdaptation(unused.part).name}“.`, home.pos, 'Potvrď novou generaci. Objev ti zůstane i po změně těla.');
+    }
+    const nearest = cellSiteTarget(s);
+    const site = nearest && tier >= nearest.requiredTier ? nearest : cell.sites.find((site, i) => !site.collected && i < tier);
+    if (site) return goal('tend', 'Objev část', 'Připlav ke schránce ✧ a stiskni T.', site.pos, 'Uvnitř najdeš část pro své tělo.');
+  }
+  return goal('feed', 'Sním → vyrostu', 'Plav klávesami WASD nebo šipkami. U potravy podrž mezerník.', null,
+    rebuilt ? 'Po sedmi soustech se otevře cesta k útesu.' : 'Po dvou soustech vyrosteš a otevřeš první schránku.');
 }
-export function cellHud(s:GameState) {
-  const guide=cellGuide(s);if(!guide)return null;
-  return `<p class="tiny">${guide.step}</p><p>${guide.instruction}</p><p class="tiny">${guide.location}</p><p class="tiny">${guide.done}</p>`;
+
+export function cellHud(s: GameState, guide = cellGuide(s)) {
+  if (!guide) return null;
+  return `<p class="tiny">${guide.step}</p><p>${guide.instruction}</p>${guide.location ? `<p class="tiny">${guide.location}</p>` : ''}<p class="tiny">${guide.done}</p>`;
 }

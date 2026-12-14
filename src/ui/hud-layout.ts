@@ -10,7 +10,7 @@ const PANEL_DEFAULTS = {
 } as const;
 type PanelId = keyof typeof PANEL_DEFAULTS;
 type TextScale = typeof TEXT_SCALES[number];
-type Preferences = { textScale: TextScale; panels: Partial<Record<PanelId, boolean>> };
+type Preferences = { textScale: TextScale; panels: Partial<Record<PanelId, boolean>>; cellGuide?: boolean };
 
 const isPanel = (id: string): id is PanelId => Object.hasOwn(PANEL_DEFAULTS, id);
 const escape = (value: string) => value.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -29,6 +29,7 @@ export class HudLayout {
     try {
       const raw = JSON.parse(storage.getItem(STORAGE_KEY) ?? '{}');
       if (TEXT_SCALES.includes(raw?.textScale)) this.preferences.textScale = raw.textScale;
+      if (typeof raw?.cellGuide === 'boolean') this.preferences.cellGuide = raw.cellGuide;
       for (const [id, value] of Object.entries(raw?.panels ?? {})) {
         if (isPanel(id) && typeof value === 'boolean') this.preferences.panels[id] = value;
       }
@@ -65,6 +66,13 @@ export class HudLayout {
   setTextScale(value: number): void {
     if (!TEXT_SCALES.includes(value as TextScale)) return;
     this.preferences.textScale = value as TextScale;
+    this.save();
+  }
+
+  get cellGuideEnabled(): boolean { return this.preferences.cellGuide ?? true; }
+
+  toggleCellGuide(): void {
+    this.preferences.cellGuide = !this.cellGuideEnabled;
     this.save();
   }
 

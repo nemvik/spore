@@ -28,18 +28,26 @@ pnpm preview
 
 Build vznikne v `dist/`. Hru servíruj přes HTTP; neotvírej `index.html` pomocí `file://`. Tyto příkazy nic nepublikují.
 
+## První kroky v mikrosvětě
+
+Uprostřed obrazovky najdi popisek **Tvoje buňka**. Plav ke **zlatému kroužku** pomocí kláves zvýrazněných dole. Když otočíš kameru, klávesy se přizpůsobí a k cíli mimo záběr tě navede šipka.
+
+Až bude jídlo na dosah, podrž **mezerník**. Po dvou soustech tě průvodce dovede ke schránce (**T**) a do kolébky (**Tab**). V editoru přidej zvýrazněnou část a potvrď generaci. Po celkem sedmi soustech můžeš do útesů severním odtokem (**G**).
+
+Volba **Celé rozhraní** zobrazí mapu, statistiky a všechny akce. Tlačítkem **Průvodce** se vrátíš k jednomu kroku. Prohlížeč si volbu pamatuje. Po načtení hry průvodce pokračuje podle stavu buňky a při vstupu do útesů skončí. Klávesové zkratky fungují v obou režimech. **F1** otevře nápovědu.
+
 ## Cesta linie
 
 | Etapa | Prostředí a úkol |
 | --- | --- |
-| **Mikrosvět** | Rozděl pastvu zahrady, zachyť kolonii ve víru a přenes soumrakovou kulturu do odtoku. Nové porosty mění skutečné cesty konzumentů a živé proudy. |
+| **Mikrosvět** | Najez se a použij objevenou část v nové generaci. Můžeš také rozdělit pastvu zahrady, zachytit kolonii ve víru a přenést soumrakovou kulturu do odtoku. |
 | **Útesy a mělčiny** | Zajisti bezpečnou pastvu mezi korály, uvolni baldachýn a vyber horní či chráněnou boční oporu. Boční živá pastva částečně čistí hluboký přítok, horní vytváří výstupní proud. Otevřený filtr chrání před plynem za cenu rychlosti a energie; vzdušné tělo nese vlastní dech, ale nechrání kulturu. Výška, kryty a vztlak mění vhodnou trasu. Pro souš potřebuješ vzdušné komory a končetiny. |
 | **Pobřeží a souš** | Přílivové sady, Jantarové terasy a Zahrada posledního deště. Hlídej vláhu a dokonči obnovu, potravní řetězec nebo symbiotickou migraci. |
 | **Kmen** | Řiď potomky a zděděné symbionty, dopravuj potravu, stav chýše a dílny, vybav čtyři nástroje a sjednoť tři sousední osady. |
 | **Stroje** | Sestav vlastní tanky a letouny, zajisti jantar a obnovou, bojem nebo diplomacií ovládni tři regiony. |
 | **Terraformace** | Přímo řiď pracovní stroje, uprav teplotu a vláhu a založ tři skutečně živé potravní řetězce. Planeta musí udržet T3 i po vypnutí nástrojů. |
 
-Nová chuť, poznané místo a skutečná změna ekologického vztahu přinášejí DNA jednou. Další jídlo udržuje tělo a partnery, ale nezvyšuje nekonečně evoluční rozpočet. Panel vpravo ukazuje konkrétní další krok, tlačítko, směr a vzdálenost k cíli i podmínku dokončení. Zlatý kroužek na mapě označuje aktuální cíl. Deník nabízí příběh a alternativní postupy. U prvního porostu T nejprve prozkoumá místo, další T odebere kulturu a T u kořenového kruhu ji zasadí; běžné sousto ani samotná výsadba automaticky nedokončí návštěvu závojníka.
+Nová chuť, poznané místo a skutečná změna ekologického vztahu přinášejí DNA jednou. Další jídlo udržuje tělo a partnery, ale nezvyšuje nekonečně evoluční rozpočet. V plném rozhraní ukazuje panel vpravo konkrétní další krok, tlačítko, směr a vzdálenost k cíli i podmínku dokončení. Zlatý kroužek na mapě označuje aktuální cíl. Deník nabízí příběh a alternativní postupy. U prvního porostu T nejprve prozkoumá místo, další T odebere kulturu a T u kořenového kruhu ji zasadí; běžné sousto ani samotná výsadba automaticky nedokončí návštěvu závojníka.
 
 V mikrosvětě a útesu po vytvoření obyvatelného výstupu vyhledej severní proud označený na kompasu a použij **G**. Genom, symbionti a historie linie pokračují do další etapy. Úplný průchod všemi šesti etapami od normální Nové linie po planetární finále byl ověřen běžnými vstupy bez importu či zrychlení času: **15 min 59,35 s simulace**, pět generací, 92 jídel a žádný lov. Šlo o asistované hraní se znalostí pravidel, nikoli první lidský playtest. Návrhových 20–30 minut na etapu ani starších 45–90 minut tím není doloženo. [Aktuální report](BENCHMARK_REPORT.md) odděluje skutečný průchod, připravené scénáře a poslední izolované opravy. Historická v14 zůstává [reprodukovatelnou baseline](evidence/reef-body/v14-baseline/README.md); [srovnání v14–v15c](evidence/reef-body/REEF_COMPARISON.md) zachycuje dřívější útesové varianty.
 

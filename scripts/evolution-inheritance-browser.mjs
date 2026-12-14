@@ -52,7 +52,36 @@ async function eatUntil(nutrition){
  throw new Error('Food did not advance growth');
 }
 async function discover(index){const site=(await read()).cellGrowth.sites[index];await walkTo(site.pos,3.5);await page.waitForTimeout(500);await page.keyboard.press('t');await page.waitForTimeout(250);assert.ok((await read()).cellGrowth.parts.some(p=>p.part===site.part));}
-async function rebuild(part){await walkTo({x:0,z:0},4);await page.keyboard.press('Tab');assert.equal((await read()).mode,'editor');await action('category:all');await action('add:'+part);await action('cell-adaptation:'+part);await action('remove');assert.equal(await page.locator('[data-action^="cell-adaptation:"][aria-pressed="true"]').count(),0);await action('undo');await action('cell-adaptation:'+part);await page.screenshot({path:path.join(out,'editor-choice.png')});assert.ok((await read()).editor.draft.parts.some(p=>p.kind===part));await action('confirm-editor');assert.equal((await read()).mode,'game');}
+async function rebuild(part) {
+  await walkTo({ x: 0, z: 0 }, 4);
+  await page.keyboard.press('Tab');
+  assert.equal((await read()).mode, 'editor');
+  const suggestion = page.locator('.cell-suggestion');
+  assert.equal(await suggestion.getAttribute('data-action'), 'add:' + part);
+  await action('category:all');
+  await suggestion.click();
+  assert.equal(await suggestion.getAttribute('data-action'), 'confirm-editor');
+
+  const name = page.locator('input[data-genome="name"]');
+  const original = await name.inputValue();
+  await name.fill('');
+  await page.locator('.cell-suggestion[data-action="undo"]').waitFor();
+  assert.ok(await page.locator('[data-action="confirm-editor"]').isDisabled());
+  await name.fill(original);
+  await page.locator('.cell-suggestion[data-action="confirm-editor"]').waitFor();
+
+  await action('cell-adaptation:' + part);
+  await action('remove');
+  assert.equal(await page.locator('[data-action^="cell-adaptation:"][aria-pressed="true"]').count(), 0);
+  assert.equal(await suggestion.getAttribute('data-action'), 'add:' + part);
+  await action('undo');
+  await action('cell-adaptation:' + part);
+  await page.screenshot({ path: path.join(out, 'editor-choice.png') });
+  assert.ok((await read()).editor.draft.parts.some(p => p.kind === part));
+  assert.equal(await suggestion.getAttribute('data-action'), 'confirm-editor');
+  await suggestion.click();
+  assert.equal((await read()).mode, 'game');
+}
 async function exportSave(name){await release();await page.keyboard.press('Escape');await action('saves');const download=page.waitForEvent('download');await action('export');const file=path.join(out,name+'.save.json');await(await download).saveAs(file);return file;}
 
 const report={branch,provenance:'New lineage via public UI; native RAF, keyboard and clicks only. No fixtures, state writes or advanceTime. Bot timing is not human acceptance.',results,milestones,errors};
@@ -65,6 +94,8 @@ try {
  await walkTo(s.world.landmarks.find(l=>l.kind==='gate').pos,6);
  const ready=await exportSave('cell-ready');await action('close');
  await page.keyboard.press('g');await page.waitForTimeout(200);s=await read();assert.equal(s.stage,1);
+ assert.equal(s.cellPrompt,null);
+ assert.ok(await page.locator('.actions').isVisible());
  results.push({name:'Fresh growth, discovery, explicit choice, paid body, and reef transition',tick:s.tick,seconds:s.tick/60});
  // Remove the organ through the ordinary reef editor: history is separate from the body.
  await walkTo({x:0,z:0},4);await page.keyboard.press('Tab');s=await read();

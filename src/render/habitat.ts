@@ -756,7 +756,7 @@ const matrix = new THREE.Matrix4();
 const faded = new THREE.Color(0x514f43);
 const newOasisGreen = new THREE.Color(0x9fc685);
 
-export function updateHabitat(group: THREE.Group, world: World, time: number, climate?: ClimateView): void {
+export function updateHabitat(group: THREE.Group, world: World, time: number, climate?: ClimateView, guidedCell = false): void {
   const data = group.userData.habitat as HabitatData | undefined;
   if (!data) return;
   const drought = world.stage === 2 ? unit(climate?.drought) : 0;
@@ -804,6 +804,8 @@ export function updateHabitat(group: THREE.Group, world: World, time: number, cl
   }
   for (const record of data.landmarks) {
     const current = world.landmarks.find(item => item.id === record.id);
+    // At birth the floating nest diamond would sit directly on top of the first meal.
+    if (record.kind === 'nest') record.heart.visible = !guidedCell;
     if (current && record.kind === 'nest') record.node.position.set(current.pos.x, world.stage === 0 ? current.pos.y - .4 : terrainHeight(current.pos.x, current.pos.z, world.stage), current.pos.z);
     const liveSpring = world.stage === 2 && record.kind === 'spring' ? climate?.springs.find(item => item.id === record.id) : undefined;
     const charge = liveSpring?.support ?? THREE.MathUtils.clamp((current?.charge ?? 0) / (record.kind === 'spring' ? 10 : 1), 0, 1);

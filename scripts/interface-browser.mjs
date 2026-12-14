@@ -53,6 +53,24 @@ try {
   await page.goto(`${base}/?test=1`);
   await action('new');
   assert.ok(await page.locator('#world').isVisible());
+  const guide = page.locator('.cell-pointer');
+  await guide.locator('span').waitFor({ state: 'visible' });
+  assert.match(await guide.innerText(), /Potrava/);
+  assert.equal(await page.locator('.swim-keys .suggested').innerText(), 'W');
+  for (const selector of ['.actions', '.compass', '#interaction', '#toast', '.biome-title']) {
+    assert.ok(await page.locator(selector).isHidden(), selector);
+  }
+  assert.equal(await guide.evaluate(el => getComputedStyle(el, '::after').animationName), 'none');
+  await action('cell-guide');
+  assert.ok(await page.locator('.actions').isVisible());
+  assert.ok(await page.locator('.compass').isVisible());
+  await reachable(page.locator('.actions [data-action="editor"]'));
+  await page.keyboard.press('Escape');
+  await action('close');
+  assert.ok(await page.locator('.actions').isVisible());
+  await action('cell-guide');
+  assert.ok(await guide.locator('span').isVisible());
+  checks.push('First swim: one highlighted food and swim key, reduced motion, reversible full HUD, pause persistence');
   assert.equal(await panel('organism-vitals').count(), 1, 'Vitals can be collapsed');
   const initialFont = await page.locator('#objective-next').evaluate(el => parseFloat(getComputedStyle(el.querySelector('p')).fontSize));
   assert.ok(await page.locator('#objective-next').isVisible());
@@ -64,8 +82,12 @@ try {
   assert.equal(await page.locator(':focus').evaluate(el => el.parentElement.dataset.hudPanel), 'objective-details', 'Tab navigates the HUD without opening the editor');
   await page.keyboard.press('F6');
   assert.equal(await page.locator(':focus').getAttribute('id'), 'world', 'F6 returns focus to the world');
+  const detailsToggle = panel('objective-details').locator(':scope > summary');
+  const foldedPosition = await detailsToggle.boundingBox();
   await toggle(panel('objective-details'), true, true);
   assert.ok(await page.locator('#requirements').isVisible());
+  assert.deepEqual(await detailsToggle.boundingBox(), foldedPosition, 'Expanding details keeps the next action in place');
+  await reachable(panel('objective-details').locator('[data-action="journal"]'));
   await toggle(panel('objective-details'), false, true);
   await toggle(panel('organism-vitals'), false, true);
   assert.equal(await page.locator('#health-wrap').isVisible(), false);
@@ -86,6 +108,22 @@ try {
   await toggle(panel('organism-vitals'), true);
   checks.push('New lineage: compact goal, keyboard disclosure, collapse, font scaling, pause and reload persistence');
   console.log(checks.at(-1));
+
+  // Looking back puts the first meal behind the enlarged prompt. Its arrow
+  // must still fit above the panel and the highlighted key must turn with us.
+  await page.setViewportSize({ width: 1024, height: 640 });
+  await page.mouse.move(812, 265);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(184, 265, { steps: 8 });
+  await page.mouse.up({ button: 'right' });
+  await page.waitForFunction(() => document.querySelector('.swim-keys .suggested')?.textContent === 'S');
+  await page.locator('.cell-pointer.edge span').waitFor({ state: 'visible' });
+  const objective = await panel('organism-objective').boundingBox();
+  for (const selector of ['span', 'svg']) {
+    const box = await guide.locator(selector).boundingBox();
+    assert.ok(box.y > 0 && box.y + box.height < objective.y, 'Target stays above the enlarged objective');
+  }
+  checks.push('Rotating the camera turns the movement cue and preserves the target at 130% text');
 
   for (const [file, ids, screenshot] of [
     ['tests/fixtures/evolution/spines-reef.save.json', ['organism-objective', 'organism-vitals'], 'reef-large'],

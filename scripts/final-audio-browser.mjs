@@ -46,6 +46,7 @@ try{
   const assets=await page.locator('script[type="module"][src]').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('src')));
   // Isolate effect lifecycle from the separately verified melodic score.
   await action('pause');await slider('ambience',0);await slider('effects',0);await action('close');await page.locator('#seed').fill('8675310');await action('new');
+  await action('cell-guide'); // Expose the full action bar before testing editor click sounds.
   const before=(await observed()).filter(e=>e.kind==='stop').length;await editor();assert.equal((await observed()).filter(e=>e.kind==='stop').length,before);await action('cancel-editor');checks.push('Actual editor click with effects0 schedules no effect');
   await action('pause');await slider('effects',.4);await action('close');const start=(await observed()).length;await editor();
   await page.waitForFunction(offset=>{const events=window.__audioEvidence.slice(offset),note=events.find(e=>e.kind==='stop');return note&&events.some(e=>e.kind==='ended'&&e.id===note.id);},start);
