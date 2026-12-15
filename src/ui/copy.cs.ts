@@ -123,6 +123,8 @@ export const COPY = {
   noSaves: "Žádná uložená linie. Začni nový život nebo importuj soubor.",
   export: "Export linie ↓",
   importFile: "Import souboru ↑",
+  backupLineage: "Stáhnout zálohu",
+  importStorageFull: "Na novou linii není místo nebo prohlížeč blokuje ukládání. Dosavadní pozice zůstaly beze změny. Tlačítkem ↓ si můžeš stáhnout zálohu. Po uvolnění místa zkus import znovu.",
   journalTitle: "Svět si pamatuje.",
   fieldInstruction: "V každé nice se alespoň jednou úspěšně nakrm, ulov tvora, navaž partnerství nebo vrať živiny pomocí T. Samotný průchod nestačí; první zdejší způsob života přinese 5 DNA.",
   restorationTitle: "01 · Obnova",

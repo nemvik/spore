@@ -4,6 +4,25 @@ import type { SaveSummary } from '../game/persistence';
 import { COPY } from './copy.cs';
 import { escapeHtml as esc } from './creature-library';
 
+/** A saved slot and the current, possibly unsaved game are separate exports. */
+export function saveMenuMarkup(saves: readonly SaveSummary[], playing: boolean): string {
+  const rows=saves.map(s=>{
+    const id=esc(s.id),name=esc(s.name),title=esc(COPY.saveSummary(CHAPTERS[s.stage].short,s.generation,s.seed));
+    return `<div class="save-row">
+      <div><strong>${name}</strong><span class="tiny">${title}</span></div>
+      <button class="primary" data-action="load:${id}">${COPY.continue}</button>
+      <button class="icon-btn" data-action="backup:${id}" title="${COPY.backupLineage}" aria-label="${COPY.backupLineage} · ${name} · ${title}">↓</button>
+      <button class="icon-btn" data-action="delete:${id}" title="${COPY.deleteLineage}" aria-label="${COPY.deleteLineage} · ${name} · ${title}">×</button>
+    </div>`;
+  }).join('');
+  return `<p>${COPY.savesIntro}</p>
+    <div class="row save-actions">
+      ${playing?`<button class="secondary" data-action="export">${COPY.export}</button>`:''}
+      <label class="secondary">${COPY.importFile}<input id="import-save" type="file" accept="application/json,.json"></label>
+    </div>
+    ${rows||`<p>${COPY.noSaves}</p>`}`;
+}
+
 /** Saved games have already been validated and ordered by loadGames. */
 export function mainMenuMarkup(saves: readonly SaveSummary[], brand: string, error = '', blocked = false): string {
   const latest = saves[0];

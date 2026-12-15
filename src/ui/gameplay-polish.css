@@ -1,4 +1,11 @@
 /* A quiet entry point: one continuation, one new lineage, optional creation libraries. */
+.modal .save-actions{flex-wrap:wrap;margin:0 0 16px}
+.save-actions label{position:relative;overflow:hidden}
+.save-actions label:focus-within{outline:2px solid var(--gold);outline-offset:3px}
+.save-actions input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.modal .save-row>div{min-width:0;overflow-wrap:anywhere}
+.modal .save-row button{flex:none}
+@media(max-width:540px){.modal .save-row{flex-wrap:wrap}.modal .save-row>div{flex-basis:100%}}
 .menu-refined{top:clamp(105px,17vh,180px);left:7vw;width:460px;max-width:46vw;max-height:calc(100dvh - 190px);overflow:auto;padding:0 12px 8px 2px;overscroll-behavior:contain}
 .menu-refined h1{font-size:clamp(calc(66px * var(--ui-text-scale, 1)),calc(8vw * var(--ui-text-scale, 1)),calc(110px * var(--ui-text-scale, 1)));margin:18px 0 20px}.menu-refined .intro{font-size:calc(25px * var(--ui-text-scale, 1));margin-bottom:17px}.menu-refined .description{font-size:calc(12px * var(--ui-text-scale, 1));line-height:1.65;margin-bottom:20px}
 .menu-continue{width:100%;margin-bottom:10px;min-height:91px;text-align:left;padding:15px 19px;gap:14px}.menu-continue>span:first-child{min-width:0}.menu-continue strong{display:block;font:calc(23px * var(--ui-text-scale, 1)) var(--serif);margin:5px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.menu-continue small{font-size:calc(10px * var(--ui-text-scale, 1));font-weight:400;opacity:.85}.menu-play-actions{display:flex;gap:9px}.menu-play-actions>.primary,.menu-play-actions>.secondary{flex:1;padding:12px 14px;font-size:calc(11px * var(--ui-text-scale, 1));gap:10px;line-height:1.4}
