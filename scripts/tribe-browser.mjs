@@ -50,9 +50,16 @@ try{
  for(const route of ['alliance','conquest']){
   let s=await enter();const ids=s.tribe.members.filter(u=>!u.species).map(u=>u.id);
   await capture(`${route}-entry`);
-  await clickWorld('member',ids[0]);await page.keyboard.press('Tab');assert.equal(await page.locator('.tribe-selection').evaluate(el=>el===document.activeElement),true);await page.keyboard.press('Tab');assert.equal(await page.locator('[data-action="tribe-stop"]').evaluate(el=>el===document.activeElement),true);assert.deepEqual((await read()).commandSelection.map(u=>u.id),[ids[0]]);
+  await clickWorld('member',ids[0]);
+  await page.keyboard.press('Tab');
+  assert.equal(await page.locator('#tribe-equipment').getAttribute('open'),'');
+  assert.equal(await page.locator('#tribe-equipment > summary').evaluate(el=>el===document.activeElement),true);
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await page.locator('[data-action="tribe-all"]').evaluate(el=>el===document.activeElement),true);
+  assert.deepEqual((await read()).commandSelection.map(u=>u.id),[ids[0]]);
   const points=await Promise.all(ids.map(id=>screen('member',id)));assert.ok(points.every(Boolean));
   await page.mouse.move(Math.min(...points.map(p=>p.x))-18,Math.min(...points.map(p=>p.y))-18);await page.mouse.down();await page.mouse.move(Math.max(...points.map(p=>p.x))+18,Math.max(...points.map(p=>p.y))+18,{steps:6});await page.mouse.up();await frames();assert.deepEqual((await read()).commandSelection.map(u=>u.id),ids);
+  assert.equal(await page.locator('#tribe-equipment').getAttribute('open'),null);
   await page.mouse.click(950,650,{button:'right'});await frames();assert.ok((await read()).tribe.members.filter(u=>ids.includes(u.id)).every(u=>u.orders[0]?.kind==='move'));await advance(6000);
   await select(ids);await gather(75);await capture(`${route}-gathered`);
   await build(route==='alliance'?'drum':'spear');await select(ids);await action(`tribe-equip:${route==='alliance'?'drum':'spear'}`);assert.ok((await read()).tribe.members.filter(u=>ids.includes(u.id)).every(u=>u.tool===(route==='alliance'?'drum':'spear')));

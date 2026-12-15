@@ -1,3 +1,70 @@
 .planet-status{gap:24px}.planet-vehicle,.planet-community{position:absolute;top:218px;bottom:136px;width:290px;padding:20px;overflow:auto;pointer-events:auto}.planet-vehicle{left:30px}.planet-community{right:30px;top:108px;width:310px}.planet-vehicle h3,.planet-community h3{font-size:calc(23px * var(--ui-text-scale, 1));margin:12px 0}.planet-vehicle .tiny,.planet-community .tiny,.planet-map .tiny{line-height:1.6}.planet-vehicle>.secondary{width:100%;margin:8px 0}.planet-atlas{width:160px;height:160px;display:block;margin:14px auto}.planet-atlas rect{fill:#254d49;stroke:#8abb9c55}.planet-atlas circle{fill:#d8b77e;stroke:#e3f2d0}.planet-atlas circle.alive{fill:#aaddac}.planet-atlas text{font:10px sans-serif;fill:#dce8bf}.planet-position{fill:#fff}.planet-base-actions,.planet-nursery-actions{display:grid;gap:5px}.planet-base-actions .secondary,.planet-nursery-actions .secondary{padding:8px;font-size:calc(10px * var(--ui-text-scale, 1))}.planet-biome-tabs{display:grid;gap:6px}.planet-biome-tabs>button{padding:8px;text-align:left;font-size:calc(11px * var(--ui-text-scale, 1));background:#24433f;border:1px solid #80948055}.planet-biome-tabs>button.active{border-color:var(--mint)}.planet-trophic{margin-top:17px;padding-top:14px;border-top:1px solid #bacdaf33}.planet-trophic>.secondary,.planet-community>.secondary{font-size:calc(10px * var(--ui-text-scale, 1));line-height:1.5;padding:8px;margin-top:6px;width:100%;text-align:left}.planet-life-row{display:flex;justify-content:space-between;gap:8px;font-size:calc(11px * var(--ui-text-scale, 1));margin:8px 0}.planet-life-row small,.planet-catalog small{display:block;font-size:calc(9px * var(--ui-text-scale, 1));opacity:.7;margin-top:4px}.planet-life-row>button{padding:0 7px;align-self:start;background:none}.planet-controls{display:flex;align-items:center;justify-content:space-around;gap:12px;font-size:calc(12px * var(--ui-text-scale, 1))}.planet-controls .secondary{padding:11px}.planet-map{position:absolute;top:218px;bottom:136px;left:350px;right:370px;display:grid;grid-template-columns:minmax(190px,1fr) minmax(180px,1fr);gap:22px;padding:24px;pointer-events:auto;overflow:auto;background:#14343bee}.planet-map h2{margin:14px 0 0;font-size:calc(29px * var(--ui-text-scale, 1))}.planet-map h3{font-size:calc(24px * var(--ui-text-scale, 1));line-height:1.2}.planet-climate{width:100%;max-width:350px;margin:20px auto;display:block}.planet-climate circle{fill:#8eb88c0d;stroke:#8fb59b88;stroke-width:1}.planet-climate path{stroke:#9fae8855;stroke-width:1;fill:none}.planet-climate text{font:9px sans-serif;fill:#d4deba}.planet-climate circle.planet-climate-point{fill:#f5d990;stroke:#ffffd0;stroke-width:2}.planet-catalog{max-height:340px;overflow:auto}.planet-catalog p{padding:10px 0;border-bottom:1px solid #9dab8b33;margin:0;font-size:calc(11px * var(--ui-text-scale, 1))}
 @media(max-width:1250px){.planet-vehicle{width:240px;left:18px;padding:15px}.planet-community{right:18px;width:270px;padding:15px}.planet-map{left:280px;right:307px;display:block;padding:18px}.planet-map>.planet-catalog{max-height:160px}.planet-climate{max-width:230px}.planet-controls{gap:5px}.planet-controls .secondary{font-size:calc(10px * var(--ui-text-scale, 1));padding:8px}.planet-status{gap:15px}}
 @media(max-height:780px){.planet-vehicle{top:180px;bottom:110px}.planet-community{top:88px;bottom:110px}.planet-map{top:180px;bottom:110px}.planet-atlas{width:110px;height:110px}.planet-vehicle h3,.planet-community h3{font-size:calc(20px * var(--ui-text-scale, 1))}.planet-map h2{font-size:calc(24px * var(--ui-text-scale, 1))}.planet-map{padding:18px}.planet-climate{margin:8px auto}}
+
+/* Keep the expedition, next action and living community in three lanes. */
+#ui[data-mode=game] .planet-status {
+  width:290px; gap:9px; justify-content:space-between; top:89px; left:30px;
+  padding:10px 15px;
+}
+.planet-status div {min-width:0}
+#ui[data-mode=game] .planet-status strong {line-height:1.04}
+#ui[data-mode=game] .planet-status .eyebrow {line-height:1.18}
+#ui[data-mode=game] .planet-map {top:102px; border-radius:16px}
+#ui[data-mode=game] .planet-map h2 {margin-top:5px}
+#ui[data-mode=game] .planet-map .planet-climate {margin:3px auto;max-height:206px}
+#ui[data-mode=game] .planet-map .tiny {margin:4px 0 11px}
+#ui[data-mode=game]:has(.planet-map) .space-dock:not([open]) {max-width:290px}
+#ui[data-mode=game][data-route=planet]>.path-panel {top:99px}
+.planet-community .planet-biome-tabs {grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.planet-community .planet-biome-tabs button {
+  display:flex;align-items:center;gap:6px;min-height:42px;padding:5px 7px;
+  line-height:1.13;border-radius:9px;background:#0d2b3c;
+  border:1px solid #cae4e53b;color:#cae2dd;
+}
+.planet-community .planet-biome-tabs button b {font-weight:550; color:#7fcaef}
+.planet-community .planet-biome-tabs button.active {color:#b4ffdf;background:#175054;border-color:#76ecdc}
+.planet-community .planet-trophic {margin-top:11px;padding-top:10px}
+.planet-community .planet-life-row {gap:4px;line-height:1.25}
+.planet-community .planet-life-row small {margin-top:3px}
+#ui[data-mode=game] :is(.planet-vehicle,.planet-community).hud-panel {padding:14px 17px;border-radius:16px}
+#ui[data-mode=game] .planet-vehicle.hud-panel {top:181px}
+#ui[data-mode=game] :is(.planet-vehicle,.planet-community) h3 {margin:9px 0}
+#ui[data-mode=game] .planet-vehicle .planet-atlas {width:118px;height:auto;margin:8px auto}
+#ui[data-mode=game] .planet-community>.secondary {font-size:calc(11px * var(--ui-text-scale,1))}
+#ui[data-mode=game] .planet-orders {padding:8px 15px; border-radius:15px}
+@media (max-width:1250px) {
+  #ui[data-mode=game] .planet-status {left:18px;width:240px;padding:10px 15px}
+  #ui[data-mode=game]:has(.planet-map) .space-dock:not([open]) {max-width:240px}
+  #ui[data-mode=game] .planet-status .eyebrow {letter-spacing:.08em}
+  #ui[data-mode=game] :is(.planet-vehicle,.planet-community).hud-panel {padding:11px 13px}
+}
+@media (max-height:680px) {
+  #ui[data-mode=game] .planet-status {padding-block:8px}
+  #ui[data-mode=game] .planet-vehicle.hud-panel {top:176px}
+  #ui[data-mode=game] .planet-orders {bottom:10px}
+}
+
+.vehicle-mini-map {
+  margin-block:10px;
+  padding-block:8px;
+  border-block:1px solid #76ecdc30;
+  font-size:calc(12px * var(--ui-text-scale,1));
+}
+.vehicle-mini-map summary {cursor:pointer;color:#abefdd}
+#ui .planet-vehicle[open] {
+  scrollbar-width:thin;
+  scrollbar-color:#618a8e #172d40;
+}
+#ui .planet-vehicle[open] .planet-base-actions {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:5px;
+}
+#ui .planet-vehicle .planet-base-actions .secondary {margin:0;padding:7px;line-height:1.25}
+#ui .planet-vehicle .planet-base-actions :last-child {grid-column:1/-1}
+@media (max-height:755px) {
+  #ui[data-mode=game] .planet-vehicle.hud-panel > .secondary {margin-block:4px;padding-block:9px}
+  #ui[data-mode=game] .planet-vehicle.hud-panel > .tiny {margin-block:5px}
+  #ui .planet-vehicle .tribe-roster {margin-top:5px}
+}

@@ -1,0 +1,61 @@
+#ui[data-mode=lens] { pointer-events:none; inset:0 }
+.lens-head,.lens-foot {position:absolute; left:3vw; right:3vw; color:#f8fbf6}
+.lens-head {top:28px;display:flex;justify-content:space-between;align-items:flex-start;gap:14px}
+.lens-head small {color:#b4faea; font:700 12px var(--sans);letter-spacing:.18em}
+.lens-head h2, .field-album h2 {margin:5px 0;font:500 clamp(24px,2.4vw,36px)/1.05 Georgia,serif;letter-spacing:-.03em}
+.lens-head p,.lens-foot p,.field-album p {font:500 14px/1.5 var(--sans);margin:2px 0 8px;overflow-wrap:anywhere}
+.lens-head > div {max-width:68vw; overflow-wrap:anywhere; text-shadow:0 2px 6px #031727}
+.viewfinder {position:absolute;inset:0;background:linear-gradient(#021521c9,transparent 26%,transparent 73%,#021521d6)}
+.viewfinder.thirds::after {content:"";position:absolute;inset:0;
+  background:linear-gradient(90deg,transparent calc(100% - 1px),#f6fff655 0) 0 0/33.333% 100%,
+    linear-gradient(0deg,transparent calc(100% - 1px),#f6fff655 0) 0 0/100% 33.333%}
+.lens-foot {bottom:4vh;display:grid;justify-items:center;gap:4px;text-align:center}
+.lens-foot p {text-shadow:0 1px 5px #031727}
+.lens-foot>div {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;padding:8px;
+  background:#061c2ce8;border:1px solid #c9ede841;border-radius:20px;pointer-events:auto}
+#ui :is(.lens-foot,.lens-head,.field-album) button:not(.album-card) {
+  pointer-events:auto;display:inline-flex;align-items:center;justify-content:center;gap:9px;
+  background:#0b2a3cf5;color:#e6f1e4;border:1px solid #94d9d443;
+  border-radius:12px;padding:10px 15px;min-height:42px;font:600 14px var(--sans);
+}
+#ui :is(.lens-foot,.field-album) button.primary {color:#061c2c;background:#ffd48c}
+#ui :is(.lens-foot,.lens-head,.field-album) button:not(.album-card):is(:enabled:hover,[aria-pressed=true]){
+  color:#061c2c;background:#76ecdc
+}
+.lens-factor {min-width:52px;font:600 14px var(--sans);color:#abf3da}
+.album-backdrop {position:absolute;inset:0;background:#021521e8;display:grid;place-items:center;pointer-events:auto;padding:2vh 2vw}
+.field-album {
+  width:min(1090px,96vw);max-height:96dvh;overflow:auto;overscroll-behavior:contain;
+  background:linear-gradient(125deg,#0b3041,#061a29 65%);color:#e6f1e4;
+  border-radius:22px;border:1px solid #87d8ce52;padding:clamp(15px,2vw,30px)
+}
+.field-album header,.field-album footer {display:flex;align-items:center;justify-content:space-between;gap:14px}
+.field-album p {color:#bdcfcd;margin:0}
+.field-album header button,.field-album footer button {flex:none}
+.album-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;margin:18px 0}
+#ui .album-card {
+  background:#061c2cad;overflow:hidden;padding:0 0 12px;text-align:left;
+  color:#e6f1e4;border-radius:14px;border:1px solid #8ccbc743;opacity:1;
+  display:flex;flex-direction:column;justify-content:flex-start;gap:4px;
+}
+#ui .album-card:enabled:hover {border-color:#ffdb97;background:#164656}
+.album-card img,.blank-plate {
+  width:100%;height:clamp(84px,15vh,185px);object-fit:cover;margin-bottom:5px;
+}
+.blank-plate {display:grid;place-items:center;color:#82ccc280;
+  background:radial-gradient(circle at center,transparent 26px,#8cf3e32e 27px,transparent 28px),linear-gradient(155deg,#1148537a,#0d324164)}
+.album-card span,.album-card small {padding:0 12px;line-height:1.35;max-width:100%;overflow-wrap:anywhere}
+.album-card span {font:500 19px Georgia,serif;letter-spacing:-.02em}
+.album-card small {color:#b3cbc9;font:500 12px var(--sans)}
+.album-card b {font:600 11px var(--sans);color:#ffd48c;margin-right:6px}
+.album-print {display:block;max-height:65dvh;max-width:100%;object-fit:contain;margin:16px auto;border-radius:14px}
+@media(max-height:780px){
+  .album-grid {gap:8px;margin:12px 0}
+  .album-card img,.blank-plate {height:13vh}
+  .album-card span {font-size:16px}
+}
+@media(max-width:740px){
+  .album-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .field-album header,.field-album footer{flex-wrap:wrap}
+  #ui :is(.lens-foot,.lens-head,.field-album) button:not(.album-card){padding:7px 9px;font-size:12px}
+}

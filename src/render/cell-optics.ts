@@ -55,8 +55,8 @@ export function syncCellWater(habitat: THREE.Group, settings: Settings, time: nu
 }
 
 /** Preserve the game's ordinary body surface, living-edge finish and picking.
- * Material ownership stays in createOrganism; a cached model can go to the
- * reef (or switch to low) without carrying a cell shader with it. */
+ * Material ownership stays in createOrganism. The swimmer keeps its dorsal
+ * markings through the reef and sheds this coating on land or low quality. */
 type Skin = THREE.MeshStandardMaterial;
 const coatings = new WeakMap<Skin, Pick<Skin, 'onBeforeCompile' | 'customProgramCacheKey'>>();
 export function setCellMembrane(model: THREE.Group, enabled: boolean): void {

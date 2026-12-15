@@ -23,9 +23,33 @@ export function seaPanel(s:GameState):string {
   const route=atSea(s)?j!.route:q.route??[];
   return `<h3 id="sea-heading" tabindex="-1">Námořní výprava</h3><p>${v?`${escape(v.blueprint.name)} · odolnost ${v.health}<br>Kotviště ${v.mooring} · cestující: výpravový avatar`:'Expediční člun · trup, kabina a lodní šroub'}</p><p><strong>${v?'Zaplaceno '+v.payment.amount:'Cena 56'} jantaru</strong> · jediný zdroj: domácí zásoba ${s.machines!.resource.toFixed(2)}.<br>Spotřeba bez příjemce a vratky. Další plavba vlastním člunem: 0.</p><p>Výchozí pobřeží ${currentCoast(s)} → cílové pobřeží ${nav.selectedCell}.<br>Nástup z atlasu představuje pobřežní přesun; místní výprava není fyzická pláž.</p>${seaMap(s,route,atSea(s)?j!.progress:0)}${route.length?`<p>${route.length-1} hran · ${((route.length-1)/sailingRate(s)).toFixed(1)} aktivních sekund</p><details data-preserve-open><summary>Celá vodní trasa</summary><p class="sea-route">${route.join(' → ')}</p></details>`:''}${atSea(s)?'<p>Člun už pluje. Zavři přehled klávesou N a pokračuj; mapa čas pozastavuje.</p>':`<p>${escape(v?q.reason??'Člun je připraven. Vyber jej a potvrď nástup i vyplutí.':buy??'Domácí dílna může vyrobit jeden placený člun.')}</p>${v?button('offer-sail','Vybrat člun pro tuto trasu',!!q.reason):button('offer-buy','Objednat člun · 56',!!buy)+`<button class="secondary" data-action="vehicle-open">Navrhnout vlastní člun</button>`}`}${pending?`<section class="sea-confirm"><strong>${pending.kind==='buy'?'Potvrdit spotřebu 56 domácího jantaru?':`Nastoupit do člunu a vyplout ${pending.command.from} → ${pending.command.to}?`}</strong><p>Plavba nic nepřivlastní. Na cíli je průzkum a původní založení za 60. Na moři lze obrátit; projetou cestu je nutné doplout zpět.</p>${button('confirm','Potvrdit')}${button('cancel','Zrušit')}</section>`:''}${v?`<details data-preserve-open><summary>Účetní doklad člunu</summary><p>Domov → spotřeba: ${v.payment.before.toFixed(3)} − ${v.payment.amount} = ${v.payment.after.toFixed(3)}. Pramen #${v.payment.springId}. Jediné plavidlo ${escape(v.id)}.</p></details>`:''}${j&&!atSea(s)?`<p>Poslední výsledek: ${j.phase==='landed'?'přistání':'návrat po přerušení'} ${v!.mooring}, ${(j.elapsed/sailingRate(s)).toFixed(1)} s.</p>`:''}`;
 }
+export function transportCamera(scope:'sea'|'commerce'){
+  const controls=[['left','Otočit kameru doleva','←'],['right','Otočit kameru doprava','→'],['in','Přiblížit','+'],['out','Oddálit','−']];
+  return `<div class="travel-camera" role="group" aria-label="Kamera"><span>Kamera</span>${controls.map(([action,name,label])=>
+    `<button class="secondary" data-action="${scope}:camera-${action}" title="${name}" aria-label="${name}">${label}</button>`
+  ).join('')}</div>`;
+}
+
 export function sailingStatus(s:GameState):string {
-  const j=seaJourney(s)!,total=j.route.length-1,back=j.phase==='returning',lastReturn=s.maritime!.journeys.length===SEA_LIMIT&&j.from!==homeCoast(s),ready=back?j.progress<=1e-8:j.progress>=total-1e-8;
-  return `<h2 id="sea-heading" tabindex="-1">${back?'Návrat po přerušení':ready?'Pobřeží na dohled':'Plavba'}</h2><p><strong>${escape(s.maritime!.vessel!.blueprint.name)}</strong><br>${j.from} → ${back?j.from:j.to} · tentýž výpravový avatar</p>${seaMap(s,j.route,j.progress)}<p data-sea-progress>${j.progress.toFixed(1)} / ${total} hran<br>${ready?'Připraveno k přistání':`${((back?j.progress:total-j.progress)/sailingRate(s)).toFixed(1)} s do pobřeží`}</p><progress value="${j.progress}" max="${total}" aria-label="Průběh plavby"></progress><p>Na moři stojí domov, příjem, jednotky i všechna města. Strategický čas běží. Pauza a atlas plavbu pozastaví.</p>${button('land','Přistát a vystoupit',!ready)}${button('turn','Přerušit a obrátit',back||lastReturn)}${lastReturn?'<p>Poslední záznam je vyhrazen dokončení návratu domů. Tento návrat už nelze obrátit.</p>':''}<details data-preserve-open><summary>Trasa a pokračování</summary><p class="sea-route">${j.route.join(' → ')}</p><p>Po přistání: WASD a E pro původní měření. Město stojí 60 domácího jantaru; plavba nic nevlastní. Zpět pluje tentýž člun.</p></details><p>Pravé tlačítko · otáčet kameru<br>Kolečko · přiblížit</p>${button('camera-left','Kamera ←')}${button('camera-right','Kamera →')}${button('camera-in','Přiblížit')}${button('camera-out','Oddálit')}`;
+  const j=seaJourney(s)!, total=j.route.length-1, back=j.phase==='returning';
+  const lastReturn=s.maritime!.journeys.length===SEA_LIMIT&&j.from!==homeCoast(s);
+  const remaining=back?j.progress:total-j.progress, ready=remaining<=1e-8;
+  const length=back?j.distance:total;
+  return `<h2 id="sea-heading" tabindex="-1">${ready?'Pobřeží na dohled':back?'Zpět do přístavu':'K novému pobřeží'}</h2>
+    <p><strong>${escape(s.maritime!.vessel!.blueprint.name)}</strong> · ${back?'zpět do '+j.from:j.from+' → '+j.to}</p>
+    ${seaMap(s,j.route,j.progress)}
+    <p data-sea-progress>${ready?'Připraveno k přistání':`${(remaining/sailingRate(s)).toFixed(1)} s do pobřeží`}</p>
+    <progress value="${ready?1:1-remaining/length}" max="1" aria-label="Průběh plavby"></progress>
+    <div class="travel-decisions">
+      ${button('land','Přistát a vystoupit',!ready)}${button('turn','Přerušit a obrátit',back||lastReturn)}
+    </div>
+    ${lastReturn?'<p>Poslední záznam je vyhrazen návratu domů. Člun už nelze obrátit.</p>':''}
+    <details data-preserve-open><summary>Trasa a pokračování</summary>
+      <p class="sea-route">${j.route.join(' → ')}</p>
+      <p>Za plavby běží strategický čas. Domov, příjem, jednotky i města stojí. Pauza a atlas plavbu pozastaví.</p>
+      <p>Po přistání se pohybuj pomocí WASD a měř klávesou E. Město stojí 60 domácího jantaru. Zpět pluje stejný člun.</p>
+    </details>
+    ${transportCamera('sea')}`;
 }
 export function sailingHud(s:GameState):string {return `<header class="topbar field-topbar"><div><strong>Lumavora · moře</strong></div><div class="toolbar"><button data-action="atlas">N · Planeta</button><button data-action="save">Uložit</button><button data-action="pause">Pauza</button></div></header>${hudPanelStart('sailing','Plavba','sea-panel panel')}<div id="sailing-status">${sailingStatus(s)}</div></details><div class="field-notice" role="status">${escape(navigation(s)!.notice)}</div>`;}
 export function seaAction(s:GameState,arg:string):boolean {

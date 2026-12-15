@@ -66,6 +66,54 @@ function forest(world: World, tide: THREE.IUniform<number>) {
       }
     }
   }
+  // Gorgonians branch in a tilted plane, with a bright line of polyps
+  // on the leading edge. Keep them in the existing fern batch and off the
+  // line from the cradle to the first bite.
+  const fans = [[-7.7,-3.1,4.7],[8,-5.7,5.1],[-12.4,-12,7],[6.8,4.3,3.8],[-4,9,3.6]];
+  for(const patch of world.patches)for(let i=0;i<6;i++) {
+    const a=roll()*Math.PI*2,r=patch.radius*(.5+.5*roll());
+    fans.push([patch.center.x+r*Math.cos(a),patch.center.z+r*Math.sin(a),2.6+roll()*3.2]);
+  }
+  // A pair of fans has 94 branches, 72 of which are fine terminal
+  // twigs. Those only need a single span. Keep the existing batch budget.
+  const trianglesPerFan=(72+22*3)*4;
+  for(const [x,z,height] of fans){
+    if(indices.length/3+trianglesPerFan>=42000)break;
+    const y=groundHeight(x,z,world.stage)-.19;
+    const a=(roll()-.5)*1.5,dx=Math.cos(a),dz=Math.sin(a);
+    const hue=roll()<.35?0xfb7bcf:0xff764c;
+    const base=new THREE.Color(reef?0x4d162d:0x151639);
+    const tip=new THREE.Color(reef?hue:roll()>.55?0x8770f6:0x369bcf);
+    const head=new THREE.Color(reef?0xffdb94:0x84f5ed);
+    const grow=(u:number,v:number,angle:number,depth:number,reach:number)=>{
+      const bend=(roll()-.5)*.51, length=reach*(.87+.22*roll());
+      let w=0;
+      const spans=depth<2?1:3;
+      for(let j=0;j<=spans;j++){
+        const t=j/spans, h=height*(v+Math.cos(angle+bend*t)*length*t);
+        const side=height*(u+Math.sin(angle+bend*t)*length*t);
+        const width=height*(depth+.87-.5*t)*.0057;
+        const light=1-(depth+1-t)/6, twist=.22*Math.sin(side*1.6)+.14*h;
+        c.copy(base).lerp(tip,light*light);
+        if(!depth && j===spans)c.copy(head).multiplyScalar(1.7);
+        const k=pos.length/3;
+        for(const sign of [-1,0,1]){
+          const lateral=side+sign*width*Math.cos(angle),face=twist+(sign===0?width:0);
+          pos.push(x+dx*lateral-dz*face,y+h-sign*width*Math.sin(angle),z+dz*lateral+dx*face);
+          const glow=sign===0?1.32:sign===-1?.79:.37;
+          rgb.push(c.r*glow,c.g*glow,c.b*glow);
+        }
+        if(j)indices.push(w,w+1,k,k,w+1,k+1,w+1,w+2,k+1,k+1,w+2,k+2);
+        w=k;
+      }
+      if(!depth)return;
+      const end=angle+bend,px=u+Math.sin(end)*length,py=v+Math.cos(end)*length;
+      grow(px,py,end*.67+.27+.3*roll(),depth-1,reach*.81);
+      grow(px,py,end*.67-.27-.3*roll(),depth-1,reach*.81);
+    };
+    grow(0,0,(roll()-.5)*.39,5,.31);
+    grow(0,0,x<0?-.92:.92,4,.21);
+  }
   const geo = new THREE.BufferGeometry();
   geo.userData.nurseryIndices = nurseryIndices || indices.length;
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));

@@ -6,6 +6,29 @@ import { WORLD_BOUND } from '../game/world';
 export type CommandUnitRef = { kind: 'member' | 'machine'; id: number };
 export type CommandTarget = CommandUnitRef | { kind: 'food' | 'creature' | 'hut' | 'neighbour' | 'neighbour-unit' | 'region' | 'spring'; id: number };
 export interface CommandPickVolume { target: CommandTarget; center: Vec3; radius: number; }
+/** Buildings keep the same bounds for picking and for a close portrait.
+ * The bounds are in world space, including the altitude of elevated sites. */
+export function buildingVolume(group:THREE.Group, volume:CommandPickVolume) {
+  group.userData.portraitCover=volume;
+  return volume;
+}
+
+export function obscuresPortrait(eye:Vec3, subjects:readonly CommandPickVolume[], cover:CommandPickVolume) {
+  const dx=cover.center.x-eye.x, dy=cover.center.y-eye.y, dz=cover.center.z-eye.z;
+  // The lens itself can be inside the canopy when a new vehicle leaves camp.
+  if(Math.hypot(dx,dy,dz)<=cover.radius+.5)return true;
+  for(const unit of subjects){
+    const x=unit.center.x-eye.x, y=unit.center.y-eye.y, z=unit.center.z-eye.z;
+    const t=(dx*x+dy*y+dz*z)/Math.max(.0001,x*x+y*y+z*z);
+    if(t<=0||t>=1)continue;
+    // Keep room for the visible body. Preserve the surrounding settlement
+    // when a roof is behind the subject or to the side of the frame.
+    const clearance=cover.radius+.25+t*Math.min(1,unit.radius*.55);
+    if(Math.hypot(dx-t*x,dy-t*y,dz-t*z)<clearance)return true;
+  }
+  return false;
+}
+
 export interface ScreenRect { left: number; top: number; right: number; bottom: number; }
 export interface ViewportRect { left: number; top: number; width: number; height: number; }
 

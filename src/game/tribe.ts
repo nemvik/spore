@@ -72,7 +72,7 @@ function selected(t: ActiveTribeState, ids: readonly number[]): TribeUnit[] {
   const wanted = orderedIds(ids);
   return wanted.map(id => t.members.find(u => u.id === id && u.health > 0)).filter((u): u is TribeUnit => !!u);
 }
-export function issueTribeOrder(s: GameState, ids: readonly number[], kind: UnitOrder['kind'], target: UnitTarget, append = false): TribeAction {
+export function quoteTribeOrder(s: GameState, ids: readonly number[], kind: UnitOrder['kind'], target: UnitTarget, append = false): TribeAction {
   const t = playable(s); if (!t) return fail(TRIBE_COPY.unavailable);
   const units = selected(t, ids); if (!units.length || units.length !== orderedIds(ids).length) return fail(TRIBE_COPY.selectFirst);
   if (append && units.some(u => u.orders.length >= MAX_UNIT_ORDERS)) return fail(TRIBE_COPY.queueFull);
@@ -97,6 +97,13 @@ export function issueTribeOrder(s: GameState, ids: readonly number[], kind: Unit
     if (kind === 'socialize' && n.society && !n.society.members.some(u=>u.health>0)) return fail('Osada nemá živé obyvatele. Lze ji obsadit útokem.');
     if (kind === 'socialize' && n.tribute < neighbourGift(n) && t.food < neighbourGift(n)) return fail(TRIBE_COPY.noGift);
   } else if (target.kind !== 'point') return fail(TRIBE_COPY.badTarget);
+  return success();
+}
+
+export function issueTribeOrder(s: GameState, ids: readonly number[], kind: UnitOrder['kind'], target: UnitTarget, append = false): TribeAction {
+  const quote = quoteTribeOrder(s, ids, kind, target, append);
+  if (!quote.ok) return quote;
+  const t = activeTribe(s)!, units = selected(t, ids);
   if (units.some(u => chiefBusy(t,u.id))) cancelChiefCouncil(s);
   if (units.some(u => musicParticipant(t,u.id))) cancelMusic(s);
   if (units.some(u => acquisitionCaretaker(s,u.id))) cancelDomestication(s);
@@ -128,7 +135,7 @@ export function recruitTribeMember(s: GameState): TribeAction {
   t.food -= TRIBE_COSTS.recruit; t.members.push(makeMember(t.nextId++, pos));
   return success(TRIBE_COPY.recruited);
 }
-export function buildTribeHut(s: GameState, kind: 'shelter' | 'workshop', tool: ToolId | null, pos: Vec3, builders: readonly number[]): TribeAction {
+export function quoteTribeHut(s: GameState, kind: 'shelter' | 'workshop', tool: ToolId | null, pos: Vec3, builders: readonly number[]): TribeAction {
   const t = playable(s); if (!t) return fail(TRIBE_COPY.unavailable);
   const units = selected(t, builders); if (!units.length || units.length !== orderedIds(builders).length) return fail(TRIBE_COPY.selectFirst);
   if (kind !== 'shelter' && kind !== 'workshop' || kind === 'shelter' && tool !== null || kind === 'workshop' && !TRIBE_TOOLS.includes(tool!)) return fail(TRIBE_COPY.badTarget);
@@ -138,7 +145,13 @@ export function buildTribeHut(s: GameState, kind: 'shelter' | 'workshop', tool: 
   if (units.some(u => chiefBusy(t,u.id))) return fail('Nejprve ukonči náčelníkův sněm.');
   if (units.some(u => musicParticipant(t,u.id))) return fail('Nejprve ukonči hudební návštěvu vybraných členů.');
   if (units.some(u=>acquisitionCaretaker(s,u.id))) return fail('Nejprve ukonči získávání zvířete.');
-  const cost = TRIBE_COSTS[kind]; if (t.food < cost) return fail(TRIBE_COPY.noFood);
+  if (t.food < TRIBE_COSTS[kind]) return fail(TRIBE_COPY.noFood);
+  return success();
+}
+export function buildTribeHut(s: GameState, kind: 'shelter' | 'workshop', tool: ToolId | null, pos: Vec3, builders: readonly number[]): TribeAction {
+  const quote = quoteTribeHut(s,kind,tool,pos,builders);
+  if (!quote.ok) return quote;
+  const t = playable(s)!, units = selected(t,builders), cost = TRIBE_COSTS[kind];
   const hut: TribeBuilding = { id: t.nextId++, kind, tool, pos: { x: pos.x, y: groundHeight(pos.x, pos.z, 2), z: pos.z }, progress: 0, health: 100 };
   t.food -= cost; t.huts.push(hut);
   for (const unit of units) { unit.orders = [{ unit: unit.id, kind: 'build', target: { kind: 'hut', id: hut.id } }]; unit.navigation.rethink = 0; }

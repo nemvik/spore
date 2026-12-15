@@ -9,12 +9,13 @@ await mkdir(out,{recursive:true});
 const ssr=await createServer({server:{middlewareMode:true,hmr:false,watch:null},appType:'custom',logLevel:'error'});
 const {parseGame,serializeGame}=await ssr.ssrLoadModule('/src/game/persistence.ts');
 const {planetAtlas}=await ssr.ssrLoadModule('/src/game/planet-geography.ts');
+const {travelAvailability}=await ssr.ssrLoadModule('/src/game/planet-travel.ts');
 await ssr.close();
 const browser=await chromium.launch({headless:true,channel:'chrome'}),context=await browser.newContext({viewport:{width:1280,height:720},acceptDownloads:true});
 const page=await context.newPage(),errors=[],checks=[],timings=[],memory=[];
 page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
 const read=()=>page.evaluate(()=>JSON.parse(window.render_game_to_text()));
-const action=async name=>{const b=page.locator(`[data-action="${name}"]:visible`).first();await b.scrollIntoViewIfNeeded();await b.press('Enter');};
+const action=async name=>{const b=page.locator(`[data-action="${name}"]:visible`).first();await b.scrollIntoViewIfNeeded();assert.equal(await b.isEnabled(),true,name);await b.press('Enter');};
 const shot=async name=>page.screenshot({path:path.join(out,`${name}.png`)});
 const imported=async file=>{await page.goto(base);await action('saves');await page.locator('#import-save').setInputFiles(file);await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).mode==='game');assert.equal(await page.evaluate(()=>typeof window.advanceTime),'undefined');return read();};
 async function exportSave(name){if((await read()).mode==='game')await action('pause');if(!await page.locator('#import-save').count())await action('saves');const [dl]=await Promise.all([page.waitForEvent('download'),action('export')]);const file=path.join(out,name+'.save.json');await dl.saveAs(file);return {file,state:parseGame(await readFile(file,'utf8'))};}
@@ -25,7 +26,12 @@ const unchanged=s=>({worlds:s.worlds,player:s.player,campaign:s.campaign,tribe:s
 try{
  await page.goto(base);await action('new');await atlas();let s=await read();assert.equal(s.stage,0);assert.equal(s.homePlanet.version,3);assert.equal(s.navigation.visits.length,0);await shot('early-locked');await page.keyboard.press('n');
  await imported(path.resolve('tests/fixtures/saves/alliance-completed.save.json'));await action('tribe-next');assert.equal((await read()).stage,4);await atlas();
- const baseline=await exportSave('home-baseline');await action('close');const a=planetAtlas(baseline.state.homePlanet),cells=a.cells.filter(c=>c.surface==='land'&&!a.anchors.some(x=>x.cellId===c.id)),target=cells.find(c=>c.biome==='grassland').id,other=cells.find(c=>c.biome==='desert').id;
+ const baseline=await exportSave('home-baseline');await action('close');const a=planetAtlas(baseline.state.homePlanet),cells=a.cells.filter(c=>c.surface==='land'&&!a.anchors.some(x=>x.cellId===c.id));
+ const reachable=biome=>cells.find(c=>c.biome===biome&&travelAvailability(baseline.state,c.id).available).id;
+ const target=reachable('grassland'),other=reachable('desert');
+ const island=cells.find(c=>!travelAvailability(baseline.state,c.id).available);
+ await choose(island.id);assert.equal(await page.locator('[data-action="travel-enter"]').isDisabled(),true);
+ assert.match(await page.locator('.travel-availability').innerText(),/Oddělená pevnina/);
  await choose(a.cells.find(c=>c.surface==='water').id);assert.equal(await page.locator('[data-action="travel-enter"]').isDisabled(),true);assert.match(await page.locator('.travel-availability').innerText(),/námořní/);
  await choose(target);await action('atlas-zoom:in');await page.keyboard.press('ArrowRight');await action('atlas-center');await choose(target);await page.locator(`[data-cell="${target}"]`).click();await shot('global-selection');
  await enter(target);let arrival=await read();assert.match(await page.locator('.field-notice').innerText(),/Příchod/);assert.equal(arrival.stage,4);assert.equal(arrival.tribeInheritance.income,1.2);

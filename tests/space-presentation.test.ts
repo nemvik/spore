@@ -6,12 +6,14 @@ import { newCreation } from '../src/game/creature-library';
 import { starSystems } from '../src/game/galaxy';
 import { generatedNpcGenome } from '../src/game/npc-genome';
 import { parseGame } from '../src/game/persistence';
-import { enableExpedition, useSpecimenTool } from '../src/game/space-expedition';
+import { enableExpedition, foreignSpecimenTargets, useSpecimenTool } from '../src/game/space-expedition';
 import type { SpaceLife } from '../src/game/space-expedition-types';
 import { createForeignPlanet, spaceLifeSpecies } from '../src/game/space-life';
 import { createOrganism, disposeObject } from '../src/render/organism';
 import { SpaceRenderer } from '../src/render/space';
 import { createForeignGlobe, ForeignSurfaceView } from '../src/render/space-biome';
+import { destinations } from '../src/ui/landmarks';
+import { localSurvey } from '../src/ui/space-survey';
 import { spaceHud, spaceJournal } from '../src/ui/space';
 import { spaceBiology, spaceMap } from '../src/ui/space-expedition';
 
@@ -110,6 +112,9 @@ describe('C2 foreign surface presentation and ownership', () => {
   it('reuses existing bodies across frames and releases all owned surface materials and geometry once', () => {
     const { s, source, systems } = fixture(), view = new ForeignSurfaceView(source, systems[1]), e = s.space!.expedition!;
     const before = JSON.stringify(s); view.sync(e, source.life[0].id, 0, true);
+    const shade=view.group.getObjectByName('habitat-shade') as THREE.Mesh<THREE.InstancedBufferGeometry>;
+    expect(shade.geometry.instanceCount).toBe(source.life.length);
+    expect(shade.geometry.getAttribute('footprint').getX(0)).toBeCloseTo(source.life[0].pos.x+.14);
     const children = [...view.group.children], owned = resources(view.group), freed = trackDisposal(owned);
     for (let i = 0; i < 12; i++) view.sync(e, source.life[i].id, i / 3, true);
     expect(view.group.children).toEqual(children); expect(resources(view.group)).toEqual(owned);
@@ -170,5 +175,55 @@ describe('C2 map, cargo and foreign naming', () => {
     s.space!.location!.scale = 'system'; expect(spaceHud(s)).toContain(`<h3>${systems[1].name}</h3>`);
     const now = JSON.stringify(s); expect(spaceJournal(s)).toContain(systems[1].name); spaceHud(s);
     expect(JSON.stringify(s)).toBe(now);
+  });
+});
+
+describe('Picking living specimens from the surface', () => {
+  it('only picks the visible mesh and releases it on collection', () => {
+    const {s, systems, source} = fixture();
+    const item = source.life.find(body => body.taxonKey === 'culture:7')!;
+    const surface = new ForeignSurfaceView(source,systems[1]);
+    const expedition = s.space!.expedition!;
+    const sync = () => {
+      surface.sync(expedition, item.id, 0, true);
+      surface.group.updateMatrixWorld(true);
+    };
+    sync();
+    const ray = new THREE.Ray(new THREE.Vector3(item.pos.x,12,item.pos.z),new THREE.Vector3(0,-1,0));
+    const obstacle = new THREE.Mesh(new THREE.BoxGeometry(3,3,3),new THREE.MeshBasicMaterial());
+    obstacle.position.copy(ray.origin).addScaledVector(ray.direction,5);
+    obstacle.updateMatrixWorld();
+    expect(surface.pick(ray)).toBe(item.id);
+    expect(surface.pick(ray,[obstacle])).toBeNull();
+    obstacle.visible=false;
+    expect(surface.pick(ray,[obstacle])).toBe(item.id);
+    expect(expedition.scans).toHaveLength(0);
+    s.space!.location!.pos={...item.pos,y:3};
+    expect(useSpecimenTool(s,'scan',item.id)).toBe(true);
+    expect(useSpecimenTool(s,'collect',item.id)).toBe(true);
+    sync();
+    expect(surface.pick(ray)).toBeNull();
+    surface.dispose();disposeObject(obstacle);
+  });
+
+  it('tracks species in the current population, with no free scan or permanent credit for a removed animal', () => {
+    const {s, source} = fixture();
+    const item = source.life.find(body => body.taxonKey === 'species:bell')!;
+    const progress = () => localSurvey(foreignSpecimenTargets(s)).progress;
+    const goal = () => destinations(s).find(place => place.specimen);
+    const original = JSON.stringify(s);
+    expect(progress()).toBe('0/6');
+    expect(spaceBiology(s,null)).toContain('Místní druhy · 0/6');
+    expect(JSON.stringify(s)).toBe(original);
+    s.space!.location!.pos={...item.pos,y:3};
+    expect(goal()?.specimen).toBe(item.id);
+    expect(useSpecimenTool(s,'scan',item.id)).toBe(true);
+    expect(progress()).toBe('1/6');
+    expect(goal()?.id).not.toBe('specimen-'+item.taxonKey);
+    expect(destinations(s,{specimen:item.id}).find(g=>g.specimen)?.specimen).toBe(item.id);
+    expect(spaceBiology(s,item.id)).toContain('data-action="space-focus:'+item.id+'"');
+    expect(useSpecimenTool(s,'collect',item.id)).toBe(true);
+    expect(progress()).toBe('0/6');
+    expect(spaceBiology(s,null)).not.toContain('data-action="space-focus:'+item.id+'"');
   });
 });

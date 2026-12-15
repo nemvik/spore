@@ -58,11 +58,20 @@ it('retains the saved city and focus, freezes census motion, and releases instan
     const camera = view.cameraState();
     const batches = scene.children.filter((m): m is THREE.InstancedMesh => m instanceof THREE.InstancedMesh);
     const disposed = batches.map(b=>vi.spyOn(b,'dispose'));
-    const census = batches.find(m=>m.geometry instanceof THREE.CapsuleGeometry)!;
+    const census = batches.find(m=>m.name==='city-residents')!;
+    const city = game.cities!.entries.find(c=>c.address.locationId===field.id)!;
+    expect(census.count).toBe(city.economy!.residents.length);
+    expect(city.owner.kind).toBe('lineage');
+    expect(census.geometry.getAttribute('color').count).toBe(census.geometry.getAttribute('position').count);
+    expect(census.geometry).not.toBeInstanceOf(THREE.CapsuleGeometry);
+    const parcels=batches.find(m=>m.name==='city-wares')!;
+    expect(parcels.count).toBeLessThanOrEqual(census.count);
     const original = census.instanceMatrix.array.slice();
+    const carried = parcels.instanceMatrix.array.slice();
     const time = field.world.time;
     field.world.time+=3;
     draw(true,'medium'); expect(census.instanceMatrix.array).toEqual(original);
+    expect(parcels.instanceMatrix.array).toEqual(carried);
     draw(false,'medium'); expect(census.instanceMatrix.array).not.toEqual(original);
     field.world.time=time;
     draw(true,'low');
@@ -73,4 +82,27 @@ it('retains the saved city and focus, freezes census motion, and releases instan
     for(const spy of [...disposed,...remaining]) expect(spy).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(game)).toBe(before);
   } finally { view.dispose(); vi.unstubAllGlobals(); }
+});
+
+it('grows a single garden batch only while it can produce food and retires it at low detail',()=>{
+  const game=fixture('geography/sp-009b-economy'), economy=game.cities!.entries[0].economy!;
+  const garden=economy.buildings.find(b=>b.kind==='garden')!;
+  const view=new PlanetFieldRenderer();
+  let scene!:THREE.Scene;
+  const renderer={render(s:THREE.Scene){scene=s;}} as unknown as THREE.WebGLRenderer;
+  const draw=(level:'medium'|'low'='medium')=>view.render(renderer,game,0,.55,25,true,level);
+  vi.stubGlobal('innerWidth',1280);vi.stubGlobal('innerHeight',720);
+  try{
+    draw();
+    const crop=scene.getObjectByName('city-crops') as THREE.Mesh;
+    expect(crop.visible).toBe(true);
+    expect(crop.geometry.index!.count/3).toBeLessThan(2600);
+    const release=vi.spyOn(crop.geometry,'dispose');
+    garden.enabled=false;draw();expect(crop.visible).toBe(false);
+    garden.enabled=true;economy.treasury=0;draw();expect(crop.visible).toBe(false);
+    economy.treasury=20;draw();expect(crop.visible).toBe(true);
+    draw('low');
+    expect(scene.getObjectByName('city-crops')).toBeUndefined();
+    expect(release).toHaveBeenCalledOnce();
+  }finally{view.dispose();vi.unstubAllGlobals();}
 });

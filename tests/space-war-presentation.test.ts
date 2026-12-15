@@ -135,7 +135,10 @@ describe('D3b contextual diplomacy, raid and ownership presentation', () => {
     expect(plain(panel)).toContain('Na zahájení obrany zbývá 163s.');
     expect(button(panel, 'space-war:defense|roots|').attributes).not.toMatch(/\bdisabled\b/);
     const map = spaceMap(s); expect(map.match(/class="tiny space-raid-target"/g)).toHaveLength(1);
-    expect(map.match(/font-size="10">!<\/text>/g)).toHaveLength(1);
+    const alerts=[...map.matchAll(/data-action="star-route:(\d+)"([\s\S]*?)<\/g>/g)]
+      .filter(node=>node[2].includes('>!</text>'));
+    expect(alerts.map(node=>Number(node[1]))).toEqual([system.index]);
+    expect(alerts[0][2]).toContain('Útok');
     expect(mapEntry(s, raid.planetId)).toContain('Napadená kolonie · 163s na obranu');
     expect(JSON.stringify(s)).toBe(saved); expect(spaceStatus(s)).toContain('id="space-war"');
   });

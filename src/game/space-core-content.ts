@@ -28,7 +28,7 @@ export function coreEntryProblem(core: SpaceCore | undefined, home: string, targ
   if (!core || index === undefined || index < CORE_BOUNDARY || core.legacyWorlds.length) return '';
   const access = coreProgress(core).access;
   if (access && access.cut.at <= at + 1e-7 && access.cut.travelAction <= travelAction) return '';
-  return 'Vnitřní soustavy24–31 střeží Tichý val. Na orbitě Horkého jantaru23 vyjednej průchod s doporučením Kruhu prvních světel nebo překonej jeho hlídku.';
+  return 'Vnitřní soustavy 24–31 střeží Tichý val. Na orbitě Horkého jantaru 23 vyjednej průchod s doporučením Kruhu prvních světel nebo překonej jeho hlídku.';
 }
 /** Finite progress; failed or retreated challenges stay in the existing combat
  * history. No second reward and no generic unbounded mission archive. */

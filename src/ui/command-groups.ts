@@ -1,6 +1,4 @@
-import { acquisitionCaretaker } from '../game/tribe-domestication';
-import { chiefBusy } from '../game/tribe-chief';
-import { musicParticipant } from '../game/tribe-music';
+import { roster } from '../game/command-plan';
 import type { GameState, Vec3 } from '../game/types';
 import type { CommandUnitRef } from '../render/command-picking';
 
@@ -8,19 +6,17 @@ import type { CommandUnitRef } from '../render/command-picking';
 // the next era cannot revive links to retired units with the same numeric id.
 const bindings = new WeakMap<object, Map<number, number[]>>();
 const slots = [1, 2, 3, 4];
-function roster(s: GameState) {
-  const tribe = s.tribe, machines = s.machines;
-  if (s.stage === 3 && tribe?.version === 2) {
-    const live = tribe.members.filter(u => u.health > 0);
-    const idle = live.filter(u => !u.orders.length && !u.cargo && u.intent === 'rest' &&
-      !chiefBusy(tribe,u.id) && !musicParticipant(tribe,u.id) && !acquisitionCaretaker(s,u.id));
-    return { key: tribe, kind:'member' as const, live, idle };
+/** A single Shift-click toggles. A Shift-marquee always adds the box. */
+export function unitSelection(current:readonly CommandUnitRef[], incoming:readonly CommandUnitRef[], append:boolean, toggle=false) {
+  const next=append?[...current]:[];
+  for(const item of incoming){
+    const i=next.findIndex(u=>u.kind===item.kind&&u.id===item.id);
+    if(i===-1)next.push(item);
+    else if(append&&toggle)next.splice(i,1);
   }
-  if (s.stage === 4 && machines?.version === 2) {
-    const live = machines.fleet.filter(u => u.health > 0 && u.id !== s.military?.deployment?.unitId);
-    return { key: machines, kind:'machine' as const, live, idle:live.filter(u => !u.orders.length && u.intent === 'rest') };
-  }
+  return next;
 }
+
 type GroupResult = { selection?: CommandUnitRef[]; focus?: Vec3; message?: string };
 export function commandGroup(s: GameState, selected: readonly number[], key: string, shift: boolean): GroupResult {
   const r = roster(s);

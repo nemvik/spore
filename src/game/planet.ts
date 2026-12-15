@@ -1,3 +1,4 @@
+import { currentThrust } from './locomotion';
 import { civilizationInheritance } from './civilization';
 import { speciesGroundClearance } from './anatomy';
 import { worldSpecies } from './npc-genome';
@@ -122,7 +123,8 @@ function stepLife(s:GameState,p:ActivePlanetState,dt:number):void {
 }
 export function stepPlanet(s:GameState,input:Input,dt:number):string[]{
  const p=activePlanet(s),m=activeMachines(s),u=planetVehicle(s);if(!p||!m||!u)return [];p.elapsed+=dt;m.resource=Math.min(1e9,m.resource+machineIncome(m)*dt);const g=machineDesign(m,u),stats=vehicleStats(g),length=Math.hypot(input.x,input.z),norm=Math.max(1,length),previous={...u.pos};
- const pos={x:clamp(u.pos.x+input.x/norm*stats.speed*dt,-76,76),y:u.pos.y,z:clamp(u.pos.z+input.z/norm*stats.speed*dt,-76,76)};
+ const speed=stats.speed*currentThrust(input.slipstream);
+ const pos={x:clamp(u.pos.x+input.x/norm*speed*dt,-76,76),y:u.pos.y,z:clamp(u.pos.z+input.z/norm*speed*dt,-76,76)};
  u.pos=g.carrier==='air'?pos:resolveObstacleMotion(s.world,u.pos,pos,1.1);u.pos.y=groundHeight(u.pos.x,u.pos.z,2)+(g.carrier==='air'?15:0);if(length>.01)u.heading=Math.atan2(input.x,input.z);u.intent=horizontalDistance(previous,u.pos)>.0001?'move':'rest';
  const inherited=civilizationInheritance(s),toolCost=.25*inherited.consumption,power=stats.power*inherited.power;
  const support=planetSupport(s),target=[.88,.60,.36,.10][support];p.temperature=clamp(p.temperature+(target-p.temperature)*dt*.035,-1,1);p.atmosphere=clamp(p.atmosphere+(-target-p.atmosphere)*dt*.035,-1,1);

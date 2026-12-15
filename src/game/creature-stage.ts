@@ -97,7 +97,7 @@ export function initializeCreatureStage(s: GameState) {
   s.creatureStage.nests = CREATURE_SPECIES.map((species, i) => ({ species, pos: clearPosition(s, ...positions[i] as [number, number]), residents: [], relationship: 0, outcome: null, defeats: 0, discovered: i === 0 }));
   for (const nest of s.creatureStage.nests) addResidents(s, nest);
   initializeDiscovery(s, clearPosition);
-  notice(s, 'Život druhu · západně najdeš první sousedy. V zahájí setkání, 1–4 odpovídá; B přepne boj. Tři hnízda otevřou cestu ke kmeni.');
+  notice(s, 'Spoj se se třemi hnízdy nebo je ovládni. Potom se vrať domů založit kmen.');
 }
 
 export function encounterTarget(s: GameState, selection?: FeedSelection | null): Creature | null {
@@ -174,12 +174,12 @@ export function startEncounter(s: GameState, selection?: FeedSelection | null): 
   const availability = encounterAvailability(s, selection), life = activeCreatureStage(s);
   if (!life || !availability.ready) { if (life) notice(s, availability.reason); return false; }
   const target = availability.target!, nest = speciesNest(s, target.species)!;
-  life.encounter = { species: nest.species, target: target.id, requested: requestFor(s, nest, 0), round: 0, progress: 0, mistakes: 0, remaining: 12 };
+  life.encounter = { species: nest.species, target: target.id, requested: requestFor(s, nest, 0), round: 0, progress: 0, mistakes: 0, remaining: SOCIAL_TIMING.turn };
   target.velocity = { x: 0, y: 0, z: 0 }; target.intent = 'rest'; target.target = null;
   const hunter = s.journey.hunters.find(h => h.stage === s.stage && h.id === target.id);
   if (hunter) { hunter.phase = 'recover'; hunter.time = 1; hunter.aim = { ...target.pos }; }
   life.guards = life.guards.filter(g => !nest.residents.includes(g.id));
-  notice(s, `${worldSpecies(s.world,nest.species).name} čeká: ${SPECIES_ACTION_LABELS[life.encounter.requested]}. Odpověz 1–4.`); return true;
+  notice(s, 'Napodob gesto souseda. Tři chyby ukončí setkání.'); return true;
 }
 
 function resolveNest(s: GameState, nest: SpeciesNest, outcome: 'friend' | 'predator') {
@@ -221,13 +221,15 @@ function hit(s: GameState, c: Creature, damage: number, onKill: OnKill, stagger 
   if (c.health <= 0) onKill(c, true);
 }
 
+export const SOCIAL_TIMING={turn:12,open:2.25,close:4} as const;
+
 /** A clean chain opens an optional echo beat after the longest social recharge
  * (2.2 s). The existing twelve-second clock is both saved and replayed; a late
  * correct reply still earns its full ordinary value, without a timing penalty. */
 export function socialBeat(e: NonNullable<CreatureStageState['encounter']>) {
   if (e.round<1 || e.mistakes) return 'quiet';
-  const elapsed=12-e.remaining;
-  return elapsed<2.25?'listen':elapsed<4?'echo':'quiet';
+  const elapsed=SOCIAL_TIMING.turn-e.remaining;
+  return elapsed<SOCIAL_TIMING.open?'listen':elapsed<SOCIAL_TIMING.close?'echo':'quiet';
 }
 export const ECHO_BONUS=.75;
 
@@ -247,13 +249,13 @@ export function performSpeciesAction(s: GameState, action: SpeciesAction, select
       const pack = nearbyPack(s, target.pos);
       if (life.discovery && pack.length) life.discovery.socialAssists = Math.min(1_000_000_000, life.discovery.socialAssists + 1);
       const echo=socialBeat(e)==='echo';
-      e.progress += ability.power + (echo ? ECHO_BONUS : 0) + (preferred[nest.species] === action ? .35 : 0) + pack.length * .35; e.round++; e.remaining = 12;
+      e.progress += ability.power + (echo ? ECHO_BONUS : 0) + (preferred[nest.species] === action ? .35 : 0) + pack.length * .35; e.round++; e.remaining = SOCIAL_TIMING.turn;
       nest.relationship = Math.min(59, nest.relationship + 10);
       if (e.progress >= socialGoal(s, target.id)) { resolveAlpha(s, target.id); nest.relationship = 80; life.encounter = null; resolveNest(s, nest, 'friend'); }
-      else { e.requested = requestFor(s, nest, e.round); notice(s, `${pack.length ? `Smečka pomáhá (+${pack.length}). ` : ''}${echo?'V rytmu! +0,75':'Dobrá odpověď'} · nyní ${SPECIES_ACTION_LABELS[e.requested]}.`); }
+      else { e.requested = requestFor(s, nest, e.round); notice(s, `${pack.length ? `Smečka pomáhá (+${pack.length}). ` : ''}${echo?'V rytmu! +0,75':'Dobrá odpověď'}`); }
     } else {
-      e.mistakes++; nest.relationship = Math.max(-40, nest.relationship - 10); e.remaining = 12;
-      notice(s, `Jiný projev · čeká ${SPECIES_ACTION_LABELS[e.requested]}. ${e.mistakes}/3 omylů.`);
+      e.mistakes++; nest.relationship = Math.max(-40, nest.relationship - 10); e.remaining = SOCIAL_TIMING.turn;
+      notice(s, `Zkus to znovu · ${e.mistakes}/3 omylů.`);
       if (e.mistakes >= 3) { life.encounter = null; notice(s, 'Setkání skončilo. Novou návštěvu můžeš zkusit znovu.'); }
     }
     return true;

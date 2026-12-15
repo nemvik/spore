@@ -9,6 +9,7 @@ import { livingExpedition } from '../src/game/space-biosphere';
 import { spaceDiscoveriesPanel, discoveryMapNote } from '../src/ui/space-discoveries';
 import { spaceEconomyPanel } from '../src/ui/space-economy';
 import { spaceDock, spaceStatus } from '../src/ui/space';
+import { destinations } from '../src/ui/landmarks';
 import { SpaceDiscoveriesView } from '../src/render/space-discoveries';
 
 // Prepared presentation positions only, not saved fixtures or reachability.
@@ -66,6 +67,22 @@ describe('D4 readable discovery, navigation and cooperation', () => {
 });
 
 describe('D4 persistent original models', () => {
+  it('quotes only physically reachable actions and keeps both assistance choices manual',()=>{
+    const f=setup(5);
+    expect(destinations(f.s)[0].site).toBeUndefined();
+    f.place(5,RELICS.passage.x,RELICS.passage.z);
+    const before=JSON.stringify(f.s);
+    expect(destinations(f.s)[0].site?.action).toBe('space-discovery:relic|1|passage');
+    expect(JSON.stringify(f.s)).toBe(before);
+    f.found('memory');f.town();
+    expect(destinations(f.s)[0].site?.action).toContain('contact');
+    f.action('contact');
+    expect(destinations(f.s)[0].site?.action).toContain('share');
+    f.action('share');
+    expect(destinations(f.s)[0].site?.action).toBe('society-panel');
+    f.action('accept-patronage');f.action('support');
+    expect(destinations(f.s)[0].site).toBeUndefined();
+  });
   it.each([5, 20, 19, 22])('updates without geometry allocation and disposes scene %i', index => {
     const f = setup(index), view = new SpaceDiscoveriesView(f.systems[index], f.d.society.planetId), all = geometries(view.group);
     expect(all.length).toBeGreaterThan(0); const disposed = new Map(all.map(g => [g, 0]));

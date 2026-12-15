@@ -1,3 +1,7 @@
+import { commandRay, type ViewportRect } from './command-picking';
+import { Satellites } from './satellites';
+import { CurrentCourse } from './current-course';
+import type { CurrentRun } from '../game/currents';
 import { SpaceCoreView } from './space-core';
 import { SpaceDiscoveriesView } from './space-discoveries';
 import { SpaceCombatView } from './space-combat';
@@ -32,7 +36,10 @@ const views: Record<SpaceScale, { radius: number; center: THREE.Vector3; offset:
 };
 /** A single active scene in the existing WebGL context. The globe uses the real home atlas. */
 export class SpaceRenderer {
-  private scene = new THREE.Scene(); private camera = new THREE.PerspectiveCamera(48, 1, .1, 1600);
+  private course = new CurrentCourse();
+  private family:Satellites|null=null;
+  race: CurrentRun | null = null;
+  private scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(48, 1, .1, 1600);
   private ship: THREE.Group | null = null; private globe: THREE.Group | null = null; private star: THREE.Group | null = null; private beacon: THREE.Mesh | null = null;
   private surface: ForeignSurfaceView | null = null; private beam: THREE.Line | null = null; private homeAtlas = false;
   private colony: SpaceColonyView | null = null;
@@ -47,7 +54,14 @@ export class SpaceRenderer {
   private projector: ReturnType<typeof climateProjector> | null = null;
   private haze = new THREE.Fog('#789eb0', 24, 76);
   private key = ''; private focus = new THREE.Vector3(); private pose = new FlightPose(); private size = new THREE.Vector2();
-  dispose() { this.stream = null; this.projector = null; this.orbit?.dispose(); this.orbit = null; disposeObject(this.scene); this.scene.clear(); this.ship = null; this.globe = null; this.star = null; this.beacon = null; this.surface = null; this.beam = null; this.colony = null; this.embassy = null; this.outfit = null; this.allies = null; this.combat = null; this.discoveries = null; this.core = null; this.homeAtlas = false; this.key = ''; }
+  dispose() { this.course.close(); this.stream = null; this.projector = null; this.orbit?.dispose(); this.orbit = null; this.family=null; disposeObject(this.scene); this.scene.clear(); this.ship = null; this.globe = null; this.star = null; this.beacon = null; this.surface = null; this.beam = null; this.colony = null; this.embassy = null; this.outfit = null; this.allies = null; this.combat = null; this.discoveries = null; this.core = null; this.homeAtlas = false; this.key = ''; }
+  pickSpecimen(s: GameState, x: number, y: number, viewport: ViewportRect) {
+    if (!this.surface || s.space?.leg || !s.space || activeSpaceBattle(s.space) ||
+      this.surface.world !== activeForeignPlanet(s)) return null;
+    const ray = commandRay(this.camera, x, y, viewport);
+    return ray ? this.surface.pick(ray, [this.ship, this.colony?.group, this.embassy?.group,
+      this.discoveries?.group, this.core?.group]) : null;
+  }
   cameraState() { return { position: this.camera.position.toArray(), focus: this.focus.toArray(), ship: this.ship?.position.toArray() ?? null, globe: this.globe?.position.toArray() ?? null, renderedHomeAtlas: this.homeAtlas, foreignSurface: this.surface?.world.id ?? null }; }
   private build(s: GameState, quality: Settings['quality'], key: string) {
     const p = s.space!; this.dispose(); this.key = key;
@@ -76,6 +90,9 @@ export class SpaceRenderer {
     this.globe.add(new THREE.Mesh(new THREE.SphereGeometry(1.025, 48, 24), new THREE.MeshBasicMaterial({ color: '#6fbac8', transparent: true, opacity: .08, depthWrite: false })));
     }
     this.orbit = new OrbitalLight(this.globe, system, quality); this.scene.add(this.orbit.sky);
+    if(quality!=='low'){
+      this.family=new Satellites(system,solarDirection,quality);this.scene.add(this.family.group);
+    }
     this.star = new THREE.Group(); this.star.add(new THREE.Mesh(new THREE.SphereGeometry(8, 24, 16), new THREE.MeshBasicMaterial({ color: '#ffce80' }))); this.star.position.set(-65, 8, -50); this.scene.add(this.star);
     this.beacon = new THREE.Mesh(new THREE.TorusGeometry(3.2, .042, 6, 48), new THREE.MeshBasicMaterial({ color: '#ffe9a2', transparent: true, opacity: .73, depthWrite: false })); this.beacon.rotation.x = -Math.PI / 2; this.scene.add(this.beacon);
     this.pose = new FlightPose();
@@ -88,18 +105,18 @@ export class SpaceRenderer {
     this.outfit = new ShipOutfitView(); this.ship.add(this.outfit.group);
     this.allies = new SpaceAlliesView(); this.scene.add(this.allies.group);
     this.combat = new SpaceCombatView(); this.scene.add(this.combat.group);
-    if (p.discoveries) { this.discoveries = new SpaceDiscoveriesView(system, p.discoveries.society.planetId); this.scene.add(this.discoveries.group); }
-    if (p.core) { this.core = new SpaceCoreView(system); this.scene.add(this.core.group); }
+    if (p.discoveries) { this.discoveries = new SpaceDiscoveriesView(system, p.discoveries.society.planetId, quality === 'low'); this.scene.add(this.discoveries.group); }
+    if (p.core) { this.core = new SpaceCoreView(system, s.player.genome, quality === 'low'); this.scene.add(this.core.group); }
     this.beam = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]),new THREE.LineBasicMaterial({color:'#97eddc',transparent:true,opacity:.8}));this.beam.visible=false;this.scene.add(this.beam);
   }
-  render(renderer: THREE.WebGLRenderer, s: GameState, yaw: number, pitch: number, zoom: number, reducedMotion: boolean, selected: string | null = null, quality: Settings['quality'] = 'medium') {
+  render(renderer: THREE.WebGLRenderer, s: GameState, yaw: number, pitch: number, zoom: number, reducedMotion: boolean, selected: string | null = null, quality: Settings['quality'] = 'medium', photo=false) {
     const p = s.space, l = p?.location; if (!p?.ship || !l) return;
-    const key = JSON.stringify([p.homePlanetId, l.planetId, p.ship.creation, !!p.discoveries, !!p.core, quality]); if (this.key !== key) this.build(s, quality, key);
+    const key = JSON.stringify([p.homePlanetId, l.planetId, p.ship.creation, !!p.discoveries, !!p.core, quality]); if (this.key !== key || this.core && this.core.genome !== s.player.genome) this.build(s, quality, key);
     this.outfit!.sync(p, p.elapsed, reducedMotion);
     const world = activeForeignPlanet(s), system = planetSystem(p.homePlanetId, l.planetId)!;
     if (world && (!this.surface || this.surface.world !== world)) { if (this.surface) { this.scene.remove(this.surface.group); this.surface.dispose(); } this.surface = new ForeignSurfaceView(world,system,this.orbit!.terrainMap); this.scene.add(this.surface.group); }
     if (!world && this.surface) { this.scene.remove(this.surface.group); this.surface.dispose(); this.surface = null; }
-    if (this.surface && p.expedition) { const targets=foreignSpecimenTargets(s); this.surface.sync(p.expedition,targets.find(t=>t.life.id===selected)?.life.id ?? targets[0]?.life.id ?? null,world!.elapsed,reducedMotion); }
+    if (this.surface && p.expedition) { const targets=foreignSpecimenTargets(s); this.surface.sync(p.expedition,photo?null:targets.find(t=>t.life.id===selected)?.life.id ?? targets[0]?.life.id ?? null,world!.elapsed,reducedMotion,l.pos,quality); }
     const settlement = world ? p.economy?.colonies.find(item => item.planetId === world.id) : null;
     if (this.colony && this.colony.id !== settlement?.id) { this.scene.remove(this.colony.group); this.colony.dispose(); this.colony = null; }
     if (settlement && !this.colony) { this.colony = new SpaceColonyView(settlement.id, settlement, foreignGround(world!.seed, -7, -5)); this.scene.add(this.colony.group); }
@@ -130,6 +147,7 @@ export class SpaceRenderer {
     if (p.leg && p.leg.from.systemId !== p.leg.to.systemId) this.globe!.scale.multiplyScalar(1 - .85 * Math.sin(Math.PI * t));
     this.globe!.visible = !world;
     if (this.surface) { this.surface.group.visible = !p.leg || p.leg.elapsed < p.leg.duration * .8; this.globe!.visible = !this.surface.group.visible; }
+    this.family?.update(this.globe!,p.elapsed,reducedMotion,l.scale!=='surface' && p.leg?.to.scale!=='surface');
     const last = p.expedition?.actions.at(-1), effect = world && last && last.planetId === world.id && p.elapsed - last.at < .65;
     this.beam!.visible = !!effect;
     if (effect) {
@@ -166,7 +184,7 @@ export class SpaceRenderer {
     if (this.scene.fog) this.haze.color.copy(this.scene.background as THREE.Color);
     this.star!.visible = quality === 'low' && (l.scale === 'system' || p.leg?.to.scale === 'system');
     // The amber landing ellipse is a destination, not a second hull ring.
-    this.beacon!.visible = !p.leg && (l.scale === 'surface' || Math.hypot(l.pos.x,l.pos.z) > 4);
+    this.beacon!.visible = !photo && !p.leg && (l.scale === 'surface' || Math.hypot(l.pos.x,l.pos.z) > 4);
     this.beacon!.position.copy(offset); this.beacon!.position.y -= l.scale === 'surface' ? 0 : 1;
     // The local relief can occlude half the landing ring at baseline y=0.
     if (world) this.beacon!.position.y += foreignGround(world.seed, 0, 0) + .16;
@@ -189,6 +207,7 @@ export class SpaceRenderer {
     }
     const elevation = THREE.MathUtils.clamp(pitch, .12, 1.2);
     this.camera.position.set(this.focus.x + Math.sin(yaw) * distance * Math.cos(elevation), this.focus.y + Math.sin(elevation) * distance, this.focus.z + Math.cos(yaw) * distance * Math.cos(elevation)); this.camera.lookAt(this.focus);
+    if(this.surface?.group.visible)this.surface.clearSight(this.camera.position,this.ship!.position);
     this.orbit!.sky.visible = this.globe!.visible;
     this.orbit!.sky.position.copy(this.camera.position);
     this.camera.updateProjectionMatrix();
@@ -199,6 +218,7 @@ export class SpaceRenderer {
       uniforms.aspect.value = this.camera.aspect;
       uniforms.jump.value = p.leg && p.leg.from.systemId !== p.leg.to.systemId ? 1 : 0;
     }
+    this.course.update(this.scene,this.race,l.pos,p.elapsed,reducedMotion,offset);
     renderer.render(this.scene, this.camera);
   }
 }

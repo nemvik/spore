@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fiveTribes } from './fixtures/five-tribes';
 import { tribeHudMarkup } from '../src/ui/tribe';
-import { equipTribeUnits } from '../src/game/tribe';
+import { issueTribeOrder, equipTribeUnits } from '../src/game/tribe';
 
 const action = (html: string, name: string) => html.match(new RegExp(`<button[^>]*data-action="${name}"[^>]*>[\\s\\S]*?<\\/button>`))?.[0] ?? '';
 
@@ -63,6 +63,22 @@ describe('compact tribe command surface', () => {
     s.tribe.chief = { version: 1, member: id, cooldown: 0, result: null, active: { member: id, neighbour: s.tribe.neighbours[0].id, host: s.tribe.neighbours[0].society!.members[0].id, phase: 'travel', remaining: 60, contactLost: 0, paid: 8, multiplier: 1 } };
     s.tribe.unlocked = ['drum'];
     expect(action(tribeHudMarkup(s, [id], null), 'tribe-equip:drum')).toContain('Nejprve ukonči sněm');
+  });
+
+  it('keeps new work separate from a real visit and identifies the next ally',()=>{
+    const s=fiveTribes(),t=s.tribe,first=t.neighbours[0];
+    const ids=t.members.map(u=>u.id);
+    expect(issueTribeOrder(s,ids,'socialize',{kind:'neighbour',id:first.id}).ok).toBe(true);
+    const during=tribeHudMarkup(s,ids,null);
+    expect(during).toContain('vztah 30 / 100');
+    expect(during).not.toContain('data-suggest="tribe-socialize:');
+    first.resolved='allied';first.relation=100;
+    t.members.push({...structuredClone(t.members[0]),id:900,orders:[]});
+    for(const member of t.members)member.orders=[];
+    const next=t.neighbours.filter(n=>!n.resolved).sort((a,b)=>b.relation-a.relation)[0];
+    expect(tribeHudMarkup(s,ids,null)).toContain('data-suggest="tribe-socialize:'+next.id+'"');
+    t.food=1;
+    expect(tribeHudMarkup(s,ids,null)).toContain('data-suggest="plan:work"');
   });
 
   it('guides the first descendant and first alliance with what, why, and unlock', () => {

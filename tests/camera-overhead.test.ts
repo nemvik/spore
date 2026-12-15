@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { overheadCamera } from '../src/game/camera';
+import { commandPortrait, overheadCamera } from '../src/game/camera';
 import { groundHeight } from '../src/game/random';
 import { createWorld } from '../src/game/world';
 
@@ -51,4 +51,21 @@ describe('command-stage overhead camera', () => {
     const eye = overheadCamera({ x: 80, y: -100, z: -80 }, 0.4, 18, world);
     expect(eye.y).toBe(groundHeight(eye.x, eye.z, 2) + 6);
   });
+});
+
+describe('command photo framing',()=>{
+ it('changes the frame for a worker or a squad without moving the command map',()=>{
+  const home={x:3,y:1,z:7};
+  const subject={center:{x:4,y:2,z:5},radius:1.2};
+  const second={center:{x:12,y:4,z:11},radius:1.5};
+  const map=commandPortrait(home,40,[]);
+  expect(map.focus).toEqual(home);
+  const close=commandPortrait(home,40,[subject]);
+  expect(close.focus).toEqual(subject.center);
+  expect(close.distance).toBeLessThan(map.distance);
+  const group=commandPortrait(home,40,[subject,second]);
+  expect(group.focus).toEqual({x:8,y:3,z:8});
+  expect(group.distance).toBeGreaterThan(close.distance);
+  expect(home).toEqual({x:3,y:1,z:7});
+ });
 });

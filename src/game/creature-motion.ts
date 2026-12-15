@@ -1,8 +1,8 @@
 import type { CreatureAnatomy } from './creature-anatomy';
 import { resolveCreatureAnatomy } from './creature-anatomy';
 import type { ContactSphere, ResolvedLimb } from './creature-anatomy';
-import type { CreatureGenome, Vec3, World } from './types';
-import { advanceLocomotion } from './locomotion';
+import type { CreatureGenome, Input, Vec3, World } from './types';
+import { advanceLocomotion, currentThrust } from './locomotion';
 import { creatureCapabilities } from './creature-capabilities';
 import { advanceCreatureTimers, creatureCommunicationPhase, type CreatureActionState } from './creature-actions';
 import { contactNormal, obstacleSegmentEntry } from './obstacle-geometry';
@@ -123,7 +123,7 @@ export interface CreatureRuntime {
   pos: Vec3; velocity: Vec3; heading: number; energy: number; actions: CreatureActionState;
 }
 /** jump/communicate are press edges, supplied by InputLatch (never held keys). */
-export interface CreatureCommand { x: number; z: number; sprint: boolean; jump: boolean; communicate: boolean }
+export interface CreatureCommand { slipstream?: Input['slipstream']; x: number; z: number; sprint: boolean; jump: boolean; communicate: boolean }
 export interface CreatureStepEnvironment {
   groundAt: (x: number, z: number) => number; obstacles: World['obstacles']; bound: number;
 }
@@ -235,7 +235,7 @@ export function advanceCreature(g: CreatureGenome, runtime: CreatureRuntime, inp
     result.actions.communicationTime = caps.communicate.duration; result.actions.communicationRecharge = caps.communicate.recharge;
     result.actions.communicationSerial = (result.actions.communicationSerial + 1) % 1_000_000_001;
   }
-  const speed = caps.walk.speed * (input.sprint && runtime.energy > 8 ? 1.55 : 1) * (runtime.energy < 8 ? .55 : 1);
+  const speed = caps.walk.speed * currentThrust(input.slipstream) * (input.sprint && runtime.energy > 8 ? 1.55 : 1) * (runtime.energy < 8 ? .55 : 1);
   const motion = advanceLocomotion(result, input, speed, caps.walk, step);
   result.velocity.x = motion.velocity.x; result.velocity.z = motion.velocity.z;
   if (!support.grounded || result.velocity.y > 0) result.velocity.y -= 16 * step;

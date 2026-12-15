@@ -27,6 +27,23 @@ it('keeps anatomical availability and requested response visible in action contr
   expect(combat).toMatch(/species-action:strike" disabled/);expect(combat).toContain('Úder potřebuje ruce.');
   expect(creatureStageMarkup(s,false,null)).toContain('Inteligence');
 });
+it('shows the remaining rhythm window from the saved turn, without starting a second clock',()=>{
+  const s=creatureStageFixture();
+  const e={species:'bell' as const,target:s.creatureStage!.nests[0].residents[0],requested:'dance' as const,round:1,progress:1.75,mistakes:0,remaining:11};
+  s.creatureStage!.encounter=e;
+  const draw=()=>creatureStageControlsMarkup(s,false,null);
+  expect(draw()).toContain('Bonus za 1,3 s');
+  expect(draw()).toContain('--at:25.00%;--open:56.25%');
+  e.remaining=9.75;
+  expect(draw()).toContain('Teď v rytmu · +0,75');
+  expect(draw()).toContain('1,75/');
+  e.remaining=8;
+  expect(draw()).not.toContain('echo-timing');
+  e.remaining=11;
+  e.mistakes=1;
+  expect(draw()).not.toContain('echo-timing');
+  expect(draw()).toContain('Odpověz: <b>Tanec</b>');
+});
 it('gives four distinct opponent reactions and honours reduced motion',()=>{
   const s=creatureStageFixture(),id=s.creatureStage!.nests[0].residents[0];
   const signatures=[];

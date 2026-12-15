@@ -1,0 +1,46 @@
+#space-star-map[open] {
+  top:50%; transform:translate(-50%,-50%); width:min(948px,96vw); max-height:94vh;
+  padding:15px 20px; z-index:12; background:linear-gradient(125deg,#142f44fa,#081728fd 73%);
+  border-color:#81cfce88; box-shadow:0 12px 68px #020814bb,0 0 0 120vmax #01061275;
+}
+#space-star-map summary { line-height:1.4 }
+#space-star-map:not([open]) .star-origin { display:none }
+#space-star-map:not([open]) summary { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+#space-star-map:not([open]) summary kbd { margin-left:3px }
+#space-star-map summary kbd { float:right; color:#ffdf99; font-size:.86em }
+#space-star-map[open] summary { padding-bottom:12px; border-bottom:1px solid #86c3c337; color:#fff3cc }
+#space-star-map[open] summary kbd::before { content:'Zavřít · ' }
+.star-atlas { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);
+  grid-template-rows:auto minmax(120px,1fr); gap:8px 18px; height:min(71vh,515px); margin-top:12px }
+.star-diagram {
+  grid-row:1 / 3; min-height:0; display:grid; grid-template-rows:1fr auto;
+  background:radial-gradient(ellipse at 42% 42%,#9f826354,transparent 16%),
+    radial-gradient(ellipse at 23% 70%,#1d646c63,transparent 56%),radial-gradient(ellipse at 65% 0,#3e457758,transparent 55%),
+    radial-gradient(1px 1px at 30% 26%,#d1fffbc4,transparent) 0 0 / 47px 37px,
+    radial-gradient(1px 1px at 76% 18%,#acc4ef8c,transparent) 0 0 / 31px 53px,#081424;
+  border-radius:12px; border:1px solid #8dd0d635; overflow:hidden;
+}
+#space-star-map .star-diagram svg { position:static; float:none; width:100%; height:100%; min-height:0 }
+.star-orbits { fill:none; stroke:#add3dd21; stroke-width:.8 }
+.star-stop { cursor:pointer; font:700 9px var(--font-body,sans-serif) }
+.star-stop:hover .star-node { fill:#e8ffef; stroke:white }
+.star-stop:hover text { fill:#08212c }
+.star-course { filter:drop-shadow(0 0 2px #ffc484aa) }
+.star-key { display:flex; flex-wrap:wrap; justify-content:space-evenly; gap:3px; padding:4px 0 8px; margin:0 }
+.star-key span:not(:last-child) { color:#9cf3d9 }
+.star-key span:last-child,.star-legs,.star-limit { color:#ffe1a3 }
+.star-orders { max-height:min(50vh,332px); overflow:auto; padding-right:6px; scrollbar-width:thin }
+.star-orders label { display:flex; justify-content:space-between; color:#dbf8ed; font-size:calc(13px * var(--ui-text-scale,1)); font-weight:700 }
+.star-orders select,.star-plan button { width:100%; margin-top:8px; padding:10px; font-size:calc(13px * var(--ui-text-scale,1)) }
+.star-orders select { background:#173543; border:1px solid #73bdad9e; border-radius:8px; color:#eefff3 }
+.star-orders .star-tip { margin-top:10px; width:100%; color:#ffdf9a; font-size:calc(12px * var(--ui-text-scale,1)); padding:10px }
+.star-plan .primary { border-radius:9px; font-weight:700; cursor:pointer }
+.star-orders p { margin:6px 0 0; line-height:1.4 }
+.star-legs { font-size:calc(12px * var(--ui-text-scale,1)); font-variant-numeric:tabular-nums }
+.star-atlas .space-star-list { margin:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; padding-right:8px }
+@media(max-width:760px) {
+  #space-star-map[open] { padding:12px }
+  .star-atlas { height:auto; grid-template-columns:1fr; grid-template-rows:auto auto 280px }
+  .star-diagram { grid-row:2; height:min(75vw,390px) }
+  .star-orders { max-height:none }
+}

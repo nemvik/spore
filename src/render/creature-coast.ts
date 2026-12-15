@@ -260,32 +260,22 @@ export class CreatureCoast {
  * The roots darken to wet indigo, the folded sails refract into hot orange rims. */
 export function coastObstacle(node:THREE.Group,rock:Obstacle,phase:number) {
   const moss=new THREE.Color(0x88af69);
-  const tree=rock.kind==='tree', glow=new THREE.Color(0xffaf54),shade=new THREE.Color();
+  const tree=rock.kind==='tree', shade=new THREE.Color();
   const base=new THREE.Color(tree?0x132e37:0x273440),tip=new THREE.Color(tree?0x997b59:0x94716b);
-  const canopy=new THREE.Color(rock.id%3===0?0x368784:rock.id%3===1?0xcc454f:0xd36830);
-  for (const [layer,mesh] of node.children.entries()){
-    if(!(mesh instanceof THREE.Mesh)) continue;
+  for (const mesh of node.children){
+    if(!(mesh instanceof THREE.Mesh) || mesh.name==='rain-crown') continue;
     const geo = mesh.geometry as THREE.BufferGeometry, p=geo.getAttribute('position'), colors:number[]=[];
     for(let i=0;i<p.count;i++){
       const x=p.getX(i),z=p.getZ(i),y=p.getY(i),a=Math.atan2(z,x);
-      const t=y/rock.height, r=Math.min(1,Math.hypot(x,z)/rock.radius);
-      if(layer&&tree){
-        const fold=Math.sin(7*a+phase+3*r);
-        const lift=.042*r*Math.sin(a*3+phase)+.024*fold*r;
-        const w=1.13+.075*fold;
-        p.setXYZ(i,x*w,y+rock.height*lift,z*w);
-        shade.copy(base).lerp(canopy,Math.min(1,r*1.9)).lerp(glow,Math.pow(r,4)*.85);
-        shade.multiplyScalar(.75+.33*fold+.21*t);
-      }else{
-        if(tree){
-          // Seat buttress roots on the true slope, including uphill trees.
-          const floor=groundHeight(rock.pos.x+x,rock.pos.z+z,2)-rock.pos.y;
-          const weight=1-THREE.MathUtils.smoothstep(t,0,.26);
-          p.setY(i,y+weight*(floor-.14));
-        }
-        shade.copy(base).lerp(tip,t).multiplyScalar(.82+.18*Math.cos(8*a+phase+2*t));
-        if(!tree) shade.lerp(moss,Math.max(0,t-.86)*6);
+      const t=y/rock.height;
+      if(tree){
+        // Seat buttress roots on the true slope, including uphill trees.
+        const floor=groundHeight(rock.pos.x+x,rock.pos.z+z,2)-rock.pos.y;
+        const weight=1-THREE.MathUtils.smoothstep(t,0,.26);
+        p.setY(i,y+weight*(floor-.14));
       }
+      shade.copy(base).lerp(tip,t).multiplyScalar(.82+.18*Math.cos(8*a+phase+2*t));
+      if(!tree) shade.lerp(moss,Math.max(0,t-.86)*6);
       colors.push(shade.r,shade.g,shade.b);
     }
     geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));

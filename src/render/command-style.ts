@@ -34,7 +34,7 @@ export function commandRing(parent: THREE.Group, radius: number, color: number):
     side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2,
     toneMapped: false, forceSinglePass: true,
   }));
-  node.name = 'selection-ring'; node.raycast = () => {}; parent.add(node);
+  node.name = 'selection-ring'; node.userData.groundOverlay=true; node.raycast = () => {}; parent.add(node);
   return node;
 }
 
@@ -141,7 +141,7 @@ export function lodgeShadow(parent: THREE.Group, industrial = false): THREE.Mesh
     [.01,0x192036,.87],[1.68,0x241d24,.95],[2.13,0x18202d,.95],
     [2.26,0x5e4430,.96],[2.43,0xe6984a,.94],[2.54,0x272d3e,.97],
     [2.63,0x202c38,.94],[3.07,0x816248,.76],[3.27,0xd78d48,.70],
-    [3.38,0x183143,.78],[3.96,0x273b42,.46],[4.62,0x18374a,.20],[5.16,0x182135,0],
+    [3.38,0x29443c,.64],[3.96,0x2d5042,.28],[4.62,0x1e4942,.13],[5.16,0x22433c,0],
   ];
   const sides=48;
   const geo = new THREE.RingGeometry(.01, 5.2, sides, rows.length-1);

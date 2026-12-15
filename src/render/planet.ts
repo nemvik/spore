@@ -52,7 +52,7 @@ function symbol(parent: THREE.Group, role: Role, accent: THREE.MeshStandardMater
   const shape = role === 'predator' ? new THREE.ConeGeometry(.32, .64, 3)
     : role === 'herbivore' ? new THREE.OctahedronGeometry(.32)
     : new THREE.SphereGeometry(.32, 8, 6);
-  const node = mesh(parent, shape, accent); node.name = `role-${role}`;
+  const node = mesh(parent, shape, accent); node.name = `role-${role}`; node.userData.guide=true;
   if (role === 'producer') node.scale.set(1.5, .4, .75);
   return node;
 }
@@ -97,7 +97,7 @@ export class PlanetPresentation {
       const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, transparent: true, opacity: .9, depthWrite: false });
       material.forceSinglePass = true;
       this.pointer = new THREE.Mesh(geometry, material);
-      this.pointer.name = 'planet-bearing';
+      this.pointer.name = 'planet-bearing'; this.pointer.userData.guide=true;
       this.pointer.raycast = () => {};
       this.pointer.frustumCulled = false;
       this.group.add(this.pointer);
@@ -138,7 +138,7 @@ export class PlanetPresentation {
       return resource ? [{ source, resource }] : [];
     });
     this.retire(this.mothers, new Set(mothers.map(mother => mother.resource.id)));
-    for (const biome of planet.biomes) this.updateBiome(state, biome, quality !== 'low');
+    for (const biome of planet.biomes) this.updateBiome(state, biome, quality !== 'low',reducedMotion?0:time);
     for (const population of living) this.updatePopulation(state,population, time, reducedMotion);
     for (const root of planet.stabilizers) {
       let view = this.roots.get(root.id);
@@ -164,7 +164,7 @@ export class PlanetPresentation {
     }
   }
 
-  private updateBiome(state: GameState, biome: PlanetBiome, detail: boolean): void {
+  private updateBiome(state: GameState, biome: PlanetBiome, detail: boolean,time:number): void {
     let view = this.biomes.get(biome.id);
     if (!view) {
       const group = new THREE.Group(); group.name = `planet-biome-${biome.id}`;
@@ -173,7 +173,7 @@ export class PlanetPresentation {
       });
       const levels = Array.from({ length: 3 }, (_, index) => {
         const pip = mesh(group, new THREE.CylinderGeometry(.18, .24, .6, 6), new THREE.MeshStandardMaterial({ color: COLORS.waiting }));
-        pip.name = `biome-level-${index + 1}`; pip.position.set((index - 1) * .7, .4, -9); return pip;
+        pip.name = `biome-level-${index + 1}`; pip.userData.guide=true; pip.position.set((index - 1) * .7, .4, -9); return pip;
       });
       view = { group, ring: ring(group, 9, COLORS.waiting), bar: bar(group, 5, COLORS.alive, 10), slots, levels };
       this.biomes.set(biome.id, view); this.group.add(group);
@@ -190,8 +190,12 @@ export class PlanetPresentation {
       view.fringe = biomeFringe(biome);
       view.group.add(view.fringe);
     }
-    if (view.fringe) view.fringe.visible = flourishing;
-    drape(view.ring, view.group.position); updateBar(view.bar, view.group.position, strengths.reduce((a, b) => a + b, 0) / 5);
+    const strength=strengths.reduce((a,b)=>a+b,0)/5;
+    if (view.fringe) {
+      view.fringe.visible = flourishing;
+      if(flourishing)view.fringe.grow(time,strength);
+    }
+    drape(view.ring, view.group.position); updateBar(view.bar, view.group.position, strength);
     view.slots.forEach((slot, index) => {
       const material = slot.material as THREE.MeshStandardMaterial, color = index < 2 ? COLORS.producer : index < 4 ? COLORS.herbivore : COLORS.predator;
       material.color.setHex(COLORS.empty).lerp(new THREE.Color(color), strengths[index]);

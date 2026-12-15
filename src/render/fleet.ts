@@ -8,7 +8,7 @@ import { vehicleStats } from '../game/blueprint';
 import { groundHeight } from '../game/random';
 import { animateMachine, createMachine } from './machine';
 import { disposeObject } from './organism';
-import type { CommandPickVolume, CommandUnitRef } from './command-picking';
+import { buildingVolume, type CommandPickVolume, type CommandUnitRef } from './command-picking';
 
 const COLOR = { amber: 0xe4bb70, metal: 0x76867c, dark: 0x33473f, stone: 0x949782, neutral: 0xc98c71, owned: 0xaadfb2, selected: 0xd5f6bb, plant: 0x85b77c };
 type Bar = { group: THREE.Group; fill: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; width: number };
@@ -23,6 +23,7 @@ function mesh(parent: THREE.Object3D, geometry: THREE.BufferGeometry, mat: THREE
 function ring(parent: THREE.Group, radius: number, color: number): THREE.Mesh {
   const geometry = new THREE.RingGeometry(radius, radius + .14, 40); geometry.rotateX(-Math.PI / 2);
   const node = mesh(parent, geometry, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .9, side: THREE.DoubleSide, depthWrite: false }));
+  node.userData.groundOverlay = true;
   node.castShadow = false; node.raycast = () => {}; return node;
 }
 function bar(parent: THREE.Group, name: string, width: number, color: number, z: number): Bar {
@@ -181,7 +182,7 @@ export class FleetPresentation {
     view.pips.forEach((pip, index) => { pip.visible = archetype !== 'predator' && index < total; pip.material = index < count ? view.filled : view.empty;
       pip.position.x = (index - (total - 1) / 2) * .8; pip.position.y = groundHeight(region.pos.x + pip.position.x, region.pos.z + pip.position.z, 2) - ground + .28; });
     view.plants.scale.y = .25 + region.soil / 100 * .75;
-    this.volumes.push({ target: { kind: 'region', id: region.id }, center: { x: region.pos.x, y: ground + (region.airOnly ? 10.8 : 1.7), z: region.pos.z }, radius: region.airOnly ? 1.7 : 3.6 });
+    this.volumes.push(buildingVolume(view.group,{ target: { kind: 'region', id: region.id }, center: { x: region.pos.x, y: ground + (region.airOnly ? 10.8 : 1.7), z: region.pos.z }, radius: region.airOnly ? 1.7 : 3.6 }));
   }
 
   private updateSpring(spring: AmberSpring, time: number, reducedMotion: boolean): void {
@@ -193,7 +194,7 @@ export class FleetPresentation {
     view.glow.material.color.setHex(color); view.glow.material.opacity = (owned ? .24 : .14) + (reducedMotion ? 0 : .025 * Math.sin(time * 2 + spring.id));
     (view.ring.material as THREE.MeshBasicMaterial).color.setHex(color); drapeOverlay(view.ring, view.group.position, 0, 2, .06);
     alignGroundBar(view.progress, view.group.position); fillBar(view.progress, spring.progress); view.progress.fill.material.color.setHex(color);
-    this.volumes.push({ target: { kind: 'spring', id: spring.id }, center: { x: spring.pos.x, y: ground + 1.5, z: spring.pos.z }, radius: 2 });
+    this.volumes.push(buildingVolume(view.group,{ target: { kind: 'spring', id: spring.id }, center: { x: spring.pos.x, y: ground + 1.5, z: spring.pos.z }, radius: 2 }));
   }
 
   pickTargets(): readonly CommandPickVolume[] { return this.volumes; }

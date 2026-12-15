@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { planetSystem, starSystems } from '../src/game/galaxy';
+import { planetSystem, starSystems, systemDistance } from '../src/game/galaxy';
 import { parseGame } from '../src/game/persistence';
 import { shipStats } from '../src/game/ship-design';
 import { enableBiosphere } from '../src/game/space-biosphere';
@@ -181,7 +181,12 @@ describe('D2a paid equipment presentation', () => {
     expect(plain(spaceStatus(s))).toContain(`ENERGIE 23.0 / ${base.energy}`);
     expect(plain(spaceStatus(s))).toContain(`Náklad ${p.expedition!.cargo.length} / ${base.cargo + 4}`);
     expect(plain(spaceBiology(s, null))).toContain(`/ ${base.cargo + 4}`);
-    expect(plain(spaceMap(s))).toContain('Dosah lodi 32;'); expect(spaceMap(s)).toContain('r="64" fill="#8ed5c111"');
+    const map=spaceMap(s),stars=starSystems(p.homePlanetId),here=planetSystem(p.homePlanetId,p.location!.planetId)!;
+    expect(plain(map)).toContain('Dosah lodi 32');
+    const highlighted=[...map.matchAll(/data-action="star-route:(\d+)"([\s\S]*?)<\/g>/g)]
+      .filter(node=>node[2].includes('stroke="#83e7c7"')).map(node=>Number(node[1]));
+    expect(highlighted).toEqual(stars.filter(star=>star.id!==here.id&&systemDistance(star,here)<=32).map(star=>star.index));
+    expect(highlighted.some(i=>systemDistance(stars[i],here)>18)).toBe(true);
     expect(plain(panel)).toContain(`stání +${(base.solar + 2).toFixed(1)} energie/s`);
     expect(plain(panel)).toContain('montáž energii nedoplní.');
     expect(JSON.stringify(s)).toBe(saved);

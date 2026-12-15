@@ -80,7 +80,8 @@ export function citySite(s: GameState, address: LocationAddress): string | null 
   if (fieldDecorations(field,geo.cell).some(d=>Math.hypot(p.x-d.x,p.z-d.z)<Math.max(radius,CITY_SQUARE_RADIUS)+d.radius+1 || Math.hypot(hall.x-d.x,hall.z-d.z)<hall.radius+d.radius+1)) return 'Náměstí nebo radnice by zasáhly skálu či vegetaci. Popojdi na volnou plochu.';
   return null;
 }
-export function foundingAvailability(s: GameState): { available: boolean; reason: string; address: LocationAddress | null } {
+/** Eligibility is independent of the location of the proposed square. */
+export function foundingSurvey(s: GameState) {
   const f = activeField(s), nav = navigation(s), m = activeMachines(s);
   const address = f ? locationAddress(s, f.position) : null;
   let reason: string | null = null;
@@ -94,7 +95,11 @@ export function foundingAvailability(s: GameState): { available: boolean; reason
   else if (s.cities.entries.length>=FIELD_STORAGE_LIMIT) reason = 'Registr měst je plný; existující města zůstávají dostupná.';
   else if (f.world.patches.some(p=>!p.discovered)) reason = 'Nejprve fyzicky změř všechna tři stanoviště této lokality (E).';
   else if (!Number.isFinite(m!.resource) || m!.resource<CITY_COST) reason = `Založení stojí ${CITY_COST} jantaru z domovské strojové zásoby. Vrať se vydělat chybějící jantar.`;
-  else reason = citySite(s,address);
+  return {address,reason};
+}
+export function foundingAvailability(s: GameState): { available: boolean; reason: string; address: LocationAddress | null } {
+  const {address,reason:blocked}=foundingSurvey(s);
+  const reason=blocked??citySite(s,address!);
   return { available: !reason, reason: reason ?? `Volná plocha · založení za ${CITY_COST} jantaru.`, address };
 }
 export function foundCity(s: GameState, name: string): boolean {

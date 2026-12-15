@@ -1,6 +1,8 @@
 import { Vector4, type PerspectiveCamera } from 'three';
 import { getAdaptation } from '../game/adaptation-catalog';
 import { activeCell } from '../game/cell-growth';
+import { has } from '../game/genome';
+import { journeyRequirements } from '../game/journey';
 import type { GameState, FeedSelection, Genome } from '../game/types';
 import { horizontalDistance } from '../game/random';
 import { cellPrompt, cellPromptMarkup, type CellPrompt } from './cell-guide';
@@ -10,9 +12,9 @@ import type { ForagingControls } from './foraging';
 import { syncMarkup } from './sync-markup';
 
 export function cellGuideToggle(enabled: boolean): string {
-  return `<button class="cell-toggle" data-action="cell-guide" title="${enabled ? 'Zobrazit mapu, všechny akce a statistiky' : 'Ukázat jeden krok a zvýraznit jeho cíl'}">
+  return `<button class="cell-toggle" data-action="cell-guide" data-guided="${enabled}" title="${enabled ? 'Zobrazit mapu, všechny akce a statistiky' : 'Ukázat jeden krok a zvýraznit jeho cíl'}">
     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="3"/><path d="M2 12h16M13 3v9"/></svg>
-    ${enabled ? 'Celé rozhraní' : 'Průvodce'}</button>`;
+    <span>${enabled ? 'Celé rozhraní' : 'Průvodce'}</span></button>`;
 }
 
 /** Keep save, warning and error feedback. The focused panel already covers these milestones. */
@@ -120,35 +122,43 @@ export class CellOverlay {
   }
 }
 
-/** Carry the same highlight into the first rebuild without committing a part or inheritance. */
-export function guideCellEditor(root: HTMLElement, s: GameState, draft: Genome) {
-  const cell = activeCell(s);
-  if (!cell) return;
-  const first = cell.parts.length > 0 && cell.parts.every(p => p.usedGeneration === null);
-  const needsMouth = needsCellMouth(s, draft);
-  if (!first && !needsMouth && !needsCellMouth(s)) return;
-  const installed = !needsMouth && (!first || cell.parts.some(p => draft.parts.some(part => part.kind === p.part)));
-  const spec = getAdaptation(needsMouth || !first ? 'filter' : cell.parts[0].part);
+/** Suggest one real control in the normal editor. Never commit a part or
+ * inheritance, or change the player's chosen category on their behalf. */
+export function guideBodyEditor(root: HTMLElement, s: GameState, draft: Genome) {
+  const cell=activeCell(s);
+  let installed:boolean, spec:ReturnType<typeof getAdaptation>;
+  if(cell) {
+    const first = cell.parts.length > 0 && cell.parts.every(p => p.usedGeneration === null);
+    const needsMouth = needsCellMouth(s, draft);
+    if (!first && !needsMouth && !needsCellMouth(s)) return;
+    installed = !needsMouth && (!first || cell.parts.some(p => has(draft,p.part)));
+    spec = getAdaptation(needsMouth || !first ? 'filter' : cell.parts[0].part);
+  } else {
+    if(s.stage!==1 || s.journey.legacy || !journeyRequirements(s).every(r=>r.met) ||
+      has(s.player.genome,'legs')&&has(s.player.genome,'lungs'))return;
+    installed=has(draft,'legs')&&has(draft,'lungs');
+    spec=getAdaptation(has(draft,'legs')?'lungs':'legs');
+  }
   const title = root.querySelector<HTMLElement>('.editor-heading h2')!;
   const card = root.querySelector<HTMLButtonElement>(`[data-action="add:${spec.id}"]`);
   const confirm = root.querySelector<HTMLButtonElement>('[data-action="confirm-editor"]')!;
   const target = installed ? confirm : card ?? root.querySelector<HTMLButtonElement>(`[data-action="category:${spec.category}"]`)!;
   title.classList.add('cell-editor-title');
-  target.dataset.cellStep = installed ? 'Potvrď novou generaci'
+  target.dataset.cellStep = installed ? (cell ? 'Potvrď novou generaci' : 'Potvrď tělo pro souš')
     : card ? `Přidej ${spec.name.toLocaleLowerCase('cs')}` : `Otevři záložku ${target.textContent}`;
-  refreshCellEditorGuide(root);
-  if (card) {
+  refreshBodyEditorGuide(root);
+  if (card && (cell || !installed)) {
     card.querySelector('small')!.textContent = spec.description;
     root.querySelector('.category-tabs')!.after(card);
   }
-  if (installed) {
+  if (installed && cell) {
     const inheritance = root.querySelector('details:has([data-action^="cell-adaptation:"]:enabled)');
     if (inheritance) root.querySelector('.editor-right')!.prepend(inheritance);
   }
 }
 
 /** Revalidate the suggested button during live name, size and budget edits. */
-export function refreshCellEditorGuide(root: HTMLElement) {
+export function refreshBodyEditorGuide(root: HTMLElement) {
   const next = root.querySelector<HTMLButtonElement>('[data-cell-step]');
   if (!next) return;
   const undo = root.querySelector<HTMLButtonElement>('[data-action="undo"]')!;

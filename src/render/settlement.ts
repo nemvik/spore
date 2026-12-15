@@ -1,4 +1,7 @@
 import { lodgeCarving } from './civic-craft';
+import { HEARTH_OFFSET, villageHearth } from './hearth';
+import { tribeMemberRadius } from '../game/tribe-motion';
+import { WORLD_BOUND } from '../game/world';
 import { lodgeClearing } from './civic-meadow';
 import { CommandRoute } from './command-route';
 import { commandRing, drapeOverlay, wovenFlag, canopyGeometry, lodgeShadow, type Detail } from './command-style';
@@ -17,13 +20,13 @@ import { groundHeight } from '../game/random';
 import { speciesGroundClearance } from '../game/anatomy';
 import { createOrganism, createSpeciesModel, animateOrganism, animateSpeciesModel, disposeObject, organismGroundClearance } from './organism';
 import { applyLivingFinish, setPartnerActivity } from './world-style';
-import type { CommandPickVolume, CommandUnitRef } from './command-picking';
+import { buildingVolume, type CommandPickVolume, type CommandUnitRef } from './command-picking';
 import { syncCulturalOutfit } from './culture';
 
 const COLORS = { timber: 0x72543e, roof: 0xb39d72, clay: 0x9e7054, pale: 0xf1dfb4, selected: 0xc8f2b0, food: 0xdcb777, hostile: 0xdb9276, ally: 0x96d0b2, conquered: 0xe8be78 };
 type Bar = { group: THREE.Group; fill: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; width: number };
 type MemberView = { route?: CommandRoute; group: THREE.Group; body: THREE.Group; equipment: THREE.Group; ring: THREE.Mesh; health: Bar; cargo: THREE.Group; key: string; tool: ToolId | null; time: number; previous: Vec3; heading: number; radius: number; speed: number };
-type BuildingView = ReturnType<typeof lodge> & { shade: THREE.Mesh; progress: Bar; health: Bar; key: string };
+type BuildingView = ReturnType<typeof lodge> & { hearth?: ReturnType<typeof villageHearth>; shade: THREE.Mesh; progress: Bar; health: Bar; key: string };
 type NeighbourView = { banner: ReturnType<typeof wovenFlag>; group: THREE.Group; accent: THREE.MeshStandardMaterial; relation: Bar; health: Bar; key: string };
 
 function material(color: number): THREE.MeshStandardMaterial {
@@ -35,10 +38,11 @@ function mesh(parent: THREE.Object3D, geometry: THREE.BufferGeometry, mat: THREE
 function groundRing(parent: THREE.Group, radius: number, color: number): THREE.Mesh {
   const geometry = new THREE.RingGeometry(radius, radius + .12, 40); geometry.rotateX(-Math.PI / 2);
   const node = mesh(parent, geometry, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .92, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }));
+  node.userData.groundOverlay = true;
   node.castShadow = false; node.raycast = () => {}; return node;
 }
 function bar(parent: THREE.Group, width: number, color: number, z: number): Bar {
-  const group = new THREE.Group(); group.position.set(0, .06, z); group.name = 'status-bar'; parent.add(group);
+  const group = new THREE.Group(); group.position.set(0, .06, z); group.name = 'status-bar'; group.userData.statusBar=true; parent.add(group);
   const back = mesh(group, new THREE.PlaneGeometry(width + .1, .23), new THREE.MeshBasicMaterial({ color: 0x263b35, transparent: true, opacity: .86, depthWrite: false, side: THREE.DoubleSide }));
   back.rotation.x = -Math.PI / 2; back.castShadow = false; back.raycast = () => {}; back.renderOrder = 1;
   // Keep both layers in the transparent pass: its background otherwise covers an opaque fill.
@@ -161,9 +165,39 @@ function neighbourModel(identity: TribeNeighbour['identity']): NeighbourView {
   return { group, accent, relation, health, key: identity, banner };
 }
 
-/** Read-only settlement presentation; all position, inventory and ownership comes from simulation. */
+/** Old campaigns often end the tribal phase with workers standing inside a
+ * storehouse. In the later eras they are non-interactive residents. Pose those
+ * sheltered residents just outside the doorway. Leave every active unit alone. */
+function villagePorch(state:GameState, living:TribeUnit[], huts:TribeBuilding[]){
+  const occupied=huts.map(h=>({x:h.pos.x,z:h.pos.z,r:2.9}));
+  if(huts.length)occupied.push({x:huts[0].pos.x+HEARTH_OFFSET.x,z:huts[0].pos.z+HEARTH_OFFSET.z,r:1});
+  for(const rock of state.world.obstacles)occupied.push({x:rock.pos.x,z:rock.pos.z,r:rock.radius});
+  const placement=new Map<number,Vec3>();
+  for (const unit of living){
+    const r=tribeMemberRadius(state,unit);
+    const fits=(x:number,z:number)=>Math.max(Math.abs(x),Math.abs(z))+r<WORLD_BOUND &&
+      !occupied.some(p=>(x-p.x)**2+(z-p.z)**2<(r+p.r)**2);
+    let {x,z}=unit.pos;
+    if(!fits(x,z)){
+      for(let i=1;i<=128;i++){
+        const a=i*2.39996323+unit.id, d=(r+1)*Math.sqrt(i)*.67;
+        const u=x+Math.sin(a)*d,v=z+Math.cos(a)*d;
+        if(!fits(u,v))continue;
+        x=u;z=v;
+        placement.set(unit.id,{x,y:groundHeight(x,z,state.world.stage),z});
+        break;
+      }
+    }
+    occupied.push({x,z,r});
+  }
+  return placement;
+}
+
+/** Read-only settlement presentation. */
 export class SettlementPresentation {
   readonly group = new THREE.Group();
+  private site?:{key:string; group:THREE.Group; tint:THREE.Color; guide:THREE.Mesh};
+  private porch = new WeakMap<object,Map<number,Vec3>>();
   private members = new Map<number, MemberView>();
   private buildings = new Map<number, BuildingView>();
   private neighbours = new Map<number, NeighbourView>();
@@ -187,7 +221,15 @@ export class SettlementPresentation {
     this.retire(this.buildings, new Set(tribe.huts.map(hut => hut.id)));
     this.retire(this.neighbours, new Set(neighbours.map(neighbour => neighbour.id)));
     const ambientTime = quality === 'low' || reducedMotion ? 0 : time;
-    for (const unit of living) this.updateMember(state, unit, selectedIds.has(unit.id), genomeKey, time, reducedMotion);
+    let porch=state.stage>=4 ? this.porch.get(tribe) : undefined;
+    if(state.stage>=4&&!porch){
+      porch=villagePorch(state,living,tribe.huts);
+      this.porch.set(tribe,porch);
+    }
+    for (const unit of living) {
+      const pos=porch?.get(unit.id);
+      this.updateMember(state,pos?{...unit,pos}:unit,selectedIds.has(unit.id),genomeKey,time,reducedMotion);
+    }
     for (const hut of [...tribe.huts].sort((a, b) => a.id - b.id)) this.updateBuilding(state, hut, ambientTime, quality);
     for (const neighbour of [...neighbours].sort((a, b) => a.id - b.id)) {
       this.updateNeighbour(state, neighbour, ambientTime);
@@ -277,12 +319,17 @@ export class SettlementPresentation {
       // The physical camp survives era changes; replace only its visual shell.
       if(view){ disposeObject(view.group); view.group.clear(); }
       const building = lodge(hut.kind, hut.tool, industrial, simple,view?.group);
-      if(home)building.group.add(lodgeClearing(state.seed,state.world.stage,hut.pos,huts));
+      const hearth=home?villageHearth(hut.pos,industrial,state.seed):undefined;
+      if(hearth)building.group.add(hearth,lodgeClearing(state.seed,state.world.stage,hut.pos,huts));
       building.group.name = `tribe-hut-${hut.id}`; if(!view)this.group.add(building.group);
-      view = { ...building, shade: lodgeShadow(building.group, industrial), progress: bar(building.group, 2.6, COLORS.food, 2.4), health: bar(building.group, 2.6, COLORS.hostile, 2.75), key }; this.buildings.set(hut.id, view);
+      view = { ...building, hearth, shade: lodgeShadow(building.group, industrial), progress: bar(building.group, 2.6, COLORS.food, 2.4), health: bar(building.group, 2.6, COLORS.hostile, 2.75), key }; this.buildings.set(hut.id, view);
     }
     const ground = groundHeight(hut.pos.x, hut.pos.z, state.world.stage), progress = THREE.MathUtils.clamp(hut.progress, 0, 1);
     view.group.position.set(hut.pos.x, ground, hut.pos.z); view.built.scale.y = Math.max(.08, progress); view.scaffold.visible = progress < 1;
+    if(view.hearth){
+      view.hearth.visible=progress>=1;
+      view.hearth.material.uniforms.clock.value=time;
+    }
     view.shade.visible = quality !== 'low';
     if (view.shade.visible) {
       drapeOverlay(view.shade, view.group.position, 0, state.world.stage, .04);
@@ -296,7 +343,7 @@ export class SettlementPresentation {
     alignBar(view.progress, view.group.position, 0, state.world.stage); alignBar(view.health, view.group.position, 0, state.world.stage);
     view.progress.group.visible = progress < 1; fillBar(view.progress, progress);
     view.health.group.visible = hut.health < 100; fillBar(view.health, hut.health / 100);
-    this.volumes.push({ target: { kind: 'hut', id: hut.id }, center: { x: hut.pos.x, y: ground + 1.3, z: hut.pos.z }, radius: 2.2 });
+    this.volumes.push(buildingVolume(view.group,{ target: { kind: 'hut', id: hut.id }, center: { x: hut.pos.x, y: ground + 1.3, z: hut.pos.z }, radius: 2.2 }));
   }
 
   private updateNeighbour(state: GameState, neighbour: TribeNeighbour, time: number): void {
@@ -313,16 +360,50 @@ export class SettlementPresentation {
     fillBar(view.relation, (neighbour.relation + 100) / 200); view.relation.fill.material.color.setHex(neighbour.resolved ? color : COLORS.ally);
     const maxHealth = neighbourMaxHealth(neighbour);
     view.health.group.visible = neighbour.resolved === null && neighbour.health < maxHealth; fillBar(view.health, neighbour.health / maxHealth);
-    this.volumes.push({ target: { kind: 'neighbour', id: neighbour.id }, center: { x: neighbour.pos.x, y: ground + 1.5, z: neighbour.pos.z }, radius: 3.4 });
+    this.volumes.push(buildingVolume(view.group,{ target: { kind: 'neighbour', id: neighbour.id }, center: { x: neighbour.pos.x, y: ground + 1.5, z: neighbour.pos.z }, radius: 3.4 }));
   }
 
   pickTargets(): readonly CommandPickVolume[] { return this.volumes; }
+
+  /** The preview uses the same canopy and tools as the finished building.
+   * It owns all of its materials and is excluded from selection volumes. */
+  preview(site?:{kind:'shelter'|'workshop'; tool:ToolId|null; at:Vec3; valid:boolean}) {
+    const key=site ? site.kind+':'+site.tool : null;
+    if(this.site && this.site.key!==key){
+      this.remove(this.site.group);
+      this.site=undefined;
+    }
+    if(!site||!key||this.disposed)return;
+    if(!this.site){
+      const {group,built,scaffold}=lodge(site.kind,site.tool,false,true);
+      scaffold.visible=false;
+      group.name='prospective-hut';group.userData.guide=true;
+      const tint=new THREE.Color();
+      built.traverse(obj=>{
+        if(!(obj instanceof THREE.Mesh))return;
+        obj.castShadow=false;obj.receiveShadow=false;
+        for(const mat of Array.isArray(obj.material)?obj.material:[obj.material]){
+          mat.color=tint;mat.transparent=true;mat.opacity=.57;
+          mat.vertexColors=false;mat.depthWrite=false;
+        }
+      });
+      const guide=new THREE.Mesh(new THREE.RingGeometry(2.12,2.29,40),
+        new THREE.MeshBasicMaterial({side:THREE.DoubleSide,transparent:true,opacity:.93,depthWrite:false}));
+      guide.material.color=tint;guide.geometry.rotateX(-Math.PI*.5);
+      group.add(guide);this.group.add(group);
+      this.site={group,key,tint,guide};
+    }
+    this.site.group.position.copy(site.at);
+    drapeOverlay(this.site.guide,site.at,0,2,.07);
+    this.site.tint.setHex(site.valid?0x76ffbd:0xff7466);
+  }
 
   private remove(group: THREE.Group): void { group.removeFromParent(); disposeObject(group); }
   private retire<T extends { group: THREE.Group }>(views: Map<number, T>, ids: Set<number>): void {
     for (const [id, view] of views) if (!ids.has(id)) { this.remove(view.group); views.delete(id); }
   }
   private clear(): void {
+    this.preview();
     for (const views of [this.members, this.buildings, this.neighbours]) { for (const view of views.values()) this.remove(view.group); views.clear(); }
   }
   dispose(): void { if (this.disposed) return; this.clear(); this.volumes = []; this.group.removeFromParent(); this.group.visible = false; this.disposed = true; }

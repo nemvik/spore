@@ -31,10 +31,14 @@ export function civilizationFacts(s:GameState):CivicFact[] {
   }
   return facts;
 }
-export function functioningCity(c:City):boolean {
-  const e=c.economy;if(!e||!e.residents.length||!e.last?.funded||e.last.income<=0||e.last.produced<=0||e.last.hungry!==0)return false;
+export function productiveOutlook(c:City):boolean {
+  const e=c.economy;if(!e||!e.residents.length)return false;
   if(!(['house','garden','workshop'] as const).every(kind=>e.buildings.some(b=>b.kind===kind&&b.enabled)))return false;
   const next=cityEconomyPreview(c);return next.funded&&next.hungry===0&&next.income>0&&next.produced>0&&next.net>=0;
+}
+export function functioningCity(c:City):boolean {
+  const last=c.economy?.last;
+  return !!last?.funded&&last.income>0&&last.produced>0&&last.hungry===0&&productiveOutlook(c);
 }
 export function civilizationReadiness(s:GameState):{ready:boolean;reasons:string[];governingCity:City|null} {
   const reasons:string[]=[],m=activeMachines(s);

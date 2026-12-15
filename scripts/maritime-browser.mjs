@@ -8,6 +8,7 @@ const out=path.resolve(process.env.MARITIME_OUTPUT??'evidence/sp-009i/browser'),
 await mkdir(out,{recursive:true});
 const ssr=await createServer({server:{middlewareMode:true,hmr:false,watch:null},appType:'custom',logLevel:'error'});
 const {parseGame}=await ssr.ssrLoadModule('/src/game/persistence.ts');
+const {effectiveMachineIncome}=await ssr.ssrLoadModule('/src/game/machines.ts');
 const {seaRoute,isCoast}=await ssr.ssrLoadModule('/src/game/maritime.ts');
 const {planetAtlas}=await ssr.ssrLoadModule('/src/game/planet-geography.ts');
 await ssr.close();
@@ -65,12 +66,17 @@ try{
  await page.keyboard.press('n');const begin=await read(),started=performance.now();
  await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).machines.resource>=140,null,{timeout:65000});
  const earned=await exported('earned-home');summary.income={before:begin.machines.resource,after:earned.state.machines.resource,ticks:earned.state.tick-begin.tick,realMs:performance.now()-started};
- assert.ok(Math.abs(summary.income.after-summary.income.before-summary.income.ticks/60*1.8)<.04);
+ // Loading the historical fixture adds civilization. Its domestic bonus
+ // doubles the inherited rate of 1.8 amber per second after reunification.
+ assert.ok(earned.state.civilization&&earned.state.machines.completed);
+ const income=effectiveMachineIncome(earned.state);
+ assert.ok(Math.abs(income-3.6)<1e-8);
+ assert.ok(Math.abs(summary.income.after-summary.income.before-summary.income.ticks/60*income)<.04);
  await action('close');await select(1171);await action('sea:offer-buy');
  await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement?.dataset.action),'sea:cancel');await page.keyboard.press('Space');assert.equal((await read()).maritime.vessel,null);
  await action('sea:offer-buy');await action('city-select:'+source.cities.entries[0].id);assert.equal(await page.locator('.sea-confirm').count(),0);await select(1171);await action('sea:offer-buy');const pre=await read();await page.keyboard.press('Space');const purchased=await read();assert.equal(purchased.machines.resource,pre.machines.resource-56);assert.equal(purchased.maritime.vessel.payment.amount,56);await page.keyboard.press('Space');assert.equal((await read()).machines.resource,purchased.machines.resource);
  await shot('paid-1024');const paid=await exported('paid-vessel');await action('close');
- check('Actual H funds earned at 1.8/s; shortage, cancellation, paid vessel56, native focus and double confirmation verified');
+ check('Actual H funds earned at '+income.toFixed(1)+'/s; shortage, cancellation, paid vessel56, native focus and double confirmation verified');
  await select(1171);await action('sea:offer-sail');await action('city-select:'+source.cities.entries[0].id);assert.equal(await page.locator('.sea-confirm').count(),0);await depart(1171);await page.waitForTimeout(700);await action('pause');const stopped=await read();await page.waitForTimeout(550);assert.deepEqual((await read()).maritime,stopped.maritime);assert.deepEqual((await read()).states,stopped.states);
  await action('building-open');await action('building:new,house');await page.waitForTimeout(450);assert.deepEqual((await read()).maritime,stopped.maritime);await action('building:cancel');await action('building:close');await action('close');
  await page.keyboard.press('n');const globe=await read();await page.waitForTimeout(550);assert.deepEqual((await read()).maritime,globe.maritime);await page.keyboard.press('n');
@@ -92,7 +98,7 @@ try{
  for(let i=1;i<=20;i++){await depart(short.id);await land();await depart(1614);await land();if(i===10||i===20)await measure(i);}
  summary.frames=stats(await page.evaluate(()=>window.stateFrameTimes()));const fin=await exported('active-campaign');
  assert.deepEqual(fin.state.states.entries.map(r=>[r.reserve,r.tradeReserve]),[[0,203],[40,0]]);
- summary.accounting={initial:source.machines.resource,earned:(fin.state.tick-source.tick)/60*1.8,boat:56,city:60,final:fin.state.machines.resource};assert.ok(Math.abs(summary.accounting.initial+summary.accounting.earned-116-summary.accounting.final)<1e-7);
+ summary.accounting={initial:source.machines.resource,earned:(fin.state.tick-source.tick)/60*income,boat:56,city:60,final:fin.state.machines.resource};assert.ok(Math.abs(summary.accounting.initial+summary.accounting.earned-116-summary.accounting.final)<1e-7);
  for(const old of source.cities.entries){const now=fin.state.cities.entries.find(c=>c.id===old.id);assert.deepEqual([now.capture,now.transfers,now.conversion,now.owner],[old.capture,old.transfers,old.conversion,old.owner]);}
  assert.deepEqual(fin.state.machines.fleet,source.machines.fleet);assert.equal(fin.state.maritime.vessel.payment.amount,56);
  await imported(fin.file);const rekeyed=await exported('rekeyed');await action('close');await action('save');await page.reload();await action('saves');await action('load:'+rekeyed.state.id);assert.equal((await read()).maritime.journeys.length,fin.state.maritime.journeys.length);

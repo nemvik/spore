@@ -126,6 +126,70 @@ export function cityOrderQuote(s:GameState,city:City,order:CityOrder,revision:nu
   return {ok:true,cost,reason};
 }
 
+/** Apply only the local half of a validated order. The preview runs exactly
+ * this operation on a private copy without touching the fleet or field. */
+function applyLocalOrder(e:CityEconomy,order:Exclude<CityOrder,{kind:'open'}>,cost:number){
+  switch(order.kind){
+    case 'fund':
+      e.treasury+=20;e.ledger.transfers+=20;
+      break;
+    case 'build':
+      e.treasury-=cost;e.ledger.construction+=cost;
+      e.buildings.push({
+        id:e.nextId++,kind:order.building,lot:order.lot,enabled:true,paidAmber:cost,
+        ...(order.building==='tower'?{defense:{health:TOWER_HEALTH,cooldown:0,repaired:0,builtCycle:e.cycle,maintained:null}}:{}),
+        ...(e.version>=2?{appearance:structuredClone(order.appearance??defaultBuildingAppearance())}:{}),
+      });
+      break;
+    case 'invite':
+      e.treasury-=cost;e.ledger.immigration+=cost;e.food+=4;
+      for(let i=0;i<2;i++)e.residents.push({id:e.nextId++,source:'invited',cycle:e.cycle,paidAmber:4});
+      break;
+    case 'supplies':
+      e.treasury-=cost;e.ledger.supplies+=cost;e.food+=20;
+      break;
+    case 'enable':
+      e.buildings.find(b=>b.id===order.id)!.enabled=order.enabled;
+      break;
+    case 'repair': {
+      const b=e.buildings.find(b=>b.id===order.id)!;
+      e.treasury-=10;e.ledger.repairs!+=10;b.defense!.repaired+=10;
+      b.defense!.health=Math.min(TOWER_HEALTH,b.defense!.health+TOWER_REPAIR);
+      break;
+    }
+    case 'appearance':
+      e.buildings.find(b=>b.id===order.id)!.appearance=structuredClone(order.appearance);
+      break;
+    case 'demolish':
+      e.buildings=e.buildings.filter(b=>b.id!==order.id);
+      break;
+  }
+  e.revision++;
+}
+
+function nextBalance(city:City){
+  const economy=city.economy!,result=cityEconomyPreview(city);
+  return {
+    money:economy.treasury+result.net,
+    food:economy.food+result.produced-result.consumed-result.discarded,
+    workers:result.workers,happiness:result.happiness,
+    hungry:result.hungry,funded:result.funded,net:result.net,
+  };
+}
+
+/** One upcoming local cycle, assuming no additional commands or external
+ * events. Invalid quotes and closed ledgers cannot show a promised return. */
+export function cityOrderForecast(s:GameState,city:City,order:CityOrder,revision:number) {
+  const e=city.economy;
+  if(!e||order.kind==='open'||order.kind==='appearance'||e.cycle>=CITY_CYCLE_LIMIT)return null;
+  const quote=cityOrderQuote(s,city,order,revision);
+  if(!quote.ok)return null;
+  const economy=structuredClone(e);
+  applyLocalOrder(economy,order,quote.cost);
+  if(Object.values(economy.ledger).some(v=>v>CITY_LEDGER_LIMIT-100))return null;
+  return {before:nextBalance(city),after:nextBalance({...city,economy})};
+}
+
 /** One synchronous transaction, after every precondition. Retry uses the old revision. */
 export function applyCityOrder(s:GameState,cityId:string,order:CityOrder,revision:number):boolean {
   const city=s.cities?.entries.find(c=>c.id===cityId),nav=navigation(s);
@@ -138,16 +202,12 @@ export function applyCityOrder(s:GameState,cityId:string,order:CityOrder,revisio
       ledger:{transfers:80,construction:0,immigration:0,supplies:0,income:0,upkeep:0,produced:0,consumed:0,discarded:0},last:null};
     activateDefenseEconomy(s,city.economy);activateArmyEconomy(s,city.economy);
   } else {
-    const e=city.economy!;
-    if(order.kind==='fund'){s.machines!.resource-=20;e.treasury+=20;e.ledger.transfers+=20;}
-    else if(order.kind==='build'){e.treasury-=q.cost;e.ledger.construction+=q.cost;e.buildings.push({id:e.nextId++,kind:order.building,lot:order.lot,enabled:true,paidAmber:q.cost,...(order.building==='tower'?{defense:{health:TOWER_HEALTH,cooldown:0,repaired:0,builtCycle:e.cycle,maintained:null}}:{}),...(e.version>=2?{appearance:structuredClone(order.appearance??defaultBuildingAppearance())}:{})});if(order.building==='tower'){const r=fieldRaid(s,city);if(r){r.hold=0;if(r.phase==='occupying')r.phase='field';}}}
-    else if(order.kind==='invite'){e.treasury-=q.cost;e.ledger.immigration+=q.cost;e.food+=4;for(let i=0;i<2;i++)e.residents.push({id:e.nextId++,source:'invited',cycle:e.cycle,paidAmber:4});}
-    else if(order.kind==='supplies'){e.treasury-=q.cost;e.ledger.supplies+=q.cost;e.food+=20;}
-    else if(order.kind==='enable')e.buildings.find(b=>b.id===order.id)!.enabled=order.enabled;
-    else if(order.kind==='repair'){const b=e.buildings.find(b=>b.id===order.id)!;e.treasury-=10;e.ledger.repairs!+=10;b.defense!.repaired+=10;b.defense!.health=Math.min(TOWER_HEALTH,b.defense!.health+TOWER_REPAIR);}
-    else if(order.kind==='appearance')e.buildings.find(b=>b.id===order.id)!.appearance=structuredClone(order.appearance);
-    else e.buildings=e.buildings.filter(b=>b.id!==order.id);
-    e.revision++;
+    if(order.kind==='fund')s.machines!.resource-=20;
+    applyLocalOrder(city.economy!,order,q.cost);
+    if(order.kind==='build'&&order.building==='tower'){
+      const r=fieldRaid(s,city);
+      if(r){r.hold=0;if(r.phase==='occupying')r.phase='field';}
+    }
   }
   nav.notice=`Potvrzeno · ${q.reason}`;
   return true;

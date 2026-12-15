@@ -1,0 +1,159 @@
+/* One bearing in the world. The next step and alternate targets share the
+   same controls in the reef, on foot, in a machine and above foreign soil. */
+.path-pin {
+  --signal:#ffda8b;
+  position:absolute; inset:0 auto auto 0; width:0; height:0; z-index:1;
+  pointer-events:none; color:var(--signal); white-space:nowrap;
+  font:600 calc(12px * var(--ui-text-scale,1))/1.2 var(--sans);
+}
+.path-pin[data-kind=air], .path-pin[data-kind=home] { --signal:#8df2ff }
+.path-pin[data-kind=food], .path-pin[data-kind=sample] { --signal:#9affcf }
+.path-pin i { display:block; position:absolute; inset:-19px; border-radius:50%; border:2px solid currentColor;
+  box-shadow:0 0 0 4px #0e33375c, 0 0 14px #ffe2a14d, inset 0 0 12px #fff2bd5e }
+.path-pin i::after { content:''; position:absolute; inset:-7px; border:1px dashed currentColor; border-radius:50%; opacity:.8 }
+.path-pin span {
+  position:absolute; bottom:34px; transform:translateX(-50%); display:flex; align-items:center;
+  gap:6px; background:#061f2bec; border:1px solid #fff3; padding:5px 10px;
+  border-radius:22px; box-shadow:0 2px 6px #04182a35;
+}
+.path-pin.under-hull span { bottom:auto;top:31px }
+.path-pin span b { text-overflow:ellipsis; max-width:32vw; overflow:hidden }
+.path-pin.edge span { bottom:auto; transform:translate(-50%,-50%) }
+.path-pin svg, .path-pin.edge i { display:none }
+.path-pin.edge svg { width:16px; height:16px; transform:rotate(var(--bearing)); display:block }
+.path-pin.near i { inset:-27px }
+.path-pin.near:not(.edge) span { bottom:40px }
+.path-panel {
+  display:flex; align-items:center; gap:12px; color:#e4f6ed;
+  font:500 calc(12px * var(--ui-text-scale,1))/1.25 var(--sans);
+  font-variant-numeric:tabular-nums; pointer-events:auto;
+}
+#ui[data-mode=game] > .path-panel {
+  position:absolute; top:89px; left:50%; transform:translateX(-50%); z-index:2;
+  background:linear-gradient(112deg,#061a29f5,#0a2d37ec); border:1px solid #93d4c136;
+  padding:10px 14px; border-radius:14px; box-shadow:0 4px 18px #01162732;
+  width:max-content; max-width:min(420px,calc(100vw - 600px));
+}
+#ui[data-mode=game] > .path-panel.quiet { padding:2px 6px }
+.path-panel .path-copy { min-width:0; flex:1; display:grid; gap:2px }
+.path-panel strong { font-size:1.04em }
+.path-panel .path-copy span { color:#b8d7ce; font-size:.96em }
+.path-panel .path-key { display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:3px; white-space:nowrap; min-width:40px; font-size:.95em; color:#ffdc95; font-weight:700 }
+.path-key i,.path-key svg { display:block; width:19px; height:19px }
+.path-key.ready { background:#ffdf91; color:#092c3c; padding:8px; border-radius:8px; box-shadow:0 3px #c59b5e }
+.path-key.ready i { display:none }
+.path-panel .path-buttons { display:flex; align-items:flex-start; flex-direction:column; flex:none }
+.path-panel button {
+  font:600 .94em/1.2 var(--sans); white-space:nowrap;
+  display:flex; align-items:center; justify-content:flex-start; gap:6px; padding:3px;
+  border-radius:5px; background:none; border:0; color:#c2ddd4;
+}
+.path-panel button:hover { color:white; background:#28505c }
+.path-panel [data-route-hold] { color:#ffdda0; touch-action:none }
+.path-panel kbd { min-width:19px; background:#183f4d; border:1px solid #87cbd35e;
+  color:inherit; font:inherit; text-align:center; padding:2px 3px; box-shadow:none; border-radius:4px }
+#ui[data-mode=game][data-route=space] > .path-panel { top:98px }
+#ui[data-mode=game][data-route=space]:has(.space-cue) > .path-panel { top:144px }
+#ui[data-mode=game]:has(.space-star-map[open]) :is(.path-pin,.path-panel) { visibility:hidden }
+#ui[data-mode=game][data-route=reef] :is(#objective-next,.biome-title,#journey-source-label,#interaction,.compass .caption,
+  .vitals-name,#bond-status,#reef-body-status,#oxygen-help,#depth-status) { display:none }
+#ui[data-mode=game][data-route=reef] .vitals {
+  position:absolute; width:min(190px,19vw); top:auto; bottom:26px; left:26px;
+  background:linear-gradient(0deg,#052633bc,#0a222e65); border:1px solid #bce6ce22;
+  padding:12px 16px; border-radius:15px; box-shadow:none;
+}
+#ui[data-mode=game][data-route=reef] .vitals summary { margin:0; padding:0; border:0 }
+#ui[data-mode=game][data-route=reef] .vitals .row { margin-top:7px }
+#ui[data-mode=game][data-route=reef] .vitals .dna-number { font-size:1em }
+#ui[data-mode=game][data-route=reef] .vitals .meter-label { margin-top:8px }
+#ui[data-mode=game][data-route=reef] .compass { bottom:36px; right:40px }
+#ui[data-mode=game][data-route=reef] .objective {
+  position:absolute; top:auto; bottom:85px; left:50%; right:auto;
+  transform:translateX(-50%); width:min(calc(414px * var(--ui-text-scale)),52vw);
+  max-height:calc(100dvh - 190px); overflow:auto;
+  padding:13px 20px; border-radius:17px;
+  background:linear-gradient(120deg,#06202ff7,#0b3341f0);
+  border:1px solid #e6ce944d; box-shadow:0 6px 24px #04131d35;
+}
+#ui[data-mode=game][data-route=reef] .objective > summary {
+  margin:0; padding:0; border:0; font-size:calc(22px * var(--ui-text-scale)); line-height:1.15;
+}
+#ui[data-mode=game][data-route=reef] .objective .hud-goal-details { border:0; margin:0; padding:0 }
+#ui[data-mode=game][data-route=reef] .objective .hud-goal-details > summary { width:fit-content; padding:0; margin:0; color:#c3dfda }
+#ui[data-mode=game][data-route=reef] .objective .path-panel { gap:16px }
+#ui[data-mode=game][data-route=reef] .path-copy strong { color:#b3d2c8; font-weight:500; line-height:1.45 }
+#ui[data-mode=game][data-route=reef] .path-copy span { display:none }
+#ui[data-mode=game][data-route=reef] .actions { bottom:15px; width:min(640px,57vw); border-radius:14px; padding:4px }
+#ui[data-mode=game][data-route=reef] .actions .action { min-height:40px; min-width:0; flex:1; padding:4px 7px; gap:4px }
+#ui[data-mode=game][data-route=reef] .actions .action.path-action { background:#ffdb91; color:#082736; border-radius:11px; opacity:1 }
+#ui[data-route=reef] .action.path-action kbd { color:inherit }
+@media (max-width:1070px) {
+  #ui[data-mode=game] > .path-panel { gap:8px; max-width:max(290px,calc(100vw - 540px)); padding:8px 10px }
+  #ui[data-mode=game][data-route=reef] .vitals { left:12px; padding:10px }
+  #ui[data-mode=game][data-route=reef] .actions { width:58vw; }
+  #ui[data-mode=game][data-route=reef] .actions .action { font-size:calc(10px * var(--ui-text-scale)); flex-direction:column }
+  #ui[data-mode=game][data-route=reef] .compass { right:15px; bottom:26px }
+}
+@media (max-width:840px),(max-height:560px) {
+  #ui[data-mode=game][data-route=reef] .compass { display:none }
+  #ui[data-mode=game][data-route=reef] .objective { width:min(92vw,460px); bottom:72px; padding:10px 15px }
+  #ui[data-mode=game][data-route=reef] .objective > summary { font-size:calc(16px * var(--ui-text-scale)) }
+  #ui[data-mode=game][data-route=reef] .vitals { width:156px; top:76px; bottom:auto; max-height:30vh; overflow:auto }
+  #ui[data-mode=game][data-route=reef] .actions { bottom:8px; width:96vw }
+  #ui[data-mode=game] > .path-panel { top:72px; padding:6px; max-width:min(320px,74vw) }
+  .path-panel .path-copy span {display:none}
+}
+/* Coast encounters take over the centre. Route information stays with the
+   objective, leaving the space above a chosen animal for its own card. */
+#ui[data-route=coast] .objective .path-panel {
+  display:grid; grid-template-columns:auto 1fr; gap:7px 10px;
+  margin:10px 0; padding:11px 0 7px; border-block:1px solid #d5efdc22;
+}
+#ui[data-route=coast] .path-copy strong { color:#ffe1a5; font-size:1.04em }
+#ui[data-route=coast] .path-buttons {
+  grid-column:1/-1; display:flex; flex-direction:row; flex-wrap:wrap;
+  align-items:center; justify-content:space-between; gap:2px;
+}
+#ui[data-route=coast] .path-panel button { font-size:.87em; padding:4px 1px }
+#ui[data-route=coast][data-guidance=nest]:not(:has(.species-target[data-target-id])) .species-guide,
+#ui[data-route=coast][data-guidance=nest] #interaction,
+#ui[data-route=coast][data-guidance=nest]:not(:has(.species-target[data-target-id])) .species-tray[data-combat=false] :is(.species-actions,.species-contact-hint,.species-contact button:disabled) { display:none }
+#ui[data-route=coast][data-guidance=nest]:not(:has(.species-target[data-target-id])) .species-mode { margin:0 }
+#ui[data-route=coast][data-guidance=nest] .species-controls {
+  width:min(402px,calc(100vw - 460px)); border-radius:14px; padding:8px 11px;
+}
+#ui[data-route=coast][data-guidance=nest]:has(.species-target[data-target-id]) .species-controls {width:min(560px,calc(100vw - 500px))}
+@media (max-width:900px) {
+  #ui[data-route=coast][data-guidance=nest] .species-controls { width:min(410px,64vw) }
+}
+
+.path-panel .path-offer {
+  min-height:32px; border-radius:8px; border-bottom:2px solid #e0a84a;
+  padding:6px 10px; background:#ffdf91; color:#0a2b3a;
+}
+.path-panel .path-offer:hover {color:#052631;background:#ffedc5}
+#ui[data-mode=game][data-route=planet] > .path-panel {
+  max-width:min(422px,calc(100vw - 704px)); gap:8px;
+}
+@media (max-width:1250px) {
+  #ui[data-mode=game][data-route=planet] > .path-panel {left:49%;max-width:calc(100vw - 605px)}
+}
+
+
+/* At 130% type the atlas shortcut and the chapter share the same row. */
+@media (max-width:1220px) {
+  #ui[data-mode=game]:has(.vitals):not(:has(.cell-pointer)) .cell-toggle {
+    width:38px; padding:6px; justify-content:center;
+  }
+  #ui[data-mode=game]:has(.vitals):not(:has(.cell-pointer)) .cell-toggle svg {display:block}
+  #ui[data-mode=game]:has(.vitals):not(:has(.cell-pointer)) .cell-toggle span {
+    position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
+  }
+}
+@media (max-width:970px) {
+  #ui[data-mode=game]:has(.vitals):not(:has(.cell-pointer)) .toolbar {gap:4px}
+  #ui[data-mode=game]:has(.vitals) .planet-location strong {display:none}
+  #ui[data-mode=game]:has(.vitals) .chapter-pill {padding-inline:8px}
+}
+.path-panel .path-key[hidden] {display:none}

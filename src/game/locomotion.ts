@@ -1,5 +1,8 @@
 import type { FunctionalProfile } from './genome';
-import type { Vec3 } from './types';
+import type { Input, Vec3 } from './types';
+
+/** A short tailwind, applied before the usual integration and collision tests. */
+export const currentThrust = (flow: Input['slipstream']) => flow === 'heart' ? 1.48 : flow === 'outer' ? 1.18 : 1;
 
 export interface PlanarMotion {
   heading: number;

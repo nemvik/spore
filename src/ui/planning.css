@@ -1,0 +1,109 @@
+#ui .plan-toggle {
+  background:#0a2b3acc; color:#f8dfac; border:1px solid #fbd48d70; border-radius:30px;
+  min-height:36px; display:inline-flex; align-items:center; gap:7px; padding:6px 12px;
+}
+#ui .plan-toggle[aria-pressed=true], #ui .plan-toggle:hover {
+  background:#ffdf9a; color:#072735;
+}
+#ui .plan-toggle kbd, .planning-bar kbd {
+  display:inline-grid; place-items:center; font:600 11px var(--sans); height:20px; min-width:20px;
+  border:1px solid currentColor; border-radius:5px; background:transparent; color:inherit;
+}
+#ui[data-mode=game][data-planning] .campaign-heading {display:none}
+.planning-bar {
+  position:absolute; z-index:6; top:15px; left:45%; transform:translateX(-50%);
+  display:flex; align-items:center; gap:8px; padding:8px 10px 8px 14px;
+  color:#e4fffa; background:#061f2ef5; border:1px solid #79eadd85; border-radius:15px;
+  box-shadow:0 6px 24px #0623384a; font-size:calc(12px * var(--ui-text-scale,1)); pointer-events:auto;
+}
+.planning-lead {display:grid; gap:2px; min-width:124px; line-height:1.2}
+.planning-lead strong {color:#ffd992; font-size:1.13em}
+.planning-lead small {color:#c3dfdb; font-size:.86em}
+.planning-bar button {
+  white-space:nowrap; display:flex; align-items:center; gap:6px; min-height:38px; padding:6px 10px;
+  color:#bcfff5; background:#123d47; border:1px solid #93f6e350; border-radius:9px; font-size:inherit;
+}
+.planning-bar button:disabled {opacity:.55}
+.planning-bar button:enabled:hover {color:#092731;background:#87ecda}
+.planning-marks {position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.planning-marks span {
+  position:absolute; left:0; top:0; padding:2px 6px; min-width:26px; min-height:24px;
+  text-align:center; font:700 13px/19px var(--sans); border-radius:50%;
+  color:#d5fff3; background:#062633da; border:2px dashed #7efad5; box-shadow:0 0 0 3px #07263755;
+}
+#ui[data-planning] .hud-vignette {box-shadow:inset 0 0 0 3px #86eace8c,inset 0 0 60px #0f68685c}
+@media (max-width:1260px) {
+  #ui[data-mode=game][data-planning] .brand {visibility:hidden}
+  .planning-bar {left:20px;transform:none;gap:6px}
+}
+@media (max-width:1100px) {
+  .planning-lead small {display:none}
+  .planning-lead {min-width:0;white-space:nowrap}
+  .planning-bar {top:13px;font-size:12px;padding:7px}
+}
+@media(max-width:920px) {
+  .planning-bar {left:10px;gap:4px;padding:5px;font-size:11px}
+  .planning-bar button {gap:4px;padding:4px 6px}
+  #ui[data-planning] .plan-toggle span {display:none}
+}
+@media(max-width:775px){
+  .planning-bar kbd,.planning-lead {display:none}
+}
+
+#ui .build-site {
+  position:absolute;
+  z-index:12;
+  pointer-events:none;
+  font-size:calc(13px * var(--ui-text-scale,1));
+  max-width:min(36vw,240px);
+  line-height:1.28;
+  padding:7px 12px;
+  transform:translate(-50%,calc(-100% - 55px));
+  border-radius:11px;
+  background:#061c2cf5;
+  color:#9dffcc;
+  border:1px solid currentColor;
+  text-align:center;
+}
+#ui .build-site.blocked {color:#ffb5a2}
+#ui .build-site.below {transform:translate(-50%,35px)}
+#ui:has(.build-site) #toast {visibility:hidden}
+
+#ui .plan-speed {
+  display:inline-flex; align-items:center; justify-content:center; gap:5px;
+  min-height:36px; border-radius:24px; padding:5px 9px;
+  color:#b9ffef; background:#0a2b3ae6; border:1px solid #78e7d680;
+  font:650 13px var(--sans); cursor:pointer; touch-action:none; user-select:none;
+}
+#ui .plan-speed kbd {font:600 11px var(--sans); border:1px solid currentColor; padding:2px 5px; border-radius:5px; color:inherit; background:transparent}
+#ui .plan-speed[hidden] {display:none}
+#ui .plan-speed[aria-disabled=true] {opacity:.67; cursor:help}
+#ui .plan-speed:hover:not([aria-disabled=true]) {border-color:#b9ffef}
+#ui .plan-speed[aria-pressed=true] {background:#8ff4dc; color:#062634; box-shadow:0 0 16px #75ebcd5c}
+@media (max-width:1120px) {
+  #ui .plan-toggle span {display:none}
+  #ui .plan-speed {padding:5px 7px; gap:3px}
+}
+
+.city-plan {
+  position:absolute; top:96px; left:50%; transform:translateX(-50%); z-index:2;
+  width:max-content; max-width:min(428px,calc(100vw - 750px)); pointer-events:auto;
+  display:flex; align-items:center; gap:12px; padding:10px 12px;
+  color:#e4fffa; background:#061f2ef5; border:1px solid #79eadd85; border-radius:15px;
+  font:500 calc(13px * var(--ui-text-scale,1))/1.3 var(--sans);
+}
+.city-plan strong,.city-plan small {display:block}
+.city-plan strong {color:#ffd992}
+.city-plan small {margin-top:3px; font-size:.9em}
+.city-plan button {
+  min-height:36px; border-radius:9px; border:0; color:#102637;
+  background:#ffdf9a; font:700 .95em/1.26 var(--sans); padding:7px 10px;
+}
+.city-plan button:hover {background:#fff0c8}
+@media (max-width:1180px){
+  .city-plan {left:46%; max-width:calc(100vw - 660px); font-size:clamp(12px,1.3vw,15px)}
+}
+@media (max-width:945px){
+  .city-plan {top:85px; left:47%; max-width:max(205px,calc(100vw - 610px)); display:grid; gap:5px}
+  .field-topbar .plan-toggle span {display:none}
+}

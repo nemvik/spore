@@ -3,13 +3,13 @@ import { escapeHtml } from './creature-library';
 import { worldSpecies } from '../game/npc-genome';
 import { discoveryMarkup } from './creature-discovery';
 import { isAlpha, socialGoal } from '../game/creature-discovery';
-import { socialBeat, activeCreatureStage, creatureIntelligence, encounterTarget, nestForResident, packCapacity, speciesAbilities, speciesNest, SPECIES_ACTION_LABELS, speciesActionAvailability, encounterAvailability, reconcileNestAvailability } from '../game/creature-stage';
+import { ECHO_BONUS, SOCIAL_TIMING, socialBeat, activeCreatureStage, creatureIntelligence, encounterTarget, nestForResident, packCapacity, speciesAbilities, speciesNest, SPECIES_ACTION_LABELS, speciesActionAvailability, encounterAvailability, reconcileNestAvailability } from '../game/creature-stage';
 import { creatureGuide, creatureSpeciesProfile } from '../game/creature-guidance';
 import { COMBAT_ACTIONS, SOCIAL_ACTIONS } from '../game/creature-stage-types';
 import { distance, horizontalDistance } from '../game/random';
 import { lineBlocked } from '../game/interactions';
 import type { Creature, FeedSelection, GameState } from '../game/types';
-import type { SpeciesNest } from '../game/creature-stage-types';
+import type { CreatureStageState, SpeciesNest } from '../game/creature-stage-types';
 
 export const creatureRelation = (relationship: number) => relationship >= 60
   ? { kind: 'friendly', label: 'Přátelští', symbol: '♥' }
@@ -75,16 +75,31 @@ export function creatureStageMarkup(s: GameState, combat: boolean, selection: Fe
   <details class="species-dossier" name="creature-dossier" data-preserve-open><summary>Smečka a objevy <span>▾</span></summary>${life.pack.length ? `<div class="species-pack" aria-label="Tvoje smečka"><strong>Tvoje smečka</strong>${life.pack.map(id => { const c = s.world.creatures.find(c => c.id === id); return c ? `<button data-action="species-dismiss:${id}" title="Propustit společníka">${escapeHtml(worldSpecies(s.world,c.species).name)} · ${Math.ceil(c.health)} ♥ <span>Propustit ×</span></button>` : ''; }).join('')}</div>` : '<p class="tiny species-help">Smečku tvoří přátelé z hnízd. Každé vyřešené hnízdo přidá místo, nejvýše 3.</p>'}${discoveryMarkup(s)}<p class="tiny">Přátelství → kmenová diplomacie +15 %; predace → zásah +15 %; mix → obojí +7,5 %. ✓ označuje zapsané hnízdo, ne současné přátelství.</p></details>`;
 }
 
+/** Draw the window from the saved turn clock. Pausing never lets the beat drift. */
+function responseMarkup(s:GameState,e:NonNullable<CreatureStageState['encounter']>){
+  const beat=socialBeat(e),goal=socialGoal(s,e.target);
+  const elapsed=Math.max(0,SOCIAL_TIMING.turn-e.remaining);
+  const score=(n:number)=>String(Math.round(n*100)/100).replace('.',',');
+  const bonus='+'+score(ECHO_BONUS);
+  const phrase=beat==='echo'?'Teď v rytmu · '+bonus:beat==='listen'?'Bonus za '+score(Math.ceil((SOCIAL_TIMING.open-elapsed)*10)/10)+' s':'';
+  const position=(100*elapsed/SOCIAL_TIMING.close).toFixed(2);
+  const opening=100*SOCIAL_TIMING.open/SOCIAL_TIMING.close;
+  const pulse=phrase?`<span class="echo-timing"><i aria-hidden="true" style="--at:${position}%;--open:${opening}%"></i>${phrase}</span>`:'';
+  return `<div class="species-response" data-beat="${beat}">
+    <span role="status"><kbd>${SOCIAL_ACTIONS.indexOf(e.requested)+1}</kbd> Odpověz: <b>${SPECIES_ACTION_LABELS[e.requested]}</b></span>
+    <small>${Math.ceil(e.remaining)} s · ${score(e.progress)}/${goal} · omyly ${e.mistakes}/3</small>
+    <meter min="0" max="${goal}" value="${e.progress}" aria-label="Průběh setkání"></meter>${pulse}
+  </div>`;
+}
+
 export function creatureStageControlsMarkup(s: GameState, combat: boolean, selection: FeedSelection | null) {
   const life = activeCreatureStage(s); if (!life) return '';
   const abilities = speciesAbilities(s.player.genome), e = life.encounter, actions = combat ? COMBAT_ACTIONS : SOCIAL_ACTIONS;
   const recruitment = creatureRecruitment(s,selection), encounter = encounterAvailability(s,selection);
-  const beat=e?socialBeat(e):'quiet';
-  const phrase=beat==='echo'?'Teď v rytmu · +0,75':beat==='listen'?'Počkej na zlatý rytmus':'';
   const threatened = life.guards.some(g => g.target === -1);
-  return `<div class="species-tray" data-combat="${combat}">${threatened ? '<div class="species-danger" role="status">⚠ Chystá se úder! Uhni ze zářícího kruhu · Shift + pohyb = ústup.</div>' : combat && recruitment.nest?.relationship! <= -40 ? '<div class="species-danger">⚔ Nepřátelé · Shift + pohyb umožní ústup.</div>' : ''}
-  ${e ? `<div class="species-response" role="status" data-beat="${beat}"><span><kbd>${SOCIAL_ACTIONS.indexOf(e.requested)+1}</kbd> Odpověz: <b>${SPECIES_ACTION_LABELS[e.requested]}</b>${phrase?' · '+phrase:''}</span><small>${Math.ceil(e.remaining)} s · ${e.progress.toFixed(1)}/${socialGoal(s,e.target)} · omyly ${e.mistakes}/3</small><meter min="0" max="${socialGoal(s,e.target)}" value="${e.progress}" aria-label="Průběh setkání"></meter></div>` : ''}
-  <div class="species-mode"><button data-action="species-mode" aria-pressed="${combat}" title="Přepnout společenský a bojový režim · B"><span>${combat ? '⚔ Boj' : '♫ Přátelství'}</span><small>B ⇄</small></button><span class="species-mode-hint">${combat ? 'Klikni na cíl → 1–4' : 'V · setkání → 1–4'}</span>${!combat && !e ? `<div class="species-contact"><button class="secondary${encounter.ready?' ready':''}" data-action="communicate" title="${escapeHtml(encounter.reason)}" ${encounter.ready?'':'disabled'}>V · Setkání</button><button class="secondary${recruitment.ready?' ready':''}" data-action="species-recruit" aria-describedby="species-recruit-reason" title="${escapeHtml(recruitment.reason)}" ${recruitment.ready?'':'disabled'}>R · Do smečky</button></div>` : ''}</div>
+  return `<div class="species-tray" data-combat="${combat}"${e&&!combat&&!threatened?' data-duet':''}>${threatened ? '<div class="species-danger" role="status">⚠ Chystá se úder! Uhni ze zářícího kruhu · Shift + pohyb = ústup.</div>' : combat && recruitment.nest?.relationship! <= -40 ? '<div class="species-danger">⚔ Nepřátelé · Shift + pohyb umožní ústup.</div>' : ''}
+  ${e ? responseMarkup(s,e) : ''}
+  <div class="species-mode"><button data-action="species-mode" aria-pressed="${combat}" title="${e&&!combat?'Ukončit setkání a přepnout na boj · B':'Přepnout společenský a bojový režim · B'}"><span>${combat ? '⚔ Boj' : '♫ Přátelství'}</span><small>B ⇄</small></button><span class="species-mode-hint">${combat ? 'Klikni na cíl → 1–4' : 'V · setkání → 1–4'}</span>${!combat && !e ? `<div class="species-contact"><button class="secondary${encounter.ready?' ready':''}" data-action="communicate" title="${escapeHtml(encounter.reason)}" ${encounter.ready?'':'disabled'}>V · Setkání</button><button class="secondary${recruitment.ready?' ready':''}" data-action="species-recruit" aria-describedby="species-recruit-reason" title="${escapeHtml(recruitment.reason)}" ${recruitment.ready?'':'disabled'}>R · Do smečky</button></div>` : ''}</div>
   <div class="species-actions">${actions.map((action,i)=>{const a=abilities[action],status=speciesActionAvailability(s,action,selection);return `<button data-action="species-action:${action}" ${status.ready?'':'disabled'} class="${e?.requested===action&&!combat?'requested':''}" title="${escapeHtml(status.reason)} · ${a.energy} energie · obnova ${a.recharge} s"><span><kbd>${i+1}</kbd>${SPECIES_ACTION_LABELS[action]}</span><small>${status.ready?`${a.energy} energie · připraveno`:escapeHtml(status.reason)}</small></button>`;}).join('')}</div>
   ${!combat&&!e?`<p id="species-recruit-reason" class="species-contact-hint">${escapeHtml(recruitment.nest?.relationship!>=60||recruitment.kind==='member'?recruitment.reason:encounter.reason)}</p>`:''}</div>`;
 }

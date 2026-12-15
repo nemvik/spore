@@ -7,6 +7,7 @@ import { starSystems } from '../src/game/galaxy';
 import { spaceCorePanel, coreMapNote } from '../src/ui/space-core';
 import { spaceCombatPanel } from '../src/ui/space-combat';
 import { spaceDock, spaceStatus } from '../src/ui/space';
+import { destinations } from '../src/ui/landmarks';
 import { SpaceCoreView } from '../src/render/space-core';
 import { SpaceCombatView } from '../src/render/space-combat';
 
@@ -49,10 +50,39 @@ describe('D5 understandable route, alternative and reward', () => {
   });
   it('keeps a distant contact disabled with an actionable physical approach', () => {
     const { s, p } = setup(); p.location!.pos.x = 30;
-    expect(button(spaceCorePanel(s), 'space-core:contact|')).toMatch(/\bdisabled\b/); expect(plain(spaceCorePanel(s))).toContain('do24 kroků');
+    expect(button(spaceCorePanel(s), 'space-core:contact|')).toMatch(/\bdisabled\b/); expect(plain(spaceCorePanel(s))).toContain('na 24 kroků');
   });
 });
 describe('D5 original scene ownership', () => {
+  it('reveals only the earned body, freezes the light and preserves the actual lineage',()=>{
+    const {s,p,stars,order}=setup();
+    expect(order('contact')&&order('diplomacy')).toBe(true);
+    p.location={systemId:stars[31].id,planetId:stars[31].planetId,scale:'surface',heading:0,pos:{x:9,y:3,z:-8}};
+    const before=JSON.stringify(s.player.genome);
+    const view=new SpaceCoreView(stars[31],s.player.genome);
+    view.sync(p,false);
+    const body=view.group.getObjectByName('lineage-imprint') as THREE.Mesh;
+    expect(body.visible).toBe(false);
+    expect(destinations(s)[0].site?.action).toBe('space-core:encounter|'+p.core!.nextAction);
+    expect(applyCoreOrder(s,'encounter',p.core!.nextAction)).toBe(true);
+    view.sync(p,true);
+    expect(destinations(s)[0].site?.action).toBe('lens');
+    expect(body.visible).toBe(true);
+    expect(body.geometry.getAttribute('position').count).toBeGreaterThan(100);
+    expect(plain(spaceCorePanel(s))).toContain(s.player.genome.name);
+    view.group.updateMatrixWorld(true);
+    const matrix=body.matrixWorld.clone();
+    const light=view.group.getObjectByName('rising-lights') as THREE.Points<THREE.BufferGeometry,THREE.ShaderMaterial>;
+    expect(light.material.uniforms.time.value).toBe(0);
+    view.sync(p,false);
+    expect(light.material.uniforms.time.value).toBe(p.elapsed);
+    view.sync(p,true);
+    expect(light.material.uniforms.time.value).toBe(0);
+    view.group.updateMatrixWorld(true);
+    expect(body.matrixWorld).toEqual(matrix);
+    expect(JSON.stringify(s.player.genome)).toBe(before);
+    view.dispose();
+  });
   it.each([23, 24, 31])('updates scene%i without new geometry and releases every owned resource once', index => {
     const { p, stars } = setup(index, index === 23 ? 'orbit' : 'surface'), view = new SpaceCoreView(stars[index]), owned = resources(view.group);
     const disposed = new Map(owned.map(r => [r, 0])); for (const r of owned) r.addEventListener('dispose', () => disposed.set(r, disposed.get(r)! + 1));

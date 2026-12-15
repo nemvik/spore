@@ -25,6 +25,27 @@ function state(): GameState & { tribe: ActiveTribeState } {
 }
 
 describe('settlement presentation', () => {
+  it('only stages sheltered residents outside after the tribe stops taking orders', () => {
+    const game=state(), view=new SettlementPresentation();
+    const unit=game.tribe.members[0], doorway=game.tribe.huts[0];
+    unit.pos={...doorway.pos};
+    const stored=JSON.stringify(game.tribe);
+    const pos=()=>view.group.getObjectByName('tribe-member-'+unit.id)!.position;
+    try {
+      view.update(game,[],0);
+      expect(pos().x).toBe(doorway.pos.x);
+      game.stage=4;
+      view.update(game,[],1);
+      expect(Math.hypot(pos().x-doorway.pos.x,pos().z-doorway.pos.z)).toBeGreaterThan(3);
+      const outside=pos().clone();
+      view.update(game,[],3);
+      expect(pos()).toEqual(outside);
+      expect(JSON.stringify(game.tribe)).toBe(stored);
+      game.stage=3;
+      view.update(game,[],4);
+      expect(pos().x).toBe(doorway.pos.x);
+    } finally { view.dispose(); }
+  });
   it('draws one model for every living member, including actual symbionts, without changing the save', () => {
     const game = state(), before = JSON.stringify(game), view = new SettlementPresentation();
     try {

@@ -185,7 +185,7 @@ export class OrbitalLight {
     this.low = quality === 'low';
     this.map = weatherMap();
     const weather = {value:this.map}, lightDir = {value:solarDirection}, origin = {value:grain(system.seed)};
-    if (!this.low) this.addVault();
+    if (!this.low) this.addVault(system);
     const shell = globe.children.at(-1) as THREE.Mesh<THREE.SphereGeometry,THREE.MeshBasicMaterial>;
     shell.scale.setScalar(1.023);
     shell.material.side = THREE.BackSide; shell.material.blending = THREE.AdditiveBlending;
@@ -210,18 +210,27 @@ export class OrbitalLight {
     }
   }
 
-  private addVault() {
+  private addVault(system:StarSystem) {
     this.vault = skyVault(tile!);
     // Raw display-space RGB; only one bilinear lookup and no weather math.
     const panorama = new THREE.Mesh(new THREE.SphereGeometry(640,64,32),new THREE.ShaderMaterial({
-      uniforms:{vault:{value:this.vault}}, side:THREE.BackSide, depthWrite:false,
+      uniforms:{vault:{value:this.vault},
+        tint:{value:system.living ? new THREE.Vector3(.88,1.14,1.08) : system.temperature<0 ?
+          new THREE.Vector3(.8,.97,1.26) : new THREE.Vector3(1.19,.86,.89)},
+        offset:{value:(grain(system.seed)-.5)*.156},
+      }, side:THREE.BackSide, depthWrite:false,
       vertexShader:`
         varying vec2 tex;
         void main(){ tex=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
       fragmentShader:`
         varying vec2 tex;
         uniform sampler2D vault;
-        void main(){ gl_FragColor=texture2D(vault,tex); }`
+        uniform vec3 tint;
+        uniform float offset;
+        void main(){
+          vec3 sky=texture2D(vault,vec2(fract(tex.x+offset),tex.y)).rgb;
+          gl_FragColor=vec4(sky*tint,1.);
+        }`
     }));
     panorama.renderOrder = 2; // fill only sky left uncovered by opaque land
     this.sky.add(panorama,corona());

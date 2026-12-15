@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { attachmentAngles } from '../game/anatomy';
 import { vehicleStats } from '../game/blueprint';
 import type { VehicleConstruction, VehiclePart, SeaPart } from '../game/blueprint';
+import { pilotLantern, sweptWing } from './machine-trim';
 import { attachmentOnBody } from './organism';
 
 type Motion = { node: THREE.Object3D; kind: 'rotor' | 'propeller' | 'drill' | 'wheel' | 'tread' | 'pulse'; phase: number; reach: number };
@@ -9,10 +10,11 @@ type Palette = ReturnType<typeof palette>;
 type Dimensions = { x: number; y: number; z: number; tank: boolean };
 
 function palette(hue: number) {
-  const amber = new THREE.Color().setHSL((((hue % 360) + 360) % 360) / 360, .48, .51);
+  const amber = new THREE.Color().setHSL((((hue % 360) + 360) % 360) / 360, .62, .46, THREE.SRGBColorSpace);
   const material = (color: THREE.ColorRepresentation, metalness = .25) => new THREE.MeshStandardMaterial({ color, metalness, roughness: .58 });
   return {
-    shell: material(amber), trim: material(amber.clone().offsetHSL(.02, -.17, .23)),
+    shell: material(amber), trim: material(amber.clone().lerp(new THREE.Color(0xf4ca86), .62)),
+    wood: material(0x915033, .02), brass: material(0xe2923a, .38),
     metal: material(0x7b8476, .6), dark: material(0x283c38, .2),
     glass: new THREE.MeshStandardMaterial({ color: 0x8dd0bd, emissive: 0x26443e, emissiveIntensity: .4, metalness: .4, roughness: .24 }),
     glow: new THREE.MeshStandardMaterial({ color: 0xd9f1a4, emissive: 0xa8cd72, emissiveIntensity: .55, roughness: .4 }),
@@ -33,14 +35,21 @@ function surface(axial: number, angle: number, d: Dimensions): THREE.Vector3 {
 /** Hull UVs use the organism editor's circumference/axial convention. */
 function hullGeometry(d: Dimensions, hue: THREE.Color, pattern: number): THREE.BufferGeometry {
   const positions: number[] = [], colors: number[] = [], uvs: number[] = [], indices: number[] = [], rings = 32, sides = 40;
-  const light = hue.clone().offsetHSL(.02, -.16, .23);
+  const light = hue.clone().lerp(new THREE.Color(0xffdfad),.54);
+  const keel = new THREE.Color(0x132b39), copper = new THREE.Color(0xf5ab46);
   for (let i = 0; i <= rings; i++) {
     const axial = i / rings * 2 - 1;
     for (let j = 0; j <= sides; j++) {
       const angle = j / sides * Math.PI * 2, point = surface(axial, angle, d);
       positions.push(point.x, point.y, point.z); uvs.push(j / sides, i / rings);
       const stripe = pattern === 1 ? Math.cos(axial * Math.PI * 6) > .65 : pattern === 2 ? Math.cos(axial * Math.PI * 5 + Math.abs(Math.sin(angle)) * 6) > .6 : pattern === 3 && Math.sin(axial * 15) * Math.cos(angle * 4) > .3;
-      const color = (stripe ? light : hue).clone().multiplyScalar(.88 + .12 * Math.cos(angle)); colors.push(color.r, color.g, color.b);
+      const lat = Math.cos(angle);
+      const color = (stripe ? light : hue).clone();
+      if(lat < -.22) color.lerp(keel,.89);
+      else if(lat < -.06 || (i===6 || i===26)) color.copy(copper);
+      else if(lat < .05 || i===7 || i===25) color.copy(keel);
+      else if(lat > .9) color.multiplyScalar(.81);
+      colors.push(color.r, color.g, color.b);
       if (i < rings && j < sides) { const k = i * (sides + 1) + j; indices.push(k, k + sides + 1, k + 1, k + 1, k + sides + 1, k + sides + 2); }
     }
   }
@@ -72,9 +81,7 @@ function attachment(root: THREE.Group, part: VehiclePart|SeaPart, d: Dimensions,
   switch (kind) {
     case 'hull': break;
     case 'cabin': {
-      const cabin = mesh(root, new THREE.CylinderGeometry(.48, .65, .68, 4), p.shell, 0, .32); cabin.rotation.y = Math.PI / 4; cabin.scale.z = 1.25;
-      box(root, p.glass, 0, .40, .49, .62, .32, .08); box(root, p.trim, 0, .73, 0, .78, .13, .95);
-      for (const side of [-1, 1]) box(root, p.glass, side * .49, .4, 0, .055, .27, .44);
+      root.add(pilotLantern(p.shell.color));
       break;
     }
     case 'tracks': tracks(root, d, p, motions); break;
@@ -149,13 +156,14 @@ export function createMachine(g: VehicleConstruction): THREE.Group {
         const mat = p.shell.clone(); mat.color.setHex(0xffffff); mat.vertexColors = true; owned.push(mat);
         const body = mesh(root, hullGeometry(base, p.shell.color, g.pattern), mat); body.name = 'machine-surface';
         model.userData.attachmentSurface ??= body;
-        if (g.carrier === 'air') for (const side of [-1, 1]) { const wing = box(root, p.trim, side * base.x, -.12, -.4 * base.z, 1.2, .1, .72); wing.rotation.z = side * -.15; }
+        if (g.carrier === 'air') root.add(sweptWing(base.x,base.z,p.shell.color));
         if (g.carrier === 'boat') {
-          const deck = box(root, p.trim, 0, .25, -.12, base.x * 1.5, .1, base.z * 1.45); deck.name = 'boat-deck';
+          const deck = box(root, p.wood, 0, .25, -.12, base.x * 1.5, .1, base.z * 1.45); deck.name = 'boat-deck';
           for (const side of [-1, 1]) {
-            box(root, p.shell, side * base.x * .77, .38, -.18, .1, .25, base.z * 1.25);
+            box(root, p.dark, side * base.x * .77, .38, -.18, .1, .23, base.z * 1.25);
+            box(root, p.brass, side * base.x * .77, .51, -.18, .125, .05, base.z * 1.28);
             for (const z of [-.95, .7]) box(root, p.metal, side * base.x * .78, .55, z, .06, .25, .06);
-            box(root, p.metal, side * base.x * .78, .68, -.12, .06, .06, 1.72);
+            box(root, p.brass, side * base.x * .78, .68, -.12, .06, .06, 1.72);
           }
           box(root, p.shell, 0, .4, -base.z * .75, base.x * 1.5, .24, .1);
         }

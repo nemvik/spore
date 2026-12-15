@@ -10,7 +10,9 @@ import { CreatureCombatPresentation } from './creature-combat';
 
 function ring(radius: number, color: number) {
   const geometry = new THREE.RingGeometry(radius, radius + .15, 36); geometry.rotateX(-Math.PI / 2);
-  return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: .8, depthWrite: false }));
+  const node=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide,transparent:true,opacity:.8,depthWrite:false}));
+  node.userData.groundOverlay=true;
+  return node;
 }
 
 const axis = new THREE.Vector3(0, 1, 0), normal = new THREE.Vector3();

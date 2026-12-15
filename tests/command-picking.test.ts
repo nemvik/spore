@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { groundHeight } from '../src/game/random';
 import { validOrderShape } from '../src/game/unit-order';
 import { createWorld } from '../src/game/world';
-import { commandRay, pickCommandTarget, selectCommandUnits, terrainDestination } from '../src/render/command-picking';
+import { buildingVolume, commandRay, obscuresPortrait, pickCommandTarget, selectCommandUnits, terrainDestination } from '../src/render/command-picking';
 import type { CommandPickVolume, CommandTarget, ViewportRect } from '../src/render/command-picking';
 
 const viewport = { left: 100, top: 50, width: 800, height: 400 };
@@ -16,6 +16,29 @@ function volume(kind: CommandTarget['kind'], id: number, x = 0, y = 0, z = -10, 
   return { target: { kind, id }, center: { x, y, z }, radius };
 }
 const ray = (origin: number[], direction: number[]) => new THREE.Ray(new THREE.Vector3(...origin), new THREE.Vector3(...direction));
+
+describe('unobstructed command portraits',()=>{
+  const eye={x:-.34,y:4.23,z:4.34};
+  const subject=volume('machine',8,0,1.6,-3,1.65);
+  it('finds a lens inside the real first machine camp without modifying visibility',()=>{
+    const camp=new THREE.Group(),hut=volume('hut',1,0,2.34,4,2.2);
+    expect(buildingVolume(camp,hut)).toBe(hut);
+    expect(obscuresPortrait(eye,[subject],camp.userData.portraitCover)).toBe(true);
+    expect(camp.visible).toBe(true);
+    expect(obscuresPortrait({x:0,y:5,z:-10},[subject],hut)).toBe(false);
+  });
+  it('tests the full group and preserves surroundings to the side and behind it',()=>{
+    const close=volume('hut',1,2.8,2.6,.7,.8);
+    expect(obscuresPortrait(eye,[subject],close)).toBe(false);
+    expect(obscuresPortrait(eye,[subject,volume('machine',7,6,1,-3)],close)).toBe(true);
+    expect(obscuresPortrait(eye,[subject],volume('region',2,0,1.6,-8,3.6))).toBe(false);
+  });
+  it('keeps low buildings below an airborne portrait and elevated sites above ground units',()=>{
+    const airborne=volume('machine',8,0,15,-3);
+    expect(obscuresPortrait({x:0,y:18,z:10},[airborne],volume('hut',1,0,2.34,4,2.2))).toBe(false);
+    expect(obscuresPortrait(eye,[subject],volume('region',5,0,11,1,1.7))).toBe(false);
+  });
+});
 
 describe('command screen rays', () => {
   it.each<ViewportRect>([viewport, { left: 0, top: 0, width: 1200, height: 800 }, { left: 420, top: 160, width: 300, height: 600 }])('uses CSS viewport offset and size: %j', rect => {

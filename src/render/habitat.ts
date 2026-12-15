@@ -1,11 +1,14 @@
 import * as THREE from 'three';
-import type { Landmark, Obstacle, Patch, Settings, Stage, World } from '../game/types';
+import type { Landmark, Obstacle, Patch, Settings, Stage, Vec3, World } from '../game/types';
 import { groundHeight } from '../game/random';
 import type { ClimateView } from '../game/climate';
 import { cradleIris } from './cell-bloom';
 import { prepareCellWater } from './cell-optics';
+import { rainCrown, RainGardens } from './rain-gardens';
+import { PelagicLife } from './pelagic';
 import { ReefGardens } from './reef-gardens';
 import { wovenNest } from './woven-nest';
+import { coastalStone } from './coastal-stone';
 import { CreatureCoast, coastObstacle } from './creature-coast';
 import { ReefLight, pleatReefFan, shadeReefGrowth } from './reef-light';
 
@@ -52,6 +55,8 @@ type HabitatData = {
   rootPockets: RootPocketRecord[];
   reefLight: ReefLight | null;
   gardens?: ReefGardens;
+  shoals?: PelagicLife;
+  meadow?: RainGardens;
   coast: CreatureCoast | null;
   floorUniforms: FloorUniforms;
 };
@@ -156,6 +161,11 @@ function ribbon(height: number, width: number, phase: number): THREE.BufferGeome
 function floor(world: World, parent: THREE.Group, data: HabitatData): void {
   // Finer coast grid keeps contact shadows, footholds and stems on the hillside.
   const geometry = data.coast?.ground() ?? new THREE.PlaneGeometry(600, 600, 94, 94);
+  if (!data.coast && world.stage === 2) {
+    const p = geometry.getAttribute('position');
+    const fine = (n:number) => Math.abs(n)<266 ? n*.34 : Math.sign(n)*(90+(Math.abs(n)-266)*6.17);
+    for(let i=0;i<p.count;i++)p.setXY(i,fine(p.getX(i)),fine(p.getY(i)));
+  }
   geometry.rotateX(-Math.PI / 2);
   const positions = geometry.getAttribute('position');
   const colors: number[] = [];
@@ -177,13 +187,13 @@ function floor(world: World, parent: THREE.Group, data: HabitatData): void {
       color.lerp(patchColors[patchIndex], influence * 0.17);
     }
     if (world.stage === 2) color.lerp(sand, THREE.MathUtils.smoothstep(z, 35, 62) * 0.83);
-    if (data.coast) {
+    if (world.stage===2) {
       // Occlusion and directed pools of amber light survive the low shadow preset.
       const moss = .5 + .21*Math.sin(.53*x + Math.sin(.22*z)) + .29*Math.cos(.42*z + .29*x);
       const sun = THREE.MathUtils.smoothstep(moss + grain,.33,.92);
-      color.lerp(shade, .78).lerp(amber, sun*.78);
+      color.lerp(shade, data.coast ? .78 : .58).lerp(amber, sun*(data.coast ? .78 : .30));
       for (const o of world.obstacles) {
-        const dx = x-o.pos.x-o.height*.3, dz = z-o.pos.z-o.height*.46;
+        const dx = x-o.pos.x-o.height*(data.coast ? .30 : .20), dz = z-o.pos.z-o.height*(data.coast ? .46 : -.21);
         if (Math.abs(dx) >= 1.9*o.radius || Math.abs(dz) >= 1.9*o.radius) continue;
         const d = Math.hypot(dx,dz);
         color.multiplyScalar(.32 + .68*THREE.MathUtils.smoothstep(d,.2*o.radius,1.9*o.radius));
@@ -212,6 +222,17 @@ function floor(world: World, parent: THREE.Group, data: HabitatData): void {
         uniform vec4 lumavoraOases[7];
         uniform vec3 lumavoraDustColor;
         uniform vec3 lumavoraOasisColor;
+        float soilGrain(vec2 p) {
+          vec3 q = fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
+          q += dot(q,q.yzx+33.33);
+          return fract((q.x+q.y)*q.z);
+        }
+        float soilNoise(vec2 p) {
+          vec2 b=floor(p),u=fract(p);
+          u=u*u*(3.-2.*u);
+          return mix(mix(soilGrain(b),soilGrain(b+vec2(1.,0.)),u.x),
+                     mix(soilGrain(b+vec2(0.,1.)),soilGrain(b+vec2(1.)),u.x),u.y);
+        }
         ${shader.fragmentShader}`
         .replace('#include <color_fragment>', `#include <color_fragment>
           vec2 floorPoint = vLumavoraFloorXZ + lumavoraFloorSeed;
@@ -219,7 +240,7 @@ function floor(world: World, parent: THREE.Group, data: HabitatData): void {
           float waveB = sin(floorPoint.y * 0.39 + sin(floorPoint.x * 0.29) * 1.6);
           float caustic = pow(1.0 - abs(waveA * waveB), 22.0);
           float vein = pow(1.0 - abs(sin(floorPoint.x * 0.092 + sin(floorPoint.y * 0.081) * 2.4)), 32.0);
-          float grain = fract(sin(dot(floor(floorPoint * 4.0), vec2(12.9898, 78.233))) * 43758.5453);
+          float grain = soilNoise(floorPoint*3.13);
           ${world.stage < 2 ? 'diffuseColor.rgb *= 0.94 + grain * 0.035 + caustic * 0.11 - vein * 0.075;' : `
             ${data.coast ? `
               float mottling = sin(floorPoint.x*1.7 + 1.1*sin(floorPoint.y*4.11))
@@ -230,12 +251,20 @@ function floor(world: World, parent: THREE.Group, data: HabitatData): void {
             ` : `
               // At command scale pick out warm clearings and cool gullies.
               // Apply before drought, oasis and water so live climate always wins.
-              float glade = smoothstep(-.55, .82, waveA * .61 + waveB * .52 + (grain-.5) * .17);
-              vec3 shade = diffuseColor.rgb * vec3(.32, .62, .83) + vec3(.004,.012,.014);
-              vec3 openSoil = diffuseColor.rgb * vec3(1.30,1.16,.83);
-              diffuseColor.rgb = mix(shade,openSoil,glade);
-              float field = sin(floorPoint.x * 2.3 + waveB * 6.) * cos(floorPoint.y * 1.7 + waveA * 8.);
-              diffuseColor.rgb *= .90 + grain * .22 + field * .09;
+              float hill=soilNoise(floorPoint*.13+vec2(waveA,waveB)*.29);
+              float sedge=soilNoise(floorPoint*1.1 + hill*2.);
+              float grassPatch=.54*hill+.32*sedge+.14*grain;
+              float glade=smoothstep(.35,.68,grassPatch);
+              vec3 shade=diffuseColor.rgb*vec3(.34,.61,.68)+vec3(.002,.012,.016);
+              vec3 openSoil=diffuseColor.rgb*vec3(1.22,1.21,.83);
+              diffuseColor.rgb=mix(shade,openSoil,glade);
+              float silt=1.-smoothstep(.007,.062,abs(grassPatch-.57));
+              float pin=soilNoise(floorPoint*14.1+grain*1.5);
+              diffuseColor.rgb*=.79 + grain*.16 + pin*.21;
+              diffuseColor.rgb+=vec3(.032,.023,.009)*(silt*pin+smoothstep(.68,.77,pin)*glade);
+              float bare=abs(soilNoise(floorPoint*.07+hill*.28)-.48);
+              diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.27,.15,.062),
+                (1.-smoothstep(.006,.041,bare+.019*grassPatch))*.41);
             `}
             float soilStress = lumavoraDrought * 0.45;
             for (int n = 0; n < 3; n++) {
@@ -250,7 +279,8 @@ function floor(world: World, parent: THREE.Group, data: HabitatData): void {
               oasis = max(oasis, wetGround * waterSource.w);
             }
             float cracks = pow(1.0 - abs(sin(floorPoint.x * 0.64 + sin(floorPoint.y * 0.51) * 1.9)), 24.0);
-            diffuseColor.rgb = mix(diffuseColor.rgb, lumavoraDustColor, clamp(soilStress * 0.8, 0.0, 0.85));
+            vec3 dust=lumavoraDustColor*mix(vec3(.47,.59,.65),vec3(1.,.92,.78),soilNoise(floorPoint*.24+waveA*.3));
+            diffuseColor.rgb = mix(diffuseColor.rgb, dust, clamp(soilStress * 0.72, 0.0, 0.8));
             diffuseColor.rgb *= 0.92 + grain * 0.08 - cracks * soilStress * 0.19 - vein * 0.035;
             diffuseColor.rgb = mix(diffuseColor.rgb, lumavoraOasisColor, clamp(oasis * 0.7, 0.0, 0.7));
             float tidalWet = smoothstep(lumavoraShoreline, lumavoraShoreline + 1.5, vLumavoraFloorXZ.y);
@@ -258,7 +288,7 @@ function floor(world: World, parent: THREE.Group, data: HabitatData): void {
           `}
         `);
     };
-    floorMaterial.customProgramCacheKey = () => `lumavora-climate-floor-v3-stage-${world.stage}-${!!data.coast}`;
+    floorMaterial.customProgramCacheKey = () => `lumavora-climate-floor-v4-stage-${world.stage}-${!!data.coast}`;
   }
   if (world.stage === 0) prepareCellWater(floorMaterial, parent, hash(world.seed, 9871) * 30);
   const terrain = mesh(geometry, floorMaterial, parent);
@@ -509,13 +539,8 @@ function obstacle(world: World, rock: Obstacle, parent: THREE.Group, coast: Crea
     }
     const tree = mesh(combine(roots), material(0x435a50, 0.035), node);
     coast?.trimVines(tree, rock, barkCount);
-    const caps: Piece[] = [];
-    for (let i = 0; i < 3; i++) {
-      const cap = canopy(r * (0.85 - i * 0.13), h * (0.055 + hash(world.seed, rock.id + i) * .035), 9 + (rock.id % 4));
-      cap.rotateZ(Math.sin(phase + i * 1.7) * .11); cap.rotateY(phase + i * .8);
-      cap.translate(-r * 0.08, h * (0.88 - i * 0.20), r * 0.06); caps.push({ geometry: cap });
-    }
-    mesh(combine(caps), material(hash(world.seed, rock.id) > 0.5 ? 0x798b63 : 0x647f88, 0.025), node);
+    const leaves = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.65,side:THREE.DoubleSide});
+    mesh(rainCrown(rock,phase,!!coast),leaves,node).name='rain-crown';
   } else if (rock.kind === 'coral') {
     const branches: Piece[] = [], fans: Piece[] = [];
     const branchCount = 5 + rock.id % 3;
@@ -588,6 +613,10 @@ function obstacle(world: World, rock: Obstacle, parent: THREE.Group, coast: Crea
       etchings.push({ geometry: tube(points, r * 0.01, 16) });
     }
     mesh(combine(etchings), material([0x00d3d8,0x28bfff,0x996efa][form], 0.24), node);
+  } else if (world.stage === 2) {
+    const stone = material(0xffffff);
+    stone.vertexColors = true;
+    mesh(coastalStone(rock, phase),stone,node).name='coastal-stone';
   } else {
     const layers: Piece[] = [];
     for (let i = 0; i < 4; i++) {
@@ -596,11 +625,11 @@ function obstacle(world: World, rock: Obstacle, parent: THREE.Group, coast: Crea
       g.rotateY(phase+(i % 2) * 0.15); g.translate(Math.sin(phase+i)*r*.035, h * (0.145 + i * 0.22), Math.cos(phase+i)*r*.035);
       layers.push({ geometry: g });
     }
-    mesh(combine(layers), material(world.stage === 2 ? 0x586851 : 0x294c59, 0.01), node);
+    mesh(combine(layers), material(0x294c59, 0.01), node);
     const cap = canopy(r * 0.48, h * 0.03, 9); cap.translate(0, h * 0.96, 0);
-    mesh(cap, material(world.stage === 2 ? 0x8a9a6e : 0x578979, 0.04), node);
+    mesh(cap, material(0x578979, 0.04), node);
   }
-  if(coast) coastObstacle(node,rock,phase);
+  if(coast && rock.kind!=='rock') coastObstacle(node,rock,phase);
   // Soft tube ends and membrane ribs must not extend outside the physics cylinder.
   node.traverse(child => {
     if (!(child instanceof THREE.Mesh)) return;
@@ -725,6 +754,7 @@ function landmark(world: World, mark: Landmark, data: HabitatData, parent: THREE
   halo.rotation.x = Math.PI / 2;
   halo.position.y = 0.15;
   const heart = mesh(new THREE.OctahedronGeometry(0.45, 0), glow, node);
+  heart.userData.guide=true;
   heart.scale.set(0.55, 1.5, 0.55);
   heart.position.y = mark.kind === 'gate' ? 4.8 : 1.4;
   if (mark.kind === 'nest') {
@@ -815,8 +845,15 @@ export function createHabitat(world: World, climate?: ClimateView, coastalView =
   root.userData.habitat = data;
   floor(world, root, data);
   if (data.coast) root.add(data.coast.group);
+  if (world.stage === 2) {
+    data.meadow = new RainGardens(world, !!data.coast);
+    root.add(data.meadow.mesh);
+  }
   if (data.reefLight) root.add(data.reefLight.shafts);
-  if (world.stage < 2) data.gardens = new ReefGardens(world, root);
+  if (world.stage < 2) {
+    data.gardens = new ReefGardens(world, root);
+    data.shoals = new PelagicLife(world, root);
+  }
   for (const patch of world.patches) patchFlora(world, patch, data, root);
   for (const item of world.obstacles) obstacle(world, item, root, data.coast);
   for (const item of world.landmarks) landmark(world, item, data, root);
@@ -848,14 +885,16 @@ const matrix = new THREE.Matrix4();
 const faded = new THREE.Color(0x514f43);
 const newOasisGreen = new THREE.Color(0x9fc685);
 
-export function updateHabitat(group: THREE.Group, world: World, time: number, climate?: ClimateView, quality: Settings['quality'] = 'medium', guidedCell = false): void {
+export function updateHabitat(group: THREE.Group, world: World, time: number, climate?: ClimateView, quality: Settings['quality'] = 'medium', guidedCell = false, diver?: Vec3): void {
   const data = group.userData.habitat as HabitatData | undefined;
   if (!data) return;
   data.reefLight?.update(time, quality);
   data.gardens?.update(time, quality);
+  data.shoals?.update(time, quality, diver);
   const drought = world.stage === 2 ? unit(climate?.drought) : 0;
   const shoreline = Number.isFinite(climate?.shorelineZ) ? climate!.shorelineZ : 54;
   data.coast?.update(time, drought, quality === 'low');
+  data.meadow?.update(time,quality,drought);
   data.floorUniforms.lumavoraDrought.value = drought;
   data.floorUniforms.lumavoraShoreline.value = shoreline;
   group.userData.drought = drought;

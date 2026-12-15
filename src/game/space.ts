@@ -1,3 +1,4 @@
+import { currentThrust } from './locomotion';
 import { stepSpaceCombat, retreatSpaceBattle } from './space-combat';
 import { shipCapabilities } from './space-outfit-content';
 import type { GameState, Input } from './types';
@@ -119,7 +120,7 @@ export function stepSpace(s: GameState, input: Input, dt: number): void {
   const foreign = activeForeignPlanet(s); if (foreign) foreign.elapsed += dt;
   const stats = shipCapabilities(p)!;
   let x = Number.isFinite(input.x) ? clamp(input.x, -1, 1) : 0, z = Number.isFinite(input.z) ? clamp(input.z, -1, 1) : 0, y = Number.isFinite(input.vertical) ? clamp(input.vertical, -1, 1) : 0;
-  const speed = stats.speed * (input.sprint && ship.energy > 1 ? 1.6 : 1);
+  const speed = stats.speed * currentThrust(input.slipstream) * (input.sprint && ship.energy > 1 ? 1.6 : 1);
   // Hold-to-guide, never a teleport or a queued action. Manual axes override
   // immediately. Fly to a transfer-safe surface altitude but never auto-dock.
   if (input.homeBeacon && !(x || y || z) && dt > 0) {

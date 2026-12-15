@@ -1,6 +1,9 @@
 import type { LivingSpecimen } from '../game/space-biosphere-types';
 import * as THREE from 'three';
-import type { ForeignPlanet, SpaceExpedition, SpaceLife } from '../game/space-expedition-types';
+import { specimenPlant } from './alien-flora';
+import { distantBody, distantMesh } from './distant-model';
+import type { Vec3, Settings } from '../game/types';
+import type { ForeignPlanet, SpaceExpedition } from '../game/space-expedition-types';
 import type { StarSystem } from '../game/galaxy';
 import { foreignGround, lifeProfile, spaceLifeSpecies } from '../game/space-life';
 import { createSpeciesModel, animateSpeciesModel, disposeObject } from './organism';
@@ -46,30 +49,6 @@ export function createForeignGlobe(system: StarSystem): THREE.Group {
   group.add(new THREE.Mesh(new THREE.SphereGeometry(1.025, 32, 24), new THREE.MeshBasicMaterial({ color: system.color, transparent: true, opacity: .12, depthWrite: false })));
   return group;
 }
-function plant(life: SpaceLife): THREE.Group {
-  const group = new THREE.Group(), role = lifeProfile(life.taxonKey)!.role;
-  const color = role === 'small-plant' ? '#73cab4' : role === 'medium-plant' ? '#baa0d8' : '#cddc88';
-  const material = new THREE.MeshStandardMaterial({ color, roughness: .7, metalness: .08 });
-  if (role === 'small-plant') {
-    for (let i = 0; i < 5; i++) {
-      const leaf = new THREE.Mesh(new THREE.SphereGeometry(1, 6, 4), material);
-      leaf.scale.set(.3, .18 + i % 3 * .11, 1); leaf.rotation.y = i * 2.4; leaf.position.y = .22; group.add(leaf);
-    }
-  } else if (role === 'medium-plant') {
-    for (let i = 0; i < 3; i++) {
-      const stem = new THREE.Mesh(new THREE.CylinderGeometry(.07, .13, 1.5, 6), material);
-      stem.position.set(Math.sin(i * 2.4) * .45, .75, Math.cos(i * 2.4) * .45); group.add(stem);
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(.5, 8, 6), material); cap.scale.y = .5; cap.position.copy(stem.position); cap.position.y = 1.55; group.add(cap);
-    }
-  } else {
-    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(.16, .28, 2.5, 7), material); stalk.position.y = 1.25; group.add(stalk);
-    for (let i = 0; i < 5; i++) {
-      const bough = new THREE.Mesh(new THREE.SphereGeometry(.9, 8, 6), material);
-      bough.position.set(Math.sin(i * 2.4) * .9, 1.8 + i * .2, Math.cos(i * 2.4) * .9); bough.scale.set(1, .45, .65); group.add(bough);
-    }
-  }
-  return group;
-}
 function outcrops(seed: number, system: StarSystem, detail: boolean) {
   const shape = new THREE.DodecahedronGeometry(1,0), src = shape.getAttribute('position');
   const geo = new THREE.BufferGeometry(), points:number[]=[], colors:number[]=[];
@@ -97,10 +76,46 @@ function outcrops(seed: number, system: StarSystem, detail: boolean) {
   geo.computeVertexNormals();
   return new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.72}));
 }
+/** Ground contact for all 96 possible inhabitants in one transparent pass.
+ * The relief matches foreignGround, even for specimens on a slope. */
+function groundShade(seed:number){
+  const geometry=new THREE.InstancedBufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute([-1,0,-1,-1,0,1,1,0,-1,1,0,1],3));
+  geometry.setIndex([0,1,2,2,1,3]);
+  geometry.setAttribute('footprint',new THREE.InstancedBufferAttribute(new Float32Array(96*4),4).setUsage(THREE.DynamicDrawUsage));
+  geometry.instanceCount=0;
+  const mesh=new THREE.Mesh(geometry,new THREE.ShaderMaterial({
+    uniforms:{seed:{value:seed%17}},transparent:true,depthWrite:false,
+    vertexShader:`
+      attribute vec4 footprint;
+      uniform float seed;
+      varying vec2 local;
+      void main(){
+        local=position.xz;
+        vec2 at=footprint.xy+local*footprint.zw;
+        float ground=.35*sin(at.x*.09+seed)*cos(at.y*.11);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(at.x,ground+.036,at.y,1.);
+      }`,
+    fragmentShader:`
+      varying vec2 local;
+      void main(){
+        float shade=1.-smoothstep(.0,1.,length(local));
+        gl_FragColor=vec4(.008,.015,.025,.59*shade*shade);
+        #include <colorspace_fragment>
+      }`
+  }));
+  mesh.name='habitat-shade';mesh.frustumCulled=false;mesh.raycast=()=>{};
+  return mesh;
+}
+
 /** One active detailed foreign surface; it owns and releases all its GPU objects. */
 export class ForeignSurfaceView {
   readonly group = new THREE.Group(); private bodies = new Map<string, THREE.Group>();
   private selection: THREE.Mesh;
+  private shade: ReturnType<typeof groundShade>;
+  private models = new WeakMap<object,THREE.BufferGeometry>();
+  private ray = new THREE.Vector3();
+  private point = new THREE.Vector3();
   private groundMaterial: THREE.MeshStandardMaterial;
   private climate = {value:new THREE.Vector2()};
   private projection = {value:new THREE.Vector4()};
@@ -169,7 +184,9 @@ export class ForeignSurfaceView {
     // Baked basalt outcrops and mineral trails. One geometry, one call, no
     // extra targetable bodies or alteration to ecological height sampling.
     this.group.add(outcrops(seed,system,!!terrainMap));
-    this.selection = new THREE.Mesh(new THREE.TorusGeometry(1.9, .055, 5, 36), new THREE.MeshBasicMaterial({ color: '#ffe0a3' }));
+    this.shade=groundShade(seed);
+    this.group.add(this.shade);
+    this.selection = new THREE.Mesh(new THREE.TorusGeometry(1.08, .046, 5, 48), new THREE.MeshBasicMaterial({ color: '#ffe0a3' }));
     this.selection.rotation.x = -Math.PI / 2; this.selection.visible = false; this.group.add(this.selection);
   }
   setLighting(ship: THREE.Vector3, settled: boolean, beam: THREE.Color | null, time: number) {
@@ -177,16 +194,82 @@ export class ForeignSurfaceView {
     this.projection.value.set(ship.x, ship.y, ship.z, settled ? 1 : 0);
     this.tool.value.set(beam?.r ?? 0, beam?.g ?? 0, beam?.b ?? 0, 1.25 + .22*Math.sin(time*2.6));
   }
-  sync(expedition: SpaceExpedition, selected: string | null, time: number, reducedMotion: boolean) {
+  /** Keep the silhouette of the ship legible even when a canopy passes in
+   * front at a low camera angle. Only the local drawing is compressed. */
+  clearSight(eye:THREE.Vector3, ship:THREE.Vector3) {
+    const ray=this.ray.subVectors(eye,ship), distance=ray.length();
+    ray.normalize();
+    for(const body of this.bodies.values()){
+      const display=body.userData.display as THREE.Group;
+      const clearance=body.userData.clearance as number;
+      const point=this.point.copy(body.position).sub(ship);
+      point.y+=clearance ? -.52*clearance : .9;
+      const t=THREE.MathUtils.clamp(point.dot(ray),0,distance);
+      const gap=point.addScaledVector(ray,-t).length();
+      const scale=(clearance ? .48 : .88)*(.23+.77*THREE.MathUtils.smoothstep(gap,.72,2.85));
+      display.scale.setScalar(scale);
+      display.position.y=clearance*(scale-1);
+    }
+  }
+  /** Only a click pays for a raycast. Hidden LOD meshes cannot steal a hit,
+   * and the ground, rocks, buildings and ship block picking through them. */
+  pick(ray: THREE.Ray, occluders: (THREE.Object3D | null | undefined)[] = []): string | null {
+    if (!this.group.visible) return null;
+    const visible: THREE.Mesh[] = [];
+    for (const root of [this.group, ...occluders]) root?.traverseVisible(object => {
+      if (!(object instanceof THREE.Mesh) || object === this.selection) return;
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      if (materials.some(material => material.visible && material.depthWrite && material.opacity > 0)) visible.push(object);
+    });
+    const cast = new THREE.Raycaster(ray.origin, ray.direction);
+    const [hit] = cast.intersectObjects(visible, false);
+    for (let node: THREE.Object3D | null = hit?.object; node; node = node.parent) {
+      const id = node.userData.specimenId;
+      if (id && this.bodies.get(id) === node) return id;
+    }
+    return null;
+  }
+
+  sync(expedition: SpaceExpedition, selected: string | null, time: number, reducedMotion: boolean, ship?:Vec3, quality:Settings['quality']='medium') {
     if (expedition.version === 2) this.groundMaterial.color.copy(foreignClimateColors(this.world).ground);
     const alive = new Set(this.world.life.map(item => item.id));
     for (const [id, body] of this.bodies) if (!alive.has(id)) { this.group.remove(body); disposeObject(body); this.bodies.delete(id); }
+    const shade=this.shade.geometry, footprint=shade.getAttribute('footprint');
+    shade.instanceCount=0;
     for (const life of this.world.life) {
       const species = spaceLifeSpecies(expedition, life);
       let body = this.bodies.get(life.id);
-      if (!body) { body = species ? createSpeciesModel(species) : plant(life); this.bodies.set(life.id, body); this.group.add(body); }
+      if (!body) {
+        body = species ? createSpeciesModel(species) : specimenPlant(life);
+        const display = new THREE.Group();
+        display.add(...body.children.slice()); body.add(display);
+        body.userData.specimenId=life.id;
+        body.userData.display=display;
+        body.userData.clearance=species?.clearance??0;
+        if(species) {
+          let template=this.models.get(species);
+          if(!template){
+            animateSpeciesModel(body,0,0,species);
+            template=distantBody(display);
+            this.models.set(species,template);
+          }
+          // Independent copies let a collected / dead body free its resources
+          // immediately without affecting its living relatives.
+          const distant=distantMesh(template.clone());
+          body.userData.distant=distant;display.add(distant);
+        }
+        this.bodies.set(life.id, body); this.group.add(body);
+      }
       body.position.set(life.pos.x, life.pos.y + (species?.clearance ?? 0), life.pos.z); body.rotation.y = life.heading;
-      if (species) animateSpeciesModel(body, reducedMotion ? 0 : time, 0, species);
+      if (species) {
+        const far=body.userData.distant as THREE.Mesh;
+        const threshold=quality==='high'?8:quality==='medium'?4:0;
+        far.visible=!!ship && selected!==life.id &&
+          Math.hypot(ship.x-life.pos.x,ship.y-life.pos.y,ship.z-life.pos.z)>threshold;
+        body.userData.visual.visible=!far.visible;
+        if(far.visible) far.rotation.z=reducedMotion?0:.021*Math.sin(time*2.9+life.pos.x);
+        else animateSpeciesModel(body, reducedMotion ? 0 : time, 0, species);
+      }
       else body.rotation.z = reducedMotion ? 0 : Math.sin(time * .8 + life.pos.x) * .025;
       if (expedition.version === 2 && expedition.biosphere.version === 2) {
         // Observe real nutrition changes; this visual never invents a meal or moves a saved body.
@@ -210,9 +293,16 @@ export class ForeignSurfaceView {
         const habitat = (life as LivingSpecimen).habitat;
         body.userData.ecology = { band: habitat.band, health: life.health, nutrition: life.nutrition, feeding, descendant: !!habitat.birth };
       }
+      const radius=species?1.57:1.04*body.scale.x;
+      footprint.setXYZW(shade.instanceCount++,life.pos.x+.14,life.pos.z+.09,radius,.81*radius);
     }
+    footprint.needsUpdate=true;
     const target = this.world.life.find(life => life.id === selected); this.selection.visible = !!target;
-    if (target) this.selection.position.set(target.pos.x, target.pos.y + .09, target.pos.z);
+    if (target) {
+      const scan = expedition.scans.find(entry => entry.lifeId === target.id);
+      (this.selection.material as THREE.MeshBasicMaterial).color.set(scan ? '#76ecdc' : '#ffe0a3');
+      this.selection.position.set(target.pos.x, target.pos.y + .09, target.pos.z);
+    }
   }
   dispose() { disposeObject(this.group); this.group.clear(); this.bodies.clear(); }
 }

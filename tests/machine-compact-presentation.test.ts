@@ -4,6 +4,8 @@ import { initialVehicle, vehicleCost, vehicleStats } from '../src/game/blueprint
 import type { Carrier } from '../src/game/blueprint';
 import type { LegacyAbility } from '../src/game/era-types';
 import { buildMachine, createMachines, issueMachineOrder, machineDesign, machineHome, quoteMachineOrder, quoteMachineRepair, quoteMachineRetirement, repairMachines, retireMachine } from '../src/game/machines';
+import { CommandTempo } from '../src/game/command-tempo';
+import { stepMachines } from '../src/game/machines';
 import { machineHudMarkup } from '../src/ui/machines';
 
 function machineGame(route: LegacyAbility = 'restoration') {
@@ -111,6 +113,32 @@ describe('compact machine presentation', () => {
     expect(html).toContain('Připoj Pramenné zahrady'); expect(html).toContain('První region odemkne létající nosič');
     expect(html).toContain('<span>Co teď</span>'); expect(html).toContain('<span>Proč</span>'); expect(html).toContain('<span>Odemkneš</span>');
     expect(vehicleStats(machineDesign(s.machines, tank)).module).toBe('drill');
+  });
+
+  it.each(['restoration','migration'] as const)('reports work in progress and stops acceleration before another %s shipment',route=>{
+    const s=machineGame(route),m=s.machines,tank=build(s),ids=[tank.id],spring=m.springs[0];
+    expect(issueMachineOrder(s,ids,'gather',{kind:'spring',id:spring.id}).ok).toBe(true);
+    spring.progress=.45;
+    expect(machineHudMarkup(s,ids)).toContain('Zábor pramene · 45 %');
+    spring.progress=1;spring.owner='player';
+    const region=m.regions[0],cost=route==='restoration'?12:8;
+    expect(machineHudMarkup(s,ids)).toContain(cost+' jantaru za každý náklad');
+    expect(issueMachineOrder(s,ids,route==='restoration'?'build':'socialize',{kind:'region',id:region.id}).ok).toBe(true);
+    const clock=new CommandTempo();
+    clock.begin(s,'KeyU');
+    expect(clock.active).toBe(false);
+    for(let i=0;i<60*20&&!tank.cargo;i++)stepMachines(s,1/60);
+    expect(tank.cargo).toBe(1);
+    const current=machineHudMarkup(s,ids);
+    expect(current).toContain('Náklad už je zaplacený');
+    expect(current).not.toContain('data-suggest="machine-region:');
+    clock.begin(s,'KeyU');
+    expect(clock.active).toBe(true);
+    for(let i=0;i<60*45&&clock.active;i++)clock.advance(s,()=>stepMachines(s,1/60));
+    expect(clock.active).toBe(false);
+    expect(tank.cargo).toBe(0);
+    expect(region.settlers+region.deliveries).toBe(1);
+    expect(region.owner).toBe('neutral');
   });
 
   it('guides an aircraft-only fleet to build the missing ground carrier', () => {

@@ -55,7 +55,7 @@ import { getClimate, hydrationAt } from './climate';
 import { bodyGroundClearance, organismGroundClearance, speciesGroundClearance } from './anatomy';
 import { feedTarget, bondTarget, tendTarget, lineBlocked } from './interactions';
 import { INTERACTION_COPY } from './interaction-copy.cs';
-import { advanceLocomotion } from './locomotion';
+import { advanceLocomotion, currentThrust } from './locomotion';
 import { advanceCreature } from './creature-motion';
 import { emptyJourney } from './journey-types';
 import { migrationTarget, carrierFearDistance, carrierHealthRate } from './migration';
@@ -162,7 +162,7 @@ export function tryTransition(s:GameState):boolean {
  Object.assign(s.campaign,{stageMeals:0,stageKills:0,stageBonds:0,stageReproductions:0});
  s.player.pos={x:0,y:s.stage===2?groundHeight(0,0,2)+organismGroundClearance(s.player.genome):surfaceY(s.stage,0,0),z:0};s.player.velocity={x:0,y:0,z:0};s.player.health=statsFor(s.player.genome).maxHealth;s.player.energy=90;s.player.oxygen=100;s.player.moisture=100;s.player.invulnerable=10;
  s.lineage.push({generation:s.player.generation,stage:s.stage,time:s.tick/60,name:s.player.genome.name,parts:s.player.genome.parts.map(p=>p.kind),event:CHAPTERS[s.stage].title});
- s.messages=[];initializeJourneyStage(s);initializeCreatureStage(s);syncHomePlanet(s);announce(s,locationArrival(s)??CHAPTERS[s.stage].title);if(activeCellAdaptation(s))announce(s,`Dědictví druhu · ${CELL_ADAPTATIONS[activeCellAdaptation(s)!].name}: ${CELL_ADAPTATIONS[activeCellAdaptation(s)!].later} Tělo můžeš dál měnit; toxin má na X přednost.`);if(s.stage===2){s.campaign.drought=.28;const arrival=locationArrival(s);announce(s,arrival?`${arrival} ${TEXT.drought}`:TEXT.drought);}makeCheckpoint(s);return true;
+ s.messages=[];initializeJourneyStage(s);initializeCreatureStage(s);syncHomePlanet(s);announce(s,locationArrival(s)??CHAPTERS[s.stage].title);if(activeCellAdaptation(s))announce(s,`Dědictví druhu · ${CELL_ADAPTATIONS[activeCellAdaptation(s)!].name}: ${CELL_ADAPTATIONS[activeCellAdaptation(s)!].later} Tělo můžeš dál měnit; toxin má na X přednost.`);if(s.stage===2){s.campaign.drought=.28;const arrival=locationArrival(s),hint=activeCreatureStage(s)?'Poznej tři sousední druhy a vrať se do hnízda.':TEXT.drought;announce(s,arrival?`${arrival} ${hint}`:hint);}makeCheckpoint(s);return true;
 }
 export function tryWin(s:GameState,path:'restoration'|'predator'|'migration'):boolean {
  if(atSea(s)||activeField(s)||navigation(s)?.mode==='global'||s.stage!==2||s.campaign.won||s.player.health<=0||s.deathReason)return false;
@@ -429,16 +429,16 @@ function beginStep(s:GameState,input:Input,dt:number) {
  if(reef){const pumping=input.feed&&has(p.genome,'filter')&&p.energy>2;reef.pumping=clamp(reef.pumping+dt*(pumping?4:-6),0,1);}
  const reefBody=reef?reefBodyProfile(p.genome,reef.pumping):undefined;
  const motionProfile=reefBody?.motion??locomotionProfile(p.genome,s.stage,s.journey.legacy);
- const speed=motionProfile.speed*(sprint?(has(p.genome,'jet')&&s.stage===1?2.1:1.55):1)*(p.energy<8?.55:1);
+ const speed=motionProfile.speed*currentThrust(input.slipstream)*(sprint?(has(p.genome,'jet')&&s.stage===1?2.1:1.55):1)*(p.energy<8?.55:1);
  const previous={...p.pos};
  if(p.genome.version===2&&s.stage===2){
   const next=advanceCreature(p.genome,{pos:p.pos,velocity:p.velocity,heading:p.heading,energy:p.energy,actions:p.creatureActions??emptyCreatureActions()},
-   {x:input.x,z:input.z,sprint:input.sprint,jump:!!input.jump,communicate:!!input.communicate&&!activeCreatureStage(s)},
+   {x:input.x,z:input.z,slipstream:input.slipstream,sprint:input.sprint,jump:!!input.jump,communicate:!!input.communicate&&!activeCreatureStage(s)},
    {groundAt:(x,z)=>groundHeight(x,z,w.stage),obstacles:w.obstacles,bound:WORLD_BOUND},dt);
   p.pos=next.pos;p.velocity=next.velocity;p.heading=next.heading;p.energy=next.energy;p.creatureActions=next.actions;
  }else{
  const motion=advanceLocomotion(p,{x:input.x,z:input.z},speed,motionProfile,dt);p.heading=motion.heading;p.velocity.x=motion.velocity.x;p.velocity.z=motion.velocity.z;
- p.velocity.y=s.stage===1?input.vertical*motionProfile.verticalThrust+(reefBody?.buoyancy??0):0;
+ p.velocity.y=s.stage===1?input.vertical*motionProfile.verticalThrust*currentThrust(input.slipstream)+(reefBody?.buoyancy??0):0;
  // Currents are local conditions. Tail and fins help sustain a heading through them.
  const current=s.journey.legacy&&s.stage<2&&horizontalDistance(p.pos,w.patches[1].center)<24?(s.stage===1?2.2:1.25)/profile.currentResistance:0;
  const flow=environmentalFlow(s,p.pos);p.pos.x+=(p.velocity.x+current+flow.x/profile.currentResistance)*dt;p.pos.z+=(p.velocity.z+flow.z/profile.currentResistance)*dt;p.pos.y+=(p.velocity.y+flow.y/profile.currentResistance)*dt;

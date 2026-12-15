@@ -160,6 +160,53 @@ function resolve(s: GameState, site: EcologySite, method: NonNullable<EcologySit
   if (s.stage === 2 && site.patch < 2) s.world.landmarks.find(l => l.id === `spring-${site.patch}`)!.charge = 10;
 }
 
+/** Ordinary offerings and a dedicated energy ration use the same live
+ * resource. A predator has to see, reach and eat it to lose any hunger. */
+function placeOffering(s:GameState,site:EcologySite,kind:FoodKind,pos:Vec3,amount:number){
+  if(!isOrganismStage(s.stage))return;
+  const id=s.world.nextId++;
+  const patch=s.world.patches.reduce((a,b)=>horizontalDistance(a.center,pos)<=horizontalDistance(b.center,pos)?a:b);
+  s.world.resources.push({id,kind,pos:{...pos},amount,max:amount,patch:patch.id,regen:0});
+  s.journey.offerings.push({stage:s.stage,id,site:site.id,remaining:120});
+  if(s.journey.offerings.length>16){
+    const oldest=s.journey.offerings.shift()!,world=s.worlds[worldStageFor(oldest.stage)];
+    if(world)world.resources=world.resources.filter(r=>r.id!==oldest.id);
+  }
+}
+
+// A ration must cost more than an ordinary bite restores. Leave a swimming
+// reserve so spending the last energy on a predator never strands the player.
+export const REEF_RATION_COST=22;
+export function reefRation(s:GameState,site:EcologySite){
+  if(s.stage!==1||s.journey.legacy||s.journey.version!==3||s.deathReason||s.player.health<=0||
+    s.journey.cargo||site.stage!==1||site.resolved||site.plantedId===null)return null;
+  const plant=s.world.resources.find(r=>r.id===site.plantedId);
+  if(!plant)return null;
+  const pos=s.player.pos;
+  const hunter=s.world.creatures.filter(c=>c.hunger>40&&c.fear<=0&&hunterThreatening(s,c)&&
+    distance(c.pos,plant.pos)<15&&!lineBlocked(s,c.pos,plant.pos))
+    .sort((a,b)=>distance(a.pos,plant.pos)-distance(b.pos,plant.pos))[0];
+  if(!hunter)return null;
+  const pending=s.journey.offerings.some(o=>o.stage===1&&o.remaining>0&&s.world.resources.some(r=>
+    r.id===o.id&&r.kind==='meat'&&r.amount>=1&&distance(r.pos,hunter.pos)<16&&!lineBlocked(s,r.pos,hunter.pos)));
+  const home=activeSites(s).find(candidate=>candidate.threatIds.includes(hunter.id))?.source??s.world.patches[hunter.patch].center;
+  const range=s.world.patches[hunter.patch].radius+4;
+  const close=distance(pos,hunter.pos)<16&&horizontalDistance(pos,home)<range&&!lineBlocked(s,pos,hunter.pos);
+  const enough=s.player.energy>=REEF_RATION_COST+10;
+  const ready=close&&enough&&!pending&&s.player.cooldown<=0&&s.world.resources.length<512;
+  return {hunter,close,enough,pending,ready};
+}
+
+export function offerReefRation(s:GameState,siteId:number):boolean {
+  const site=activeSites(s).find(x=>x.id===siteId);
+  if(!site||!reefRation(s,site)?.ready)return false;
+  placeOffering(s,site,'meat',s.player.pos,1);
+  s.player.energy-=REEF_RATION_COST;
+  s.player.cooldown=1.5;s.player.feeding=.8;
+  journeyNotice(s,'Živné sousto je ve vodě. Ustup a sleduj, zda se lovec nasytí.');
+  return true;
+}
+
 export function actOnJourney(s: GameState, offering = false): boolean {
   if (!isOrganismStage(s.stage)) return false;
   const action = journeyAction(s, offering);
@@ -202,13 +249,7 @@ export function actOnJourney(s: GameState, offering = false): boolean {
     insight(s, `carry:${site.id}`, 8, 'Život lze přenést. Cesta zpět nemusí být ta nejkratší.');
   } else if (action.operation === 'offer') {
     const cargo = s.journey.cargo!;
-    // A real resource participates in the same food web as every naturally occurring meal.
-    const id = s.world.nextId++;
-    const patch = s.world.patches.reduce((a, b) => horizontalDistance(a.center, action.pos) <= horizontalDistance(b.center, action.pos) ? a : b);
-    const amount = cargo.purpose === 'food' ? 1 : 5;
-    s.world.resources.push({ id, kind: cargo.kind, pos: { ...action.pos }, amount, max: amount, patch: patch.id, regen: 0 });
-    s.journey.offerings.push({ stage: s.stage, id, site: site.id, remaining: 120 });
-    if (s.journey.offerings.length > 16) { const oldest = s.journey.offerings.shift()!; const world = s.worlds[worldStageFor(oldest.stage)]; if (world) world.resources = world.resources.filter(r => r.id !== oldest.id); }
+    placeOffering(s,site,cargo.kind,action.pos,cargo.purpose==='food'?1:5);
     s.journey.cargo = null;
     journeyNotice(s, 'Nabídnutá potrava přitahuje konzumenty. Jejich shluk může přivést lovce.');
   } else if (action.operation === 'plant') {
@@ -219,7 +260,7 @@ export function actOnJourney(s: GameState, offering = false): boolean {
     const id = s.world.nextId++;
     s.world.resources.push({ id, kind: cargo.kind, pos: { ...action.pos }, amount: 8, max: 12, patch: site.patch, regen: .09 });
     site.plantedId = id; site.phase = Math.max(3, site.phase); site.vitality = cargo.vitality; s.journey.cargo = null;
-    journeyNotice(s, site.patch === 0 ? 'Porost zakořenil. Doprovoď konzumenty k nové potravě; odlákej nebo zadrž lovce.' : 'Kultura zakořenila a mění okolí.');
+    journeyNotice(s, site.patch === 0 ? (s.stage===1 ? 'Porost zakořenil. Až se plachtovec v bezpečí nají, pastva ožije.' : 'Porost zakořenil. Odlákej lovce, aby se býložravci mohli najíst.') : 'Kultura zakořenila a mění okolí.');
     if (site.id === 8) {
       site.phase = 3; // A new root needs a new ecological arrival; learned DNA stays.
       journeyNotice(s, MIGRATION_COPY.planted);

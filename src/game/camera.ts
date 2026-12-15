@@ -127,3 +127,19 @@ export function overheadCamera(focus:Vec3,yaw:number,zoom:number,world:World):Ve
  eye.y=Math.max(eye.y,groundHeight(eye.x,eye.z,world.stage)+6);
  return eye;
 }
+
+/** A paused command portrait can orbit a selection without changing the map's
+ * panning target. A whole group needs more room than a single worker. */
+export function commandPortrait(focus:Vec3, zoom:number, units:readonly { center:Vec3; radius:number }[]) {
+ if (!units.length) return { focus, distance:Math.max(11, Math.min(26,zoom*.45)) };
+ const center = { x:0, y:0, z:0 };
+ for (const unit of units) {
+  center.x += unit.center.x / units.length;
+  center.y += unit.center.y / units.length;
+  center.z += unit.center.z / units.length;
+ }
+ let extent = 0;
+ for (const u of units) extent = Math.max(extent,u.radius+
+   Math.hypot(u.center.x-center.x,u.center.y-center.y,u.center.z-center.z));
+ return {focus:center, distance:Math.max(7.5,extent*2.7)};
+}

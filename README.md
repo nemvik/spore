@@ -34,7 +34,27 @@ Uprostřed obrazovky najdi popisek **Tvoje buňka**. Plav ke **zlatému kroužku
 
 Až bude jídlo na dosah, podrž **mezerník**. Můžeš také kliknout na blízkou potravu, buňka k ní sama doplave a jednou se nají. Po dvou soustech tě průvodce dovede ke schránce (**T**) a do kolébky (**Tab**). Klávesu **T** můžeš stisknout už při dojídání. V editoru přidej zvýrazněnou část a potvrď generaci. Po celkem sedmi soustech můžeš do útesů severním odtokem (**G**).
 
-Volba **Celé rozhraní** zobrazí mapu, statistiky a všechny akce. Tlačítkem **Průvodce** se vrátíš k jednomu kroku. Prohlížeč si volbu pamatuje. Po načtení hry průvodce pokračuje podle stavu buňky a při vstupu do útesů skončí. Klávesové zkratky fungují v obou režimech. **F1** otevře nápovědu.
+Volba **Celé rozhraní** zobrazí mapu, statistiky a všechny akce. Tlačítkem **Průvodce** se vrátíš k jednomu kroku. Prohlížeč si volbu pamatuje. Průvodce pokračuje podle stavu uložené linie. V útesu najdeš u úkolu směr i potřebnou klávesu, na pobřeží tě značka dovede k sousedům. Klávesové zkratky fungují v obou režimech. **F1** otevře nápovědu.
+
+## Proudy předků
+
+- **K** drž pro cestu k aktuálnímu cíli. Klávesu pusť nebo se pohni vlastním směrem a převezmeš řízení. **L** a **Shift + L** mění cíl, za posledním se značka skryje. Dostupné cíle se mění od útesu přes pobřeží až po obnovu planety, terénní průzkum a výpravy nad cizím povrchem. Samotné vedení nic neutrácí. Na cizí planetě vyber organismus kliknutím v krajině. **E** v dosahu zaplatí sken za 1 energii. Panel **Život a náklad** ukáže, u kolika přítomných druhů máš prozkoumaného jedince. Kliknutím na druh ve výčtu se k němu vrátíš.
+- **Na útesu** vezmi kulturu pomocí **T**, klávesou **L** můžeš vybrat druhou oporu. Pod baldachýnem ukáže průvodce minerální krustu. Odstraň ji mezerníkem a zachyť uvolněnou řasu. Po výsadbě nech plachtovci prostor. Pokud hladový lovec hlídá nový porost, můžeš mu v dosahu nabídnout **B** vlastní sousto za 22 energie. Potřebuješ ještě 10 do rezervy. Hlad se lovci sníží až po skutečném jídle. Klávesou **L** zvolíš ústup bez placení.
+- **Na pobřeží** dojdi k sousedovi a pozdrav ho přes **V**. Při odpovědi sleduj jeho gesto. Souhra v jantarovém úseku po správné odpovědi přidává rytmický bonus. Čas na reakci se v pauze neposouvá.
+- **P** nabídne od druhého sousta závod deseti branami. Čas běží od průchodu první bránou. **K** v závodě natočí pohled na další bránu. Průlet středem poskytne silnější zrychlení. Dědictví tykadel zvětší střed, dědictví ostnů prodlouží jeho účinek. **P** jízdu opustí. Svět mezitím běží včetně spotřeby dechu. Prohlížeč uchová až 32 rekordů a nejvýše osm stop. Při dalším kole vidíš rozdíl mezičasů proti vlastnímu rekordu. **L** skryje nebo ukáže fialovou stopu. Při omezeném pohybu zůstanou jen mezičasy.
+- **P** při vedení kmene a flotily zastaví čas pro plánování. Pravým klikem zadej povel a se **Shiftem** další do fronty. **Shift + klik** člena přidá nebo odebere. **R** mění sestavu pro další přesun. **L** jednorázově rozdělí práci volným jednotkám. **Z** odebere poslední čekající rozkaz vybraným jednotkám a zachová právě vykonávaný. **P** nechá čas znovu běžet.
+- Podrž **U** nebo tlačítko **4×** při sběru, stavbě, přesunu nebo čekání na příjem z pramenů. Zrychlení končí při uvolnění, dalším povelu nebo nebezpečí. Lze zrychlit i cestu s už zaplaceným nákladem do regionu. Před dalším nákupem se obnoví běžná rychlost.
+- Na planetě průvodce vybere další krok podle získaných druhů, nástrojů flotily a stavu půdy. **0–3** přepne na vlastní cíl. Vzorky, pozvání do školky i osídlení vždy potvrzuješ sám.
+- **N** otevře mapu planety. Tažením ji posuň, kolečkem přibliž bod pod kurzorem. Klikni na místo, číslo města nebo jeho kartu pod mapou. Výběr cíle a vstup jsou dvě různé akce. K cestě přes moře potřebuješ člun a pobřežní cíl.
+- **Na výpravě** přiveď tvora přes **K** ke každému ze tří stanovišť a změř je přes **E**. Pokud máš vlastní pramen a dost jantaru, průvodce nabídne polohu náměstí. **L** přepne návrh. Můžeš také dojít na vlastní místo. Polohu radnice uvidíš před založením za 60 jantaru.
+- **P** ve vlastním městě mimo střet zastaví čas pro plánování. Zkontroluj návrh parcely a cenu, případně je změň v nabídce **Stavět**. Potvrzením se cena odečte okamžitě. Před akcí uvidíš, jak se změní výhled pokladny, jídla, práce a nálady. Dalším stiskem **P** spustíš čas. Nové hospodářství potřebuje počáteční převod 80 jantaru z domova. Při správném pořadí stačí na obydlí, pěstírnu, dílnu, čtyři obyvatele i první údržbu.
+- **Na návštěvě cizího města** můžeš porovnat obchodní nabídku a minimální náklady na obřady. Po výběru obřadů drž **K** k místu setkání. Přečti si námitku a zvol odpověď. Každý pokus stojí 20 jantaru z domova. Na závěr potvrď převzetí na náměstí.
+- **Po stabilizaci planety** tě **K** dovede do domácí dílny. Tam vyber návrh lodi a před stavbou zkontroluj cenu. Vzlétej pomocí **Q**, měřítko změň přes **R** a **V**. Držením **B** se vrátíš k majáku.
+- **M** v lodi otevře hvězdnou mapu. Klikni na hvězdu nebo zvol cíl v seznamu. Mapa ukáže nejlevnější známou trasu podle spotřeby energie. Soustavy jsou na schématu od sebe odsazené pro čitelnost. Každý skok platíš zvlášť. Nový výběr cesty ani zrušení plánu nic nestojí. Cíl se přepočítá po každém skoku a platí do načtení hry.
+- **Na cizí planetě** prozkoumej označený relikt nebo si vyber konkrétního živočicha či rostlinu. **K** tě přiblíží, **E** zaplatí sken. V soustavě 5 můžeš objevit zkratku a v soustavě 20 získat poznatky pro mladší společnost. Po přijetí Kořene jasu čeká v Srdci světla otisk tvé linie.
+- **O** otevře fotoaparát. V éře kmene a strojů si předem vyber člena, vozidlo nebo skupinu pro detailní portrét. Tažením zvol záběr, kolečkem měň zvětšení, **Esc** vrátí původní pohled. Terénní album v nabídce má devět míst pro různé etapy a výpravy. Snímky lze stáhnout samostatně nebo společně v jednom JPEG. Jsou v IndexedDB tohoto prohlížeče odděleně od exportu hry. Při zablokovaném ukládání je stáhni ještě před zavřením stránky.
+
+[Podněty od hráčů, návrh a ověření](docs/spore/ANCESTRAL-CURRENTS.md)
 
 ## Cesta linie
 
@@ -89,13 +109,15 @@ Po dokončení lze prohlédnout historii linie, pokračovat v sandboxu nebo zač
 
 ### Kmen, stroje a terraformace
 
-Po pobřežním vítězství zvol **Založit kmen**. Potomci zdědí tělo a jídelníček; každý původní symbiont se stane samostatným členem. Vyber jednotky klikem nebo rámečkem a pravým klikem jim zadej přesun, sběr, stavbu či návštěvu souseda. Shift přidává výběr nebo rozkaz do fronty. WASD posouvá kameru, pravý tah ji otáčí, kolečko přibližuje a **H** vrátí pohled domů. **Tab** zaměří výstroj, **T** používá schopnost zděděnou z pobřežního závěru.
+Po pobřežním vítězství zvol **Založit kmen**. Potomci zdědí tělo a jídelníček; každý původní symbiont se stane samostatným členem. Vyber jednotky klikem nebo rámečkem a pravým klikem jim zadej přesun, sběr, stavbu či návštěvu souseda. Shift při kliknutí přidá nebo odebere člena výběru. Se Shiftem a pravým tlačítkem připojíš další rozkaz do fronty. Náhled stavby ukáže cenu a místo. Teprve kliknutím na přípustné místo stavbu zaplatíš. WASD posouvá kameru, pravý tah ji otáčí, kolečko přibližuje a **H** vrátí pohled domů. **Tab** zaměří výstroj, **T** používá schopnost zděděnou z pobřežního závěru.
 
 Potravu je nutné dopravit do tábora. Chýše zvýší kapacitu až na 12 členů, dokončené dílny odemknou koš, oštěp, buben a měch. Se všemi třemi sousedy se lze spojit nebo je porazit. Tělo už nelze měnit a oštěp nedovolí filtrační linii získávat potravu lovem. Zánik posledního člena nabídne obnovu checkpointu.
 
 Po sjednocení kmene otevři éru **Strojů**. Stejný editor skládá trup, kabinu, pohon a pracovní modul; velikost a výbava ovlivňují cenu, rychlost, odolnost a výkon skutečně vyrobeného stroje. Zaplať návrh jantarem, zabírej prameny a rozšiř flotilu nejvýše na osm strojů. Pozemní stroj zabírá prameny; letoun překoná skalní prstenec vysoké kotliny. U dílny můžeš vybraný stroj vyřadit, získat zpět 35 % ceny a uvolnit místo ve flotile; poslední živý stroj zůstává. Zděděná cesta určuje obnovu půdy, boj nebo zásobovanou diplomacii. Ovládání výběru a rozkazů navazuje na kmen.
 
-Po zajištění tří regionů a alespoň dvou pramenů lze zahájit **Terraformaci**. WASD nyní přímo řídí vybraný stroj, **V** jej přepíná, **Mezerník** zapíná nástroj a **M** planetární přehled. Vrt doplňuje vláhu; rozsévač ochlazuje a rozptyluje vodu. Výroba dalších pracovních strojů a vyřazení s částečnou návratností jantaru jsou dostupné poblíž domovské dílny.
+Pro **terraformaci** udrž tři domácí regiony, aspoň dva prameny a funkční vozidlo. V kampani se sjednocením měst ještě připoj všechna soupeřova města. Aspoň jedno vlastní město musí mít obyvatele, zapnutá obydlí, pěstírnu a dílnu. Odehraj financovaný cyklus s produkcí, příjmem a bez hladu. Další cyklus musí podle předpovědi splnit totéž a skončit bez ztráty. Uzavři obchodní kontrakty, dokonči výpady i plavby a vrať se do domácí dílny.
+
+Při obnově planety ovládej vybraný stroj klávesami **WASD**, **V** jej přepíná, **Mezerník** zapíná nástroj a **M** planetární přehled. Vrt doplňuje vláhu; rozsévač ochlazuje a rozptyluje vodu. Výroba dalších pracovních strojů a vyřazení s částečnou návratností jantaru jsou dostupné poblíž domovské dílny.
 
 Katalog si pamatuje skutečně odebrané kultury, krmení, lov a symbiózu z dřívějších etap. Pouhé spatření druh nepřidá. Chybějící život lze obnovit ve školce a fyzicky nakrmit nebo odebrat přes **T**. Každá ze tří lokalit potřebuje dvě různé živé kultury, dva druhy býložravců a lovce. Kořeny vytvářejí potravu, býložravci ji spotřebovávají a živí lovce; hlad nebo ztráta kořenů ruší klimatickou oporu. Finále nastane, když se T3 udrží se všemi řetězci a vypnutými nástroji. Následuje historie linie a otevřený sandbox.
 
@@ -134,6 +156,8 @@ Boční panely sbalíš kliknutím na jejich záhlaví. Hlavní cíl ukazuje nej
 Pauza zpřístupňuje nastavení kvality, citlivosti kamery, omezení pohybu, celkové hlasitosti, hudby, efektů a vypnutí zvuku. Hudba má původní melodii, akordový doprovod, bas a jemný rytmus; podle etapy mění tempo a aranžmá. Vzniká lokálně přes Web Audio a při pauze se zastaví. Primárním ovládáním je klávesnice a myš; responzivní rozhraní samo o sobě nedokládá podporu telefonu.
 
 ## Editor a první adaptace
+
+V dílně tvora na kartě **Povrch** můžeš vyzkoušet kombinace odstínů, vzoru a povrchu tlačítkem **Promíchat barvy a vzor**. Stojí 0 DNA. Během prohlížení zůstanou madla skrytá a tažení otáčí pohledem. Volby **Zpět** a **Znovu** procházejí i změny vzhledu.
 
 Začni sběrem řas či detritu, vrať se do centrální kolébky a stiskni **Tab**. Kliknutí na adaptaci v levé paletě přidá část do náhledu. Část vybereš přímo na 3D těle nebo jejím štítkem. Posuvníky mění délku a šířku těla, polohu části podél osy, úhel a velikost; symetrie přidává odpovídající protějšek. Část lze odstranit a úpravy vracet i opakovat pomocí Zpět/Znovu.
 
@@ -218,7 +242,7 @@ Poslední příkaz pouze přepočítá uchované UI exporty; sám hru nehraje. P
 
 ### Kompaktní ovládání kmene
 
-Výběr členů, jejich zdraví a vztahy se všemi sousedy zůstávají viditelné. Podrobnosti souseda, Výstroj, Stavby a Tábor se rozbalují podle potřeby. Ctrl+A vybere tlupu, H / Backspace vrátí kameru domů, Esc zruší výběr. Pravý klik na mírumilovného cizího člena nabídne setkání; u nepřítele útočí. Alt + pravý klik na člena vždy nabízí smír. Jednorázové odměny nových spojenectví se liší: sady 20 jídla; terasa 8 jídla + léčení; severní kruh 8 jídla + vztahy; tůně 8 jídla + utišení hladu; čedič 8 jídla + oprava staveb. Staré uložené aliance nedostávají odměnu znovu.
+Výběr členů, jejich zdraví a vztahy se všemi sousedy zůstávají viditelné. Podrobnosti souseda, Výstroj, Stavby a Tábor se rozbalují podle potřeby. Ctrl+A vybere tlupu a H / Backspace vrátí kameru domů. Tab z mapy otevírá Výstroj. Kliknutí do světa nebo Esc zavře plovoucí nabídku. Další Esc zruší výběr. Pravý klik na mírumilovného cizího člena nabídne setkání; u nepřítele útočí. Alt + pravý klik na člena vždy nabízí smír. Jednorázové odměny nových spojenectví se liší: sady 20 jídla; terasa 8 jídla + léčení; severní kruh 8 jídla + vztahy; tůně 8 jídla + utišení hladu; čedič 8 jídla + oprava staveb. Staré uložené aliance nedostávají odměnu znovu.
 
 Regrese ovládání: `LUMAVORA_URL=http://127.0.0.1:5241 node scripts/spore-controls-browser.mjs` (spuštěný produkční preview, nainstalovaný Chrome). Připravené scénáře se importují veřejným ovládáním; další průchod používá běžné klikání a čas hry.
 

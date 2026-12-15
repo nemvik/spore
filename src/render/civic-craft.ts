@@ -8,7 +8,7 @@ const ivory=0xe9c08f, glass=0x0b485b, night=0x122336, light=0xffba57;
 type Course = [radius:number,height:number,color:number,flare?:number];
 type Anchor = {x?:number,z?:number,angle?:number,width?:number,lean?:number,flutes?:number};
 
-class Craft {
+export class Craft {
   private coords:number[]=[];
   private colors:number[]=[];
   private triangles:number[]=[];
@@ -44,6 +44,55 @@ class Craft {
     mesh.castShadow=true; mesh.receiveShadow=true; mesh.name=name;
     return mesh;
   }
+}
+
+/** Small processional lanterns and flowering urns at the street
+ * margins. A single batch with no collision or selection surface. */
+export function streetFurniture(beds:readonly {x:number;y:number;z:number;lamp:boolean}[]){
+  const f=new Craft(false);
+  for(const [i,{x,y,z,lamp}] of beds.entries()){
+    if(lamp){
+      f.turn([[.22,y-.3,basalt],[.18,y+.17,iron],[.09,y+.29,brass],[.068,y+1.48,iron],
+        [.26,y+1.55,brass],[.28,y+1.78,light],[.23,y+2,light],[.31,y+2.03,brass],[0,y+2.38,jade]],6,{x,z});
+    }else{
+      f.turn([[.4,y-.25,basalt],[.47,y+.36,iron],[.49,y+.44,brass],[0,y+.47,night]],8,{x,z});
+      for(let j=0;j<4;j++){
+        const a=i*2.7+j*1.57,h=.78+.44*Math.sin(j+2*i);
+        f.turn([[.15,y+.45,0x114538],[.26,y+.59,0x359673],[0,y+.6+h,0xbce683]],6,
+          {x:x+.17*Math.sin(a),z:z+.17*Math.cos(a),angle:a,lean:.51,width:.63});
+      }
+      f.turn([[.07,y+.6,0x164431],[.07,y+1.19,0x79c77f],[.37,y+1.36,0xee6552,.076],
+        [.28,y+1.56,0xffad59,.065],[0,y+1.62,light]],12,{x,z,flutes:4});
+    }
+  }
+  const mesh=f.finish('street-lanterns');
+  mesh.raycast=()=>{};return mesh;
+}
+
+/** A quay with a clear slip facing the neighbouring route cell. Amber marks
+ * the departure and jade the destination, even when the vessel returns. */
+export function harbour(point:THREE.Vector3,next:THREE.Vector3,home:boolean){
+  const f=new Craft(false);
+  const flag=home?0xff8953:0x66e0bd;
+  // A pair of narrow pontoons leaves water under the hull when moored.
+  f.turn([[1.46,-.58,night],[1.38,.0,iron],[1.32,.08,brass],[1.27,.09,basalt],
+    [.86,.09,iron],[.83,.1,flag],[.77,.1,iron],[0,.12,basalt]],32,{z:-3.67,width:1.75,flutes:12});
+  for(const x of [-2.08,2.08]){
+    f.turn([[2.9,-.39,night],[2.91,.03,iron],[2.89,.12,brass],[2.77,.14,basalt],
+      [2.41,.15,iron],[0,.15,basalt]],16,{x,z:-.46,width:.19});
+    for(const z of [-2.93,-1.47,1.46,2.4]){
+      f.turn([[.17,-.37,night],[.15,.42,iron],[.16,.47,brass],[0,.48,ivory]],7,{x,z});
+    }
+    const a={x,z:-2.06};
+    f.turn([[.5,-.05,basalt],[.44,.32,iron],[.3,.46,brass],[.24,1.76,ivory],
+      [.36,1.87,brass],[.32,1.94,night],[.27,2.32,light],[.4,2.37,flag],[.09,2.76,flag],[0,2.99,brass]],9,a);
+  }
+  // Mooring awning and a beacon on the landward edge.
+  f.turn([[.82,-.24,basalt],[.74,.33,iron],[.58,.44,ivory],[.53,1.18,glass],
+    [.76,1.23,rim],[.93,1.32,flag,.08],[.63,1.52,flag],[0,1.91,night]],16,{z:-3.67,width:1.26,flutes:4});
+  const group=f.finish('coastal-port');group.position.copy(point);
+  group.rotation.y=Math.atan2(next.x-point.x,next.z-point.z);
+  group.raycast=()=>{};return group;
 }
 
 /** Full footprint plinth, split ledges, recessed warm seams. */

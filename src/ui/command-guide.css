@@ -1,0 +1,70 @@
+#ui .tribe-orders .command-tip {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  margin:0 0 9px;
+  padding:0 0 9px;
+  line-height:1.28;
+}
+#ui .tribe-orders .command-tip > div {
+  display:flex;
+  gap:12px;
+  align-items:center;
+}
+#ui .tribe-orders .command-tip span {
+  display:block;
+  color:#76ecdc;
+  white-space:nowrap;
+  font-size:calc(10px * var(--ui-text-scale,1));
+  line-height:1.45;
+  letter-spacing:.12em;
+  font-weight:650;
+  text-transform:uppercase;
+  margin:0;
+}
+#ui .tribe-orders .command-tip strong {
+  color:#ffdf9a;
+  font-size:calc(15px * var(--ui-text-scale,1));
+  font-weight:600;
+}
+#ui .command-tip > details > summary {
+  list-style:none;
+  cursor:pointer;
+  font-size:calc(12px * var(--ui-text-scale,1));
+  padding:5px 8px;
+  color:#d5e4dc;
+  white-space:nowrap;
+  border-radius:8px;
+}
+#ui .command-tip > details:is([open],:hover) > summary {background:#294956;color:#fff4ce}
+#ui .command-tip details[open] i {transform:rotate(180deg)}
+#ui .command-tip i {display:inline-block;font-style:normal}
+#ui .command-tip .tribe-popover {
+  position:absolute;
+  right:0;
+  bottom:calc(100% + 6px);
+  width:min(340px,94%);
+  max-height:36dvh;
+  font-size:calc(13px * var(--ui-text-scale,1));
+  color:#e6f1e4;
+}
+#ui .command-tip .tribe-popover p {margin:0;line-height:1.45}
+#ui .command-tip .tribe-popover p+p {margin-top:11px}
+#ui[data-mode=game] [data-suggested] {
+  outline:2px solid #ffd48c;
+  outline-offset:2px;
+  color:#ffdf9a;
+  background-color:#473622;
+  border-radius:9px;
+}
+#ui[data-mode=game] [data-suggested]:focus-visible {outline-color:#a2ffed;outline-offset:4px}
+#ui[data-mode=game] [data-suggested]:hover {color:#142428;background-color:#ffd48c}
+@media (max-width:1100px),(max-height:680px) {
+  #ui .tribe-orders .command-tip {gap:6px;margin-bottom:7px;padding-bottom:7px}
+  #ui .tribe-orders .command-tip strong {font-size:calc(13px * var(--ui-text-scale,1))}
+  #ui .tribe-orders .command-tip > div {gap:8px}
+}
+@media (max-width:800px) {
+  #ui .tribe-orders .command-tip > div {display:block}
+}

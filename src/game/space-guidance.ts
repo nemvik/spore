@@ -11,6 +11,7 @@ import { bandCondition, stableBandCapacity } from './space-ecology';
 import { climaticTier } from './space-climate';
 import { colonyStock } from './space-economy';
 import { ownerAt } from './space-expansion-content';
+import { atPlanetBase } from './planet';
 import { launchShipAvailability } from './space';
 import type { HabitatBand } from './space-biosphere-types';
 import { atWar } from './space-war-content';
@@ -27,6 +28,7 @@ const guide = (now: string, why: string, unlock: string, priority: SpaceGuide['p
 export function spaceGuide(s: GameState, selectedBand: HabitatBand = 1): SpaceGuide | null {
   const p = s.space; if (!p || s.stage !== 5) return null;
   const ship = p.ship, l = p.location;
+  if (!ship&&!l&&!atPlanetBase(s))return guide('Ukaž cestu k dílně a drž K pro návrat.', 'Loď se staví do 12 kroků od domácí dílny.', 'Vlastní let k cizím světům.');
   if (!ship) return guide('V knihovně lodí sestav a zaplať vlastní loď.', 'Konstrukce určí energii, dosah a velikost nákladu.', 'Vlastní let k cizím světům; domácí obnova může pokračovat po návratu.');
   if (ship.health <= 0) {
     const rescue = currentShipRescue(s), left = rescue ? Math.max(0, RESCUE_SECONDS - ((p.economy?.elapsed ?? 0) - rescue.startedAt)) : RESCUE_SECONDS;

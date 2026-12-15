@@ -16,6 +16,7 @@ import { tribeInheritance } from './lineage-history';
 
 export const activeMachines=(s:GameState):ActiveMachineState|null=>s.machines?.version===2?s.machines:null;
 export const machineHome=(s:GameState):Vec3=>tribeHome(activeTribe(s)!);
+export const shipmentCost=(m:ActiveMachineState)=>m.archetype==='restoration'?12:m.archetype==='migration'?8:0;
 export const machineIncome=(m:ActiveMachineState):number=>m.springs.filter(p=>p.owner==='player').reduce((n,p)=>n+p.rate,0);
 export const machineDesign=(m:ActiveMachineState,u:MachineUnit):VehicleBlueprint=>m.blueprints.find(d=>d.id===u.blueprint)!.blueprint;
 export const domesticIncomeMultiplier=(s:GameState):number=>s.stage===4&&!!s.civilization&&!!activeMachines(s)?.completed?2:1;
@@ -64,7 +65,7 @@ export function quoteMachineRetirement(s:GameState,id:number):TribeAction & {ref
   const u=m.fleet.find(u=>u.id===id&&u.health>0);if(!u)return deny(C.selectFirst);
   if(horizontalDistance(u.pos,machineHome(s))>12)return deny(C.retireHome);
   if(m.fleet.filter(u=>u.health>0).length<=1)return deny(C.lastMachine);
-  const cargo=m.archetype==='restoration'?12:m.archetype==='migration'?8:0;
+  const cargo=shipmentCost(m);
   return {ok:true,refund:Math.min(1e9-m.resource,Math.floor(vehicleCost(machineDesign(m,u))*.35)+u.cargo*cargo)};
 }
 /** Reclaim a paid carrier at the workshop so a full fleet can change roles. */
@@ -146,7 +147,7 @@ export function stepMachines(s:GameState,dt:number):string[]{
     if(!allowed.includes(stats.module??'')){finish();continue;}
     if(m.archetype!=='predator'&&u.cargo===0){
       u.intent='return';if(horizontalDistance(u.pos,home)>5){travel(home,4);continue;}
-      const cost=m.archetype==='restoration'?12:8;if(m.resource<cost){u.intent='rest';continue;}m.resource-=cost;u.cargo=1;
+      const cost=shipmentCost(m);if(m.resource<cost){u.intent='rest';continue;}m.resource-=cost;u.cargo=1;
     }
     u.intent=m.archetype==='predator'?'attack':'work';if(!travel(region.pos,g.carrier==='tank'?4:2.5))continue;
     const power=machineRegionPower(s,stats.power);

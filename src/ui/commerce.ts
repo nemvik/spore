@@ -6,7 +6,7 @@ import { cityAt, type City } from '../game/cities';
 import { navigation } from '../game/planet-travel';
 import { activeDelivery, contractFor, contractCurrent, deliveredCount, deliveryQuote, deliveryRate, openTradeContract, dispatchDelivery, deliveryAction, cancelTradeContract, type CommerceCarrier } from '../game/commerce';
 import { cityEscape as escape } from './cities';
-import { seaMap } from './maritime';
+import { seaMap, transportCamera } from './maritime';
 let pending:{state:GameState;revision:number;contractId:number;carrier:CommerceCarrier|null;units:1|2|3}|null=null;
 export const resetCommerceOffer=()=>{pending=null;};
 const button=(a:string,label:string,disabled=false)=>`<button class="secondary" data-action="commerce:${a}" ${disabled?'disabled':''}>${label}</button>`;
@@ -24,7 +24,21 @@ const vehicleSpeed=(v:VehicleConstruction)=>vehicleStats(v).speed;
 export function commerceStatus(s:GameState):string {
   const a=activeDelivery(s)!;if(!a)return '';const d=a.delivery,c=s.cities!.entries.find(c=>c.id===a.contract.cityId)!,back=d.phase==='returning',ready=back?d.progress<=1e-8:d.progress>=d.route.length-1-1e-8;
   const remaining=(back?d.progress:d.route.length-1-d.progress)/deliveryRate(d);
-  return `<h2 class="commerce-title" id="commerce-heading" tabindex="-1">${back?'Návrat dopravce':ready?'Město na dohled':'Obchodní přeprava'}</h2><p><strong>${escape(d.blueprint.name)}</strong><br>Domácí dílna ↔ ${escape(c.name)}<br>${d.blueprint.carrier==='tank'?'Pozemní':d.blueprint.carrier==='air'?'Letecká':'Pobřežní'} trasa · vklad ${d.payment.amount} ◈</p><details data-preserve-open><summary>Trasa na atlasu · ${d.route.length-1} hran</summary>${seaMap(s,d.route,d.progress,true)}</details><p data-commerce-progress>${ready?'V cíli':`${remaining.toFixed(1)} s do ${back?'domova':'města'}`} · dokončeno ${deliveredCount(a.contract)}/3 · ${d.delivered?'vyloženo':back?'vrací se':'na vozidle'} ${d.units??1}</p><progress value="${d.progress}" max="${d.route.length-1}" aria-label="Průběh přepravy"></progress><p>${d.delivered?'Náklad vyložen do úschovy. Dopravce se vrací prázdný.':back?`Přeprava přerušena. Doma potvrď návrat a vratku ${d.payment.amount} ◈.`:'Náklad zůstává na vozidle. V cíli potvrď vyložení; při přerušení se celý vrátí.'}</p>${back?button('dock','Dokončit návrat do dílny',!ready):button('unload','Vyložit a poslat vozidlo domů',!ready||!contractCurrent(a.contract,c))+button('abort','Přerušit a vrátit náklad')}<p class="tiny">Sleduješ vlastní vozidlo na zkrácené trase atlasu. Výprava čeká ve městě, domov ${s.mobilization?'stojí, soupeřova města dál vyrábějí':'a místní hospodářství stojí'}. Planeta a pauza zastaví přepravu.</p>${button('camera-left','Kamera ←')}${button('camera-right','Kamera →')}${button('camera-in','Přiblížit')}${button('camera-out','Oddálit')}`;
+  const distance=back?d.distance:d.route.length-1;
+  const progress=ready?1:back?1-d.progress/distance:d.progress/distance;
+  const direction=back?'do dílny':'do města';
+  return `<h2 class="commerce-title" id="commerce-heading" tabindex="-1">${back?'Zpět do dílny':ready?'Město na dohled':'Na cestě do města'}</h2>
+    <p><strong>${escape(d.blueprint.name)}</strong><br>Domácí dílna ↔ ${escape(c.name)}<br>
+      ${d.blueprint.carrier==='tank'?'Pozemní':d.blueprint.carrier==='air'?'Letecká':'Pobřežní'} trasa · vklad ${d.payment.amount} ◈</p>
+    <p data-commerce-progress>${ready?'V cíli':`${remaining.toFixed(1)} s ${direction}`}<br>dokončeno ${deliveredCount(a.contract)}/3 · ${d.delivered?'vyloženo':back?'vrací se':'na vozidle'} ${d.units??1}</p>
+    <progress value="${progress}" max="1" aria-label="Průběh přepravy"></progress>
+    <p>${d.delivered?'Náklad je v úschově. Dopravce se vrací prázdný.':back?`Doma potvrď návrat a vratku ${d.payment.amount} ◈.`:'V cíli potvrď vyložení. Při přerušení se celý náklad vrátí.'}</p>
+    <div class="travel-decisions">${back?button('dock','Dokončit návrat do dílny',!ready):button('unload','Vyložit a poslat vozidlo domů',!ready||!contractCurrent(a.contract,c))+button('abort','Přerušit a vrátit náklad')}</div>
+    <details data-preserve-open><summary>Trasa na atlasu</summary>
+      ${seaMap(s,d.route,d.progress,true)}
+      <p>Vozidlo sleduješ na zkrácené trase. Výprava čeká ve městě, domov ${s.mobilization?'stojí, soupeřova města dál vyrábějí':'a místní hospodářství stojí'}. Planeta a pauza zastaví přepravu.</p>
+    </details>
+    ${transportCamera('commerce')}`;
 }
 export const commerceHud=(s:GameState)=>`<header class="topbar field-topbar"><div><strong>Lumavora · obchod</strong></div><div class="toolbar"><button data-action="atlas">N · Planeta</button><button data-action="save">Uložit</button><button data-action="pause">Pauza</button></div></header>${hudPanelStart('commerce','Obchodní přeprava','sea-panel commerce-panel panel')}<div id="commerce-status">${commerceStatus(s)}</div></details><div class="field-notice" role="status">${escape(navigation(s)!.notice)}</div>`;
 export function commerceAction(s:GameState,arg:string):boolean {

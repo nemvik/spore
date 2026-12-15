@@ -37,18 +37,18 @@ export function coreQuote(s: GameState, order: CoreOrder, revision: number) {
     : revision !== core.nextAction ? 'Nabídka se změnila. Vyber ji znovu.'
       : p.leg || activeSpaceBattle(p) ? 'Nejprve dokonči let nebo probíhající boj.'
         : !l || l.scale !== (orbital ? 'orbit' : 'surface') || l.planetId !== planetId || !orbital && l.pos.y > 8
-          || Math.hypot(l.pos.x - point.x, l.pos.z - point.z) > radius ? orbital ? 'Přileť na orbitu Horkého jantaru23 k majáku do24 kroků.'
-            : order === 'encounter' ? 'Přileť k setkání na povrchu Srdce světla31:9,−8, do6 kroků a pod výšku8.' : 'Kořen zasadíš nad cizím povrchem do12 kroků od majáku a pod výškou8.' : '';
+          || Math.hypot(l.pos.x - point.x, l.pos.z - point.z) > radius ? orbital ? 'Na orbitě Horkého jantaru (23) se přibliž k majáku na 24 kroků.'
+            : order === 'encounter' ? 'Na povrchu Srdce světla (31) přileť do 6 kroků od bodu (9, −8) a klesni na výšku 8 nebo níž.' : 'Kořen zasadíš nad cizím povrchem do 12 kroků od majáku ve výšce nejvýše 8.' : '';
   if (!reason && p && core) {
     if (order === 'contact') reason = progress.contact ? 'Tichý val už zná tvoji loď.' : '';
     else if (order === 'diplomacy' || order === 'challenge') {
       reason = !progress.contact ? 'Nejprve osobně oslov hlídku.' : progress.access || core.legacyWorlds.length ? 'Průchod do vnitřní oblasti už máš zachovaný.' : '';
       if (!reason && order === 'diplomacy' && !societyProgress(p.discoveries!).supported) reason = 'Přivez doporučení skutečně rozvinutého Kruhu prvních světel. Pomoz jeho dílně na označené planetě.';
       const last = latestBattle(p);
-      if (!reason && order === 'challenge' && last?.end && p.elapsed < last.end.at + COMBAT_REST - 1e-7) reason = `Před dalším soubojem obnov letovou pohotovost: ještě${Math.ceil(last.end.at + COMBAT_REST - p.elapsed)}s.`;
+      if (!reason && order === 'challenge' && last?.end && p.elapsed < last.end.at + COMBAT_REST - 1e-7) reason = `Další souboj můžeš zahájit za ${Math.ceil(last.end.at + COMBAT_REST - p.elapsed)} s.`;
     } else if (order === 'encounter') reason = progress.encounter ? 'Kořen jasu už neseš. Použij jej na cizí planetě a pokračuj v galaxii.' : !progress.access && !core.legacyWorlds.length ? 'Nejprve vyřeš průchod oblastí Tichého valu.' : '';
     else if (order === 'root') reason = !progress.encounter ? 'Kořen jasu získáš osobním setkáním v jádru.' : !world ? 'Domácí planeta si zachovává vlastní ekologii; Kořen použij na cizí planetě.'
-      : coreRoot(core, world.id) ? 'Tento svět už má trvalou klimatickou kotvu.' : p.ship!.energy < CORE_ROOT_ENERGY ? 'Kořen potřebuje30 energie. Zastav a dobij loď.' : '';
+      : coreRoot(core, world.id) ? 'Tento svět už má trvalou klimatickou kotvu.' : p.ship!.energy < CORE_ROOT_ENERGY ? 'Kořen potřebuje 30 energie. Zastav a dobij loď.' : '';
     else reason = 'Neznámý krok cesty k jádru.';
   }
   return { ok: !reason, reason, planetId: planetId ?? '' };
@@ -59,7 +59,7 @@ export function applyCoreOrder(s: GameState, order: CoreOrder, revision: number)
   const core = p.core!, base = { serial: core.nextAction, planetId: q.planetId, ...eventStamp(s) };
   if (order === 'challenge') {
     beginSpaceBattle(s, 'warden', undefined, { contactSerial: coreProgress(core).contact!.serial });
-    p.notice = 'Hlídka Tichého valu:108 odolnosti. Její pulz zasahuje za12 po1,4s. WASD manévruje, Mezerník střílí, R/V dovolí ústup. Vítězství otevře celou vnitřní oblast.'; return true;
+    p.notice = 'Hlídka Tichého valu má 108 bodů odolnosti. Její pulz ubere 12 bodů každých 1,4 s. Manévruj pomocí WASD, střílej mezerníkem a ustup pomocí R/V. Vítězství otevře celou vnitřní oblast.'; return true;
   }
   let action: CoreAction;
   if (order === 'diplomacy') action = { ...base, kind: 'access', strategy: 'diplomacy', supportSerial: societyProgress(p.discoveries!).supported!.serial };
@@ -71,10 +71,10 @@ export function applyCoreOrder(s: GameState, order: CoreOrder, revision: number)
   if (action.kind === 'root') {
     p.ship!.energy -= action.energyPaid; stopClimateTool(s); const world = livingPlanet(s)!; world.temperature = 0; world.atmosphere = 0;
   }
-  p.notice = order === 'contact' ? 'Tichý val střeží soustavy24–31. Uzná doporučení mladší společnosti, nebo vítězství v hraničním souboji. Úplné dobytí jeho oblasti nepotřebuješ.'
-    : order === 'diplomacy' ? 'Tichý val uznal konkrétní pomoc mladší společnosti. Máš bezpečný průchod k jádru a zpět.'
-      : order === 'encounter' ? 'Srdce světla ti svěřilo Kořen jasu. Nad cizí planetou za30 energie okamžitě srovnáš klima a trvale zastavíš drift. Život musíš dál přivézt a chránit. Galaxie pokračuje.'
-        : 'Kořen jasu ukotvil klima naT3. Původní život i kolonie zůstaly; skutečné role a10s stability nadále rozhodují o obyvatelnosti.';
+  p.notice = order === 'contact' ? 'Tichý val střeží soustavy 24–31. Předlož doporučení mladší společnosti nebo vyhraj hraniční souboj.'
+    : order === 'diplomacy' ? 'Tichý val přijal doporučení za pomoc mladší společnosti. Cesta k jádru i zpět je volná.'
+      : order === 'encounter' ? 'Srdce světla ti svěřilo Kořen jasu. Za 30 energie trvale stabilizuješ klima cizí planety. Život na ni musíš přivézt a chránit.'
+        : 'Kořen jasu ukotvil klima na T3. Původní život i kolonie zůstaly. K obyvatelnosti potřebuješ úplný potravní řetězec a 10 s stability.';
   return true;
 }
 export function coreBattleProof(battle: SpaceBattle): CoreBattleProof {
@@ -88,6 +88,6 @@ export function finishCoreBattle(s: GameState, battle: SpaceBattle): void {
   if (!p || !core || battle.kind !== 'warden' || !battle.end) return;
   if (battle.end.outcome === 'won') {
     appendCoreAction(core, p.homePlanetId, { serial: core.nextAction, kind: 'access', strategy: 'force', planetId: battle.planetId, ...eventStamp(s, battle.end.economyAt), battle: coreBattleProof(battle) });
-    p.notice = 'Hlídka ustoupila a Tichý val uznal tvůj průchod. Soustavy24–31 jsou dosažitelné; pokračuj ke Srdci světla. Odolnost ani náklad se nedoplnily.';
+    p.notice = 'Hlídka ustoupila a Tichý val uznal tvůj průchod. Soustavy 24–31 jsou dostupné. Pokračuj ke Srdci světla. Odolnost ani náklad se nedoplnily.';
   } else if (battle.end.outcome === 'retreated') p.notice = 'Ustoupil jsi hlídce Tichého valu. Náklad a dosavadní postup zůstaly; můžeš opravit loď, zkusit znovu nebo přivézt diplomatické doporučení.';
 }

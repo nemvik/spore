@@ -116,3 +116,69 @@
 .creature-ability[data-change="gain"] { border-color:var(--mint); }
 .creature-ability[data-change="loss"],.creature-ability[data-change="locked"] { border-color:#ffa882; }
 .creature-ability[data-change="loss"] em,.creature-ability[data-change="locked"] p { color:#ffa882; }
+.mantle-looks .mantle-vary {
+  border-color:#79dcd074; background:#63dfcd16; color:var(--mint); font-weight:650;
+  padding:12px 9px; margin-top:4px;
+}
+.mantle-looks .mantle-vary svg { flex:none; margin:0 6px }
+
+/* During a duet the answer and optional bonus share the same line of sight. */
+#ui:has(.cell-toggle[data-guided="true"]):has(.species-tray[data-combat=false] .species-response)
+  :is(.species-guide,.biome-title,.species-mode-hint) {display:none}
+#ui .biome-title[hidden] {display:none}
+#ui .species-response {
+  grid-template-columns:1fr auto;
+  align-items:center;
+  gap:5px 12px;
+  padding:8px 11px;
+  font-variant-numeric:tabular-nums;
+  border-radius:11px;
+}
+#ui .species-response [role=status] {font-size:calc(14px * var(--ui-text-scale,1))}
+#ui .species-response [role=status] kbd {
+  padding:3px 7px; margin-right:5px; background:#ffdf97; color:#082638;
+  border:none; font-weight:700; font-size:1em;
+}
+#ui .species-response small {text-align:right}
+#ui .species-response meter {grid-column:1 / -1; height:12px}
+#ui .species-response meter::-webkit-meter-bar {background:#ffffff1a; border:none}
+#ui .species-response meter::-webkit-meter-optimum-value {background:#8ee9cd}
+.echo-timing {
+  grid-column:1 / -1;
+  display:flex; align-items:center; gap:16px; color:#ffdf97;
+  font-size:calc(12px * var(--ui-text-scale,1));
+  line-height:1.55; font-weight:650; white-space:nowrap;
+}
+.echo-timing i {
+  position:relative; flex:1; height:5px; border-radius:5px; margin-left:6px;
+  background:linear-gradient(to right,#b5e8e94a var(--open),#ffce70 var(--open));
+}
+.echo-timing i::after {
+  content:""; position:absolute; left:var(--at); top:50%;
+  width:9px; height:9px; border-radius:50%; transform:translate(-50%,-50%);
+  background:#fff5cb; border:2px solid #142932;
+}
+#ui[data-still] .echo-timing i {display:none}
+@media (prefers-reduced-motion: reduce) { .echo-timing i {display:none} }
+@media (max-width:950px) {
+  #ui .species-response {grid-template-columns:1fr; gap:3px}
+  #ui .species-response small {text-align:left}
+}
+
+.species-progress b, #ui:has(.species-tray) .dna-number {white-space:nowrap}
+@media (min-width:951px) {
+  #ui:has(.cell-toggle[data-guided=true]) [data-duet] {
+    display:grid; grid-template-columns:auto minmax(0,1fr); column-gap:8px;
+  }
+  #ui [data-duet] .species-response {grid-column:1 / -1}
+  #ui:has(.cell-toggle[data-guided=true]) [data-duet] .species-mode {margin:0}
+  #ui:has(.cell-toggle[data-guided=true]) [data-duet] .species-mode button {
+    display:grid; gap:4px; white-space:nowrap; padding:6px; font-size:calc(10px * var(--ui-text-scale,1));
+  }
+  #ui:has(.cell-toggle[data-guided=true]) [data-duet] .species-actions button {min-height:44px; padding:5px}
+  #ui:has(.cell-toggle[data-guided=true]) [data-duet] .species-actions button:not(.requested) small {display:none}
+}
+@media (max-width:1100px) {
+  .species-progress span {display:grid; gap:2px}
+  .species-progress span:last-child {text-align:right}
+}

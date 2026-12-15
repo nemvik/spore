@@ -14,6 +14,7 @@ import { WORLD_BOUND } from './world';
 import { hasActivePartner } from './symbiosis';
 import { hunterThreatening } from './hunter-appetite';
 import { reproduceAfterMeal } from './demography';
+import { steerToward } from './navigation';
 
 type EncounterState = GameState & { journey: Journey };
 export const HUNTER_TIMING = { windup: 1.05, commit: .3, lunge: .75, recover: 2.2, feeding: 3.5 } as const;
@@ -221,7 +222,15 @@ export function stepHunters(s: EncounterState, dt: number, onKill: (creature: Cr
         if (learnsFoodPlace) memory.feedingHome = { ...c.pos };
         reproduceAfterMeal(s, c, meal, hungerBefore);
         recover(c, memory, HUNTER_TIMING.feeding, true);
-      } else moveHunter(s, c, direction(c.pos, meal.pos, spec.speed * .7, s.stage === 1), dt);
+      } else {
+        // A reef hunter can see the meal past a pillar while its shoulder
+        // still clips the coral. Keep the same sight, range and bite checks.
+        const target = foodWeb && s.stage === 1 && meal === offering
+          ? steerToward(s.world, c.pos, meal.pos, spec.radius ?? spec.size * .55, c.heading)
+          : meal.pos;
+        const pace = Math.min(spec.speed * .7, distance(c.pos, target) / dt);
+        moveHunter(s, c, direction(c.pos, target, pace, s.stage === 1), dt);
+      }
       continue;
     }
     if (memory.phase === 'windup') {

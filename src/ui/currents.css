@@ -1,0 +1,79 @@
+.current-launch, .course-hud button {
+  display:inline-flex; align-items:center; justify-content:center; gap:7px;
+  padding:7px 12px; min-height:32px; border-radius:20px;
+  background:#0b2836e6; border:1px solid #a1e2d044;
+  color:#d5efe6; font:600 calc(12px * var(--ui-text-scale,1))/1.2 var(--sans);
+  pointer-events:auto; white-space:nowrap;
+}
+.current-launch kbd {
+  background:transparent; color:#b3fff0; box-shadow:none; padding:2px 4px;
+  border:1px solid #82d8c566; border-radius:4px;
+}
+.current-launch:hover, .course-hud button:hover { border-color:#ffdb95; color:#ffdfaa }
+.course-hud { pointer-events:none; position:absolute; inset:0; z-index:12; font-variant-numeric:tabular-nums }
+.course-time, .course-card {
+  position:absolute; left:50%; transform:translateX(-50%);
+  display:flex; gap:20px; align-items:center; background:#051e2df2;
+  color:#e7fff8; box-shadow:0 6px 26px #01152540;
+  border:1px solid #89e8cd55; font-size:calc(13px * var(--ui-text-scale,1));
+}
+.course-time { top:20px; padding:7px 9px 7px 20px; border-radius:32px; white-space:nowrap }
+.course-time b { color:#b8ffe6; min-width:70px }
+.course-card { bottom:28px; padding:16px 21px 19px; border-radius:20px; justify-content:center; width:max-content; max-width:94vw }
+.course-card strong, .course-card span { display:block }
+.course-card strong { font:600 calc(22px * var(--ui-text-scale,1))/1.16 var(--serif); margin-bottom:5px }
+.course-card span { color:#c2dfd8 }
+.course-bearing {
+  display:grid; place-items:center; aspect-ratio:1; width:52px; border-radius:50%;
+  color:#ffda8b; background:radial-gradient(#fec46b1c,transparent);
+  outline:1px solid #ffdb9a88; outline-offset:3px; border:1px dashed #ffc96a99;
+}
+.course-keys { display:grid; gap:4px; justify-items:center; color:#ffdc95 }
+.course-keys button { font-size:calc(11px * var(--ui-text-scale,1)); min-height:28px }
+.course-chain { position:absolute; display:flex; gap:3px; bottom:0; left:6%; width:88% }
+.course-chain i { flex:1; height:3px; border-radius:2px; background:#87cbd34d }
+.course-chain .done { background:#7ce6c8 }
+.course-chain .now { background:#ffdf91 }
+.course-card.finish { flex-direction:column; gap:8px; bottom:14%; padding:24px 38px; text-align:center }
+.course-card.finish small { color:#fff1b3; letter-spacing:.06em }
+.course-card.finish strong { font-size:calc(42px * var(--ui-text-scale,1)) }
+.finish [data-action="currents:retry"] { background:#a6f3dd; color:#0a2b36; margin-right:6px; margin-top:12px }
+#ui[data-mode=game][data-racing] :is(.current-launch,.cell-pointer,.cell-player,.brand,.compass,.campaign-heading,.chapter-pill,.planet-location,.biome-title,.objective,.interaction-hint,.actions,.cell-toggle,.travel-shortcut,.space-controls,.space-star-map,.space-navigation,.space-cue,.space-tool-list,.space-guidance,.space-heading,.space-notice,.planet-orders,#space-dock-slot,#tribe-hud,#species-target-slot,#species-controls) { display:none!important }
+#ui[data-mode=game][data-racing] .vitals :is(.vitals-name,.row,#bond-status,#depth-status,#oxygen-help,#reef-body-status) {display:none}
+#ui[data-mode=game][data-racing] .space-instruments { bottom:auto; top:20px; width:200px }
+#ui[data-mode=game][data-racing] .vitals { width:min(190px,19vw); bottom:24px; top:auto; left:20px }
+#ui[data-mode=game][data-racing] #toast { top:96px }
+@media (max-width:1070px) {
+  .current-launch { padding:5px 8px }
+  .current-launch span { display:none }
+  #ui[data-mode=game][data-racing] :is(.vitals,.space-instruments) { top:86px; bottom:auto; left:10px; width:164px }
+}
+@media (max-width:720px), (max-height:520px) {
+  .course-time { top:8px; padding:4px 6px 4px 12px; gap:10px }
+  .course-card { bottom:10px; padding:12px; gap:12px; font-size:calc(10px * var(--ui-text-scale,1)) }
+  .course-bearing { width:32px }
+  .course-card strong { font-size:calc(16px * var(--ui-text-scale,1)) }
+  .course-time span { display:none }
+  .course-keys button { white-space:normal; padding:5px }
+  #ui[data-mode=game][data-racing] :is(.vitals,.space-instruments){ top:60px; max-height:34vh; overflow:auto }
+}
+
+#ui[data-racing] .space-gauge span {flex-wrap:wrap;gap:4px 10px}
+#ui[data-racing] .space-gauge span b {white-space:nowrap}
+#ui[data-racing] .space-gauge span {overflow-wrap:normal}
+#ui[data-racing] .space-instruments .space-vitals {row-gap:7px}
+@media(max-width:1070px){
+  #ui[data-mode=game][data-racing] .space-instruments {width:190px}
+}
+
+.course-time .course-replay[aria-pressed=true] {color:#f9d1ff;border-color:#dfa2ee;background:#472853}
+.course-time .split-time {font-weight:650;font-size:.95em}
+.split-time.behind {color:#ffb897}
+.split-time.ahead {color:#afffd2}
+@media(max-width:1250px) {
+  .course-time:has(.course-replay) {gap:10px}
+  .course-time:has(.course-replay) > span:first-child {display:none}
+}
+@media(max-width:790px) {
+  .course-time:has(.course-replay) {top:8px; max-width:96vw; gap:5px; padding:4px 8px; font-size:12px}
+}

@@ -112,8 +112,29 @@ export function applyMantleLook(g:CreatureGenome, index:number) {
   g.hue=look.hue;g.pattern=look.pattern;g.body.skin={...look.skin};
 }
 
+/**
+ * Walk the hue circle in relatively prime steps. Repeating an edit after
+ * undo gives the same variation. No draw from the ecology's RNG is needed.
+ */
+export function varyMantle(g:CreatureGenome) {
+  g.hue=(Math.round(g.hue)+137)%360;
+  g.pattern=(g.pattern+1)%4;
+  const index=(g.hue*13+g.pattern*47)%101;
+  const finish=(['smooth','plated','pebbled'] as const)[index%3];
+  const harmony=[36,147,204,318,72][index%5];
+  g.body.skin={
+    finish,secondaryHue:(g.hue+harmony)%360,
+    contrast:(68+index%31)/100,patternScale:(65+index%91)/100,
+  };
+}
+
 export function mantleLooksMarkup() {
   return `<div class="mantle-looks">${MANTLE_LOOKS.map((look,i)=>
     `<button data-action="creature-look:${i}" style="--dorsal:${look.hue};--accent:${look.skin.secondaryHue}"><i aria-hidden="true"></i>${look.name}</button>`
-  ).join('')}</div>`;
+  ).join('')}
+    <button class="mantle-vary" data-action="creature-vary" title="Další barevná variace · 0 DNA · lze vrátit">
+      <svg width="26" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+        <path d="M2 5h3c6 0 7 14 13 14h4m-4-4 4 4-4 4M2 19h3c5 0 8-14 13-14h4m-4-4 4 4-4 4"/>
+      </svg>Promíchat barvy a vzor
+    </button></div>`;
 }

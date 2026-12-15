@@ -62,7 +62,7 @@ export function travelAvailability(s: GameState, cellId: number): { available: b
   else if (inCommerce(s)) reason = 'Nejprve dokonči obchodní přepravu a návrat.';
   else if (s.deathReason || s.player.health <= 0) reason = 'Nejprve obnov živou generaci.';
   else if (s.stage < 2) reason = 'Výpravy se otevřou po skutečném přechodu na souš v etapě tvora.';
-  else if (cell.surface !== 'land') reason = 'Vodní lokalita nemá pěší výpravu. Člunem pluj mezi pobřežními místy; cíl vyber na pevnině.';
+  else if (cell.surface !== 'land') reason = 'Vodní lokalita nemá pěší výpravu. Pro námořní cestu zvol pobřežní cíl na pevnině.';
   else if (atlas!.anchors.some(a => a.cellId === cellId)) reason = 'Domovský habitat: použij Návrat domů. Etapy mění pouze původní postup.';
   else if (maritimeLandReason(s, cellId)) reason = maritimeLandReason(s, cellId)!;
   else if (!activeField(s) && s.stage === 2 && s.journey.cargo) reason = 'Nejprve odevzdej nesený ekologický náklad.';
