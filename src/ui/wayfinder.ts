@@ -11,6 +11,7 @@ import { clamp, horizontalDistance } from '../game/random';
 import { reefBodyProfile } from '../game/reef-body';
 import { environmentalFlow } from '../game/journey';
 import { functionalProfile } from '../game/genome';
+import { locomotionProfile } from '../game/physiology';
 import type { GameState, Input, Vec3 } from '../game/types';
 import { destinations, type Bearings, type Destination } from './landmarks';
 
@@ -51,6 +52,16 @@ function nextLeg(s:GameState, goal:Destination):Vec3 {
   return point;
 }
 
+// Counter the local current and lift with the same thrust as a manual swim.
+// The simulation still applies breathing, exertion, collision and buoyancy.
+function drift(s:GameState) {
+  const {genome,pos}=s.player;
+  const profile=s.journey.reefEvolution ? reefBodyProfile(genome,s.journey.reefEvolution.pumping):null;
+  const current=environmentalFlow(s,pos).y/functionalProfile(genome).currentResistance;
+  const motion=profile?.motion??locomotionProfile(genome,1,s.journey.legacy);
+  return ((profile?.buoyancy??0)+current)/Math.max(1,motion.verticalThrust);
+}
+
 /** One press = one destination. Stick to a moving specimen until release, but
  * never chain to a replacement, ignore manual movement or perform an action. */
 export class Wayfinder {
@@ -66,6 +77,8 @@ export class Wayfinder {
   private leg?:Vec3;
   private legSteps=0;
   private rise=0;
+  private manualUntil=0;
+  private dive?:{leg:Vec3; rise:number; refreshAt:number; settleUntil:number};
   private last?:Vec3;
   private stalled=0;
   blocked=false;
@@ -79,6 +92,7 @@ export class Wayfinder {
   release(){
     if(this.travelling&&this.goal?.founding==='proposal')this.selected=undefined;
     this.travelling=false;
+    this.dive=undefined;
     this.leg=undefined;
     this.legSteps=0;
     this.stalled=this.rise=0;
@@ -88,6 +102,7 @@ export class Wayfinder {
     this.release();
     this.selected=this.chosenSpecimen=undefined;
     this.hidden=this.blocked=this.restForAir=false;
+    this.manualUntil=0;
     this.goal=null;
     this.choices=[];
   }
@@ -150,14 +165,45 @@ export class Wayfinder {
     this.legSteps=this.stalled=0;
   }
 
-  input(s:GameState, command:Input, guided=true): Input {
+  /** While swimming towards the marker, follow the route in depth only.
+   * Never steer sideways, choose a new destination or start from rest. */
+  private depth(s:GameState, goal:Destination, command:Input): Input {
+    const {pos}=s.player;
+    const dx=goal.pos.x-pos.x, dz=goal.pos.z-pos.z, distance=Math.hypot(dx,dz);
+    const swim=Math.hypot(command.x,command.z);
+    const toward=swim>0 && (distance<1 || command.x*dx+command.z*dz>distance*swim*.35);
+    // Let a swimmer who stops right above a marker finish the dive. Turning
+    // away, changing targets or touching a depth key cancels it immediately.
+    if (s.tick<this.manualUntil || (!toward && (swim || !this.dive || s.tick>=this.dive.settleUntil)) ||
+        gap(s,goal.pos)<=Math.min(goal.radius,.65)) {
+      this.dive=undefined;
+      return command;
+    }
+    if (!this.dive || s.tick>=this.dive.refreshAt) {
+      this.dive={leg:nextLeg(s,goal),rise:drift(s),refreshAt:s.tick+10,settleUntil:this.dive?.settleUntil??0};
+    }
+    if(toward)this.dive.settleUntil=s.tick+(distance<Math.max(goal.radius,2)?180:0);
+    const vertical=clamp((this.dive.leg.y-pos.y)/1.65-this.dive.rise,-1,1);
+    return {...command,vertical};
+  }
+
+  input(s:GameState, command:Input, guided=true, assistDepth=false): Input {
+    if (command.vertical && s.stage===1) {
+      this.dive=undefined;
+      this.manualUntil=s.tick+60;
+    }
     const meal=guided||this.explicit?this.visible?.meal:undefined;
     if(command.feed&&!command.feedSelection&&meal!==undefined&&this.sameScene(s)&&
       s.journey.canopy?.crustId===meal&&s.journey.canopy.releasedAt===null){
       this.release();
       return {...command,feedSelection:{kind:'food',id:meal,stage:1}};
     }
-    if (!this.travelling || !this.goal) return command;
+    if (!this.travelling || !this.goal) {
+      if (assistDepth && s.stage===1 && !command.vertical && this.visible && (guided||this.explicit) &&
+          this.sameScene(s) && !s.deathReason && s.player.health>0) return this.depth(s,this.visible,command);
+      this.dive=undefined;
+      return command;
+    }
     const manual=command.x||command.z||command.vertical||command.homeBeacon||command.feed||
       command.tend||command.communicate||command.speciesAction||command.jump||command.offer||command.pulse||command.bond;
     if(manual||!this.sameScene(s)||s.deathReason||s.space?.leg||s.stage===1&&s.player.oxygen<=24&&this.goal.kind!=='air') {
@@ -176,11 +222,7 @@ export class Wayfinder {
     if(!this.leg || this.legSteps--<=0) {
       this.leg=nextLeg(s,goal);
       this.legSteps=9;
-      if(s.stage===1) {
-        const profile=s.journey.reefEvolution ? reefBodyProfile(s.player.genome,s.journey.reefEvolution.pumping):null;
-        const current=environmentalFlow(s,pos).y/functionalProfile(s.player.genome).currentResistance;
-        this.rise=((profile?.buoyancy??0)+current)/Math.max(1,profile?.motion.verticalThrust??4);
-      }
+      if(s.stage===1)this.rise=drift(s);
       if(this.last && Math.hypot(horizontalDistance(this.last,pos),this.last.y-pos.y)<.11)this.stalled++;
       else this.stalled=0;
       this.last={...pos};

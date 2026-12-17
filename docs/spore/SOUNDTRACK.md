@@ -18,8 +18,9 @@
 ## Provedení
 
 - `music-score.ts` a `music-voices.ts`: původní partitura, čtrnáct barev syntézy, prostor, vibrato a individuální průběhy nástrojů. Žádné zvukové soubory ani požadavky na server.
-- `sound-direction.ts` sleduje výsledky kroků hry. `sfx.ts` skládá 29 druhů efektů do krátkých 24kHz vzorků, mezi použitími drží nejvýše 12 z nich. Nejvýše pět efektů současně, s rezervou pro zásadní události. Hlasy tvorů a hudební úlohy mají vlastní cestu, aby zůstaly čitelné.
+- `sound-direction.ts` sleduje výsledky kroků hry. `sfx.ts` skládá 30 druhů efektů do krátkých 24kHz vzorků, mezi použitími drží nejvýše 12 z nich. Nejvýše pět efektů současně, s rezervou pro zásadní události. Hlasy tvorů a hudební úlohy mají vlastní cestu, aby zůstaly čitelné.
 - `audio.ts` a `sound-room.ts`: jeden zvukový čas, 440 ms plánování dopředu, dva proudy šumu reagující na pohyb, dva krátké stereo odrazy a vlastní impuls dozvuku. Při důležitém signálu podkres na okamžik ustoupí. Měkké omezení špiček; bez trvalé normalizace.
+- Při přechodu mezi etapami spouští `passage.ts` zvuky podle pohybu kamery. Při vynoření uslyšíš příboj, kapky vody a první kroky na souši. Přeskočením záběru zrušíš zbývající zvukové události. Krátké prolnutí při omezeném pohybu je bez těchto efektů.
 - Pauza zastaví čas i plánovač. Běžný přechod mezi světy nechá předchozí prostor doznít, načtení jiné pozice ho zahodí. Hudba se neukládá do pozice ani nečerpá z generátoru náhodných čísel hry.
 
 ## Opakovatelná kontrola

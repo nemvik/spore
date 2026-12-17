@@ -109,7 +109,7 @@ export class SpaceRenderer {
     if (p.core) { this.core = new SpaceCoreView(system, s.player.genome, quality === 'low'); this.scene.add(this.core.group); }
     this.beam = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]),new THREE.LineBasicMaterial({color:'#97eddc',transparent:true,opacity:.8}));this.beam.visible=false;this.scene.add(this.beam);
   }
-  render(renderer: THREE.WebGLRenderer, s: GameState, yaw: number, pitch: number, zoom: number, reducedMotion: boolean, selected: string | null = null, quality: Settings['quality'] = 'medium', photo=false) {
+  render(renderer: THREE.WebGLRenderer, s: GameState, yaw: number, pitch: number, zoom: number, reducedMotion: boolean, selected: string | null = null, quality: Settings['quality'] = 'medium', photo=false, shot?:import('./passage').PassageShot) {
     const p = s.space, l = p?.location; if (!p?.ship || !l) return;
     const key = JSON.stringify([p.homePlanetId, l.planetId, p.ship.creation, !!p.discoveries, !!p.core, quality]); if (this.key !== key || this.core && this.core.genome !== s.player.genome) this.build(s, quality, key);
     this.outfit!.sync(p, p.elapsed, reducedMotion);
@@ -137,7 +137,9 @@ export class SpaceRenderer {
     const source = new THREE.Vector3(l.pos.x, l.pos.y, l.pos.z), destination = p.leg ? new THREE.Vector3(p.leg.to.pos.x, p.leg.to.pos.y, p.leg.to.pos.z) : source;
     this.ship!.position.copy(source.lerp(destination, t).add(offset));
     const moving = this.pose.sync(this.ship!, p, reducedMotion || quality === 'low');
-    animateShip(this.ship!, p.elapsed, moving, reducedMotion, p.ship.health > 0);
+    const ignition=shot?.ignition;
+    animateShip(this.ship!, ignition===undefined?p.elapsed:ignition*3,
+      moving||ignition!==undefined&&ignition>.02&&ignition<.96, reducedMotion, p.ship.health > 0);
     this.orbit!.update(p.elapsed, reducedMotion, system, climate);
     this.allies!.sync(p, offset, this.ship!.position, reducedMotion);
     this.combat!.sync(p, offset, this.ship!.position, reducedMotion);
@@ -212,13 +214,14 @@ export class SpaceRenderer {
     this.orbit!.sky.position.copy(this.camera.position);
     this.camera.updateProjectionMatrix();
     if (this.stream) {
-      this.stream.visible = !!p.leg && !reducedMotion;
+      this.stream.visible = (!!p.leg||ignition!==undefined&&ignition>0&&ignition<1) && !reducedMotion;
       const uniforms = this.stream.material.uniforms;
-      uniforms.progress.value = t;
+      uniforms.progress.value = ignition??t;
       uniforms.aspect.value = this.camera.aspect;
       uniforms.jump.value = p.leg && p.leg.from.systemId !== p.leg.to.systemId ? 1 : 0;
     }
     this.course.update(this.scene,this.race,l.pos,p.elapsed,reducedMotion,offset);
-    renderer.render(this.scene, this.camera);
+    if(shot)shot.draw(this.scene,this.camera,this.focus,this.ship!);
+    else renderer.render(this.scene, this.camera);
   }
 }

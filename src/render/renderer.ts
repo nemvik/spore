@@ -2,6 +2,9 @@ import { SculptureStudio } from './studio';
 import { TidalPortrait } from './tidal-portrait';
 import { syncAnimalMarker } from './domestication';
 import { cellScale, cellCameraZoom, cellFoodScale } from '../game/cell-growth';
+import { CellCamera } from './cell-camera';
+import type { WaterView } from './passage-departure';
+import type { PassageShot } from './passage';
 import { planktonFruit, shorePod } from './cell-bloom';
 import { CellPresentation } from './cell-growth';
 import { setCellMembrane, syncCellWater } from './cell-optics';
@@ -87,7 +90,10 @@ export function abilityPulse(s: GameState): { progress: number; radius: number; 
 }
 
 export class GameRenderer {
- readonly renderer:THREE.WebGLRenderer;readonly camera:THREE.PerspectiveCamera;readonly scene=new THREE.Scene();
+ readonly renderer:THREE.WebGLRenderer;readonly scene=new THREE.Scene();
+ private readonly orbit = new THREE.PerspectiveCamera(48,1,.1,260);
+ private readonly cellView = new CellCamera();
+ camera:THREE.PerspectiveCamera|THREE.OrthographicCamera = this.orbit;
  private course = new CurrentCourse();
  private wildModels = new WeakMap<object,THREE.BufferGeometry>();
  race: CurrentRun | null = null;
@@ -117,7 +123,7 @@ export class GameRenderer {
  constructor(container:HTMLElement,settings:Settings){
   this.settings=settings;this.renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:true});this.renderer.setClearColor(0x133f49);this.renderer.outputColorSpace=THREE.SRGBColorSpace;this.renderer.toneMapping=THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.02;
   this.renderer.domElement.id='world';this.renderer.domElement.setAttribute('aria-label','Trojrozměrný svět LUMAVORA');container.append(this.renderer.domElement);
-  this.camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,.1,260);this.scene.add(new THREE.HemisphereLight(0xd6f2e6,0x274556,1.6));this.sun=new THREE.DirectionalLight(0xffdfb2,2.0);this.sun.position.set(-25,60,25);this.sun.castShadow=true;this.sun.shadow.camera.left=-60;this.sun.shadow.camera.right=60;this.sun.shadow.camera.top=60;this.sun.shadow.camera.bottom=-60;this.sun.shadow.normalBias=.04;this.scene.add(this.sun);
+  this.scene.add(new THREE.HemisphereLight(0xd6f2e6,0x274556,1.6));this.sun=new THREE.DirectionalLight(0xffdfb2,2.0);this.sun.position.set(-25,60,25);this.sun.castShadow=true;this.sun.shadow.camera.left=-60;this.sun.shadow.camera.right=60;this.sun.shadow.camera.top=60;this.sun.shadow.camera.bottom=-60;this.sun.shadow.normalBias=.04;this.scene.add(this.sun);
   this.scene.add(this.creatureLife.group,this.settlement.group,this.fleet.group,this.planet.group);
   const rim=new THREE.DirectionalLight(0x5abcc6,1.4);rim.position.set(20,10,-40);this.scene.add(rim);
   this.editorScene.background=new THREE.Color(0x112d38);this.editorScene.fog=new THREE.FogExp2(0x112d38,.045);this.editorScene.add(new THREE.HemisphereLight(0xe4fff7,0x243b4d,1.6));const a=new THREE.DirectionalLight(0xffe9c4,2.4);a.position.set(-6,10,8);this.editorScene.add(a);const b=new THREE.DirectionalLight(0x67ccd9,1.7);b.position.set(5,2,-6);this.editorScene.add(b);this.editorLights=this.editorScene.children.filter((node):node is THREE.Light=>node instanceof THREE.Light);this.previewTarget.visible=false;this.editorScene.add(this.previewTarget);
@@ -131,7 +137,7 @@ export class GameRenderer {
   this.scene.add(this.contact.mesh,this.partnerLight,this.foodCues.group,this.cellPresentation.group);this.resize();this.setQuality(settings);
  }
  setQuality(s:Settings){this.settings=s;this.renderer.setPixelRatio(Math.min(devicePixelRatio,s.quality==='low'?1:s.quality==='medium'?1.5:2));this.renderer.shadowMap.enabled=s.quality==='high';this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;this.sun.shadow.mapSize.set(1024,1024);this.resize();}
- resize(){this.renderer.setSize(innerWidth,innerHeight);this.camera.aspect=innerWidth/innerHeight;this.camera.updateProjectionMatrix();this.editorCamera.aspect=innerWidth/innerHeight;this.editorCamera.updateProjectionMatrix();this.portrait.resize(innerWidth/innerHeight);}
+ resize(){this.renderer.setSize(innerWidth,innerHeight);this.orbit.aspect=innerWidth/innerHeight;this.orbit.updateProjectionMatrix();this.editorCamera.aspect=innerWidth/innerHeight;this.editorCamera.updateProjectionMatrix();this.portrait.resize(innerWidth/innerHeight);}
  private rebuild(s:GameState){
   this.migrationCues?.dispose();this.migrationCues=null;this.reefFilterCues?.dispose();this.reefFilterCues=null;
   if(s.stage===1&&s.journey.reefEvolution&&!s.journey.legacy){this.reefFilterCues=new ReefFilterCues();this.scene.add(this.reefFilterCues.group);}
@@ -155,7 +161,32 @@ export class GameRenderer {
   else if(r.kind==='meat'){const m=new THREE.Mesh(new THREE.IcosahedronGeometry(.7,1),mat);m.scale.set(1,.5,.8);g.add(m);}
   g.position.set(r.pos.x,r.pos.y-.25,r.pos.z);return g;
  }
- render(s:GameState,dt:number,mode:'game'|'menu'|'editor',draft?:Genome|Blueprint,selection?:FeedSelection|null,guidedTarget?:Vec3|null){
+ /** Transfer objects that rebuild() would otherwise discard. Only the two
+  * water views overlap, for the duration of a ripple or a breaking wave. */
+ takeWaterView(s:GameState):WaterView|undefined {
+  const world=s.worlds[s.stage-1], habitat=this.worldGroup, body=this.player;
+  if(!world||this.worldRef!==world||!habitat||!body||world.stage>1)return;
+  const scene=new THREE.Scene();
+  scene.background=(this.scene.background as THREE.Color).clone();
+  scene.fog=this.scene.fog?.clone()??null;
+  for(const node of this.scene.children){
+   if(node instanceof THREE.DirectionalLight||node instanceof THREE.HemisphereLight){
+    const light=node.clone();
+    light.castShadow=false;
+    scene.add(light);
+   }
+  }
+  scene.add(habitat,body,...this.creatureMeshes.values(),...this.resources.values());
+  this.creatureMeshes.clear();
+  this.resources.clear();
+  this.worldGroup=this.player=null;
+  this.playerKey='';
+  this.worldRef=null;
+  this.occluders=[];
+  return {scene,habitat,body,camera:this.camera.clone(),world};
+ }
+
+ render(s:GameState,dt:number,mode:'game'|'menu'|'editor',draft?:Genome|Blueprint,selection?:FeedSelection|null,guidedTarget?:Vec3|null,shot?:PassageShot){
   const guidedCell=guidedTarget!==undefined && !this.race;
   this.presentationTime+=Math.max(0,Math.min(.1,dt));
   if(mode==='editor'&&draft){this.renderEditor(draft,this.previewStage??s.stage,s.journey.legacy,!!s.journey.reefEvolution&&!s.journey.legacy);return;}
@@ -163,16 +194,19 @@ export class GameRenderer {
   const campaignState=s,control=controlModelFor(s.stage),climate=getClimate(s);
   const tribe=activeTribe(s),commanding=control==='command'&&!!tribe,vehicle=control==='vehicle'?planetVehicle(s):null,remote=commanding||!!vehicle;
   if(this.worldRef!==s.world||this.lastStage!==s.stage)this.rebuild(s);else this.syncObstacles(s.world);
-  this.settlement.update(s,this.commandSelection,s.world.time,this.settings.reducedMotion,this.settings.quality);
-  this.fleet.update(s,vehicle?[{kind:'machine',id:vehicle.id}]:this.commandSelection,s.world.time,this.settings.reducedMotion,this.settings.quality);
-  this.planet.update(s,s.world.time,this.settings.reducedMotion,this.settings.quality,this.planetFocus);
-  this.creatureLife?.update(s,this.settings.reducedMotion);
+  const visualTime=shot?.pose?.time??(s.world.time+(shot?.offset??0));
+  this.settlement.update(s,this.commandSelection,visualTime,this.settings.reducedMotion,this.settings.quality);
+  this.fleet.update(s,vehicle?[{kind:'machine',id:vehicle.id}]:this.commandSelection,visualTime,this.settings.reducedMotion,this.settings.quality);
+  this.planet.update(s,visualTime,this.settings.reducedMotion,this.settings.quality,this.planetFocus);
+  this.creatureLife?.update(s,this.settings.reducedMotion,shot?.pose?.landing);
   if(commanding&&!this.commandFocus)this.commandFocus={...tribeHome(tribe!)};
   // Render the retained ecology in its own habitat; the control model still
   // belongs to the campaign stage. This view never changes the saved state.
   if(!isOrganismStage(s.stage))s={...s,stage:s.world.stage};
   const key=JSON.stringify(s.player.genome);if(key!==this.playerKey){if(this.player){this.scene.remove(this.player);disposeObject(this.player);}this.player=createOrganism(s.player.genome);applyLivingFinish(this.player,'player');this.scene.add(this.player);this.playerKey=key;if(s.player.genome.version===2){const bounds=creaturePresentationBounds(this.player.userData.creatureAnatomy.bounds);this.playerOcclusionRadius=bounds.radius+bounds.center.length();}else this.playerOcclusionRadius=Math.max(1.5,s.player.genome.length*1.76,bodyWidth(s.player.genome)*.9)+.5;}
-  const p=s.player,t=s.world.time;const model=this.player!;model.visible=!remote;model.scale.setScalar(cellScale(s));model.position.set(p.pos.x,p.pos.y,p.pos.z);model.rotation.set(0,p.heading,0);const speed=Math.hypot(p.velocity.x,p.velocity.z);animateOrganism(model,t,speed,p.heading-this.lastHeading,s.stage,p.feeding,p.invulnerable>0&&p.invulnerable<1?1:0,playerSoftCeiling(s),p.genome.version===2?creaturePoseContext(p.genome,{...p,actions:p.creatureActions??emptyCreatureActions()},{groundAt:(x,z)=>groundHeight(x,z,s.world.stage),obstacles:s.world.obstacles,bound:WORLD_BOUND},model.userData.creatureAnatomy):undefined);this.lastHeading=p.heading;animateSpeciesCombat(model,campaignState,-1,this.settings.reducedMotion);
+  const pose=shot?.pose;
+  const p=pose?{...s.player,pos:pose.pos,heading:pose.heading}:s.player,t=visualTime;
+  const model=this.player!;model.visible=!remote;model.scale.setScalar(cellScale(s));model.position.set(p.pos.x,p.pos.y,p.pos.z);model.rotation.set(pose?.pitch??0,p.heading,0,'YXZ');const speed=pose?.speed??Math.hypot(p.velocity.x,p.velocity.z);animateOrganism(model,t,speed,p.heading-this.lastHeading,s.stage,p.feeding,p.invulnerable>0&&p.invulnerable<1?1:0,playerSoftCeiling(s),p.genome.version===2?creaturePoseContext(p.genome,{...p,actions:p.creatureActions??emptyCreatureActions()},{groundAt:(x,z)=>groundHeight(x,z,s.world.stage),obstacles:s.world.obstacles,bound:WORLD_BOUND},model.userData.creatureAnatomy):undefined);this.lastHeading=p.heading;animateSpeciesCombat(model,campaignState,-1,this.settings.reducedMotion);
   const reefOpening=s.stage===1&&s.journey.reefEvolution&&!s.journey.legacy?s.journey.reefEvolution.pumping:null;setReefFilterOpening(model,reefOpening);this.reefFilterCues?.update(s,this.settings.reducedMotion?0:t,model);
   syncMantle(model,p.genome,campaignState.stage===2,this.settings.reducedMotion?0:t,speed,Math.min(1,(p.creatureActions?.communicationTime??0)*2));
   const existing=new Set(s.world.creatures.map(c=>c.id));this.creatureMeshes.forEach((m,id)=>{if(!existing.has(id)){this.scene.remove(m);disposeObject(m);this.creatureMeshes.delete(id);}});
@@ -181,7 +215,9 @@ export class GameRenderer {
    const spec=worldSpecies(s.world,c.species);
    if(!m){
     m=createSpeciesModel(spec);
-    if(remote&&spec.genome){
+    // A low horizon can see entire herds at once. Bake each distant species
+    // once, keeping the player, family and nearby animals fully articulated.
+    if((remote||shot?.pose?.landing!==undefined)&&spec.genome){
      let geometry=this.wildModels.get(spec);
      if(!geometry){
       animateSpeciesModel(m,0,0,spec);
@@ -198,8 +234,8 @@ export class GameRenderer {
    const far=m.userData.distant as THREE.Mesh|undefined;
    if(far){
     const focus=vehicle?.pos??this.commandFocus??p.pos;
-    const threshold=this.settings.quality==='low'?0:this.settings.quality==='medium'?9:20;
-    far.visible=Math.hypot(c.pos.x-focus.x,c.pos.z-focus.z)>threshold;
+    const threshold=remote ? (this.settings.quality==='low'?0:this.settings.quality==='medium'?9:20) : 18;
+    far.visible=(remote||!!shot)&&Math.hypot(c.pos.x-focus.x,c.pos.z-focus.z)>threshold;
     m.userData.visual.visible=!far.visible;
     far.rotation.z=this.settings.reducedMotion?0:.022*Math.sin(t*4.9+c.id);
    }
@@ -213,7 +249,7 @@ export class GameRenderer {
    if(spec.role==='predator')setLivingDanger(m,hunterCue(s,c.id));
   }
   this.updateResources(s,t);
-  updateHabitat(this.worldGroup!,s.world,this.settings.reducedMotion?0:t,climate,this.settings.quality,guidedCell,p.pos);this.contact.update(s,!remote,this.creatureLife?.visibleKin);
+  updateHabitat(this.worldGroup!,s.world,this.settings.reducedMotion?0:t,climate,this.settings.quality,guidedCell,p.pos);this.contact.update(pose?{...s,player:p}:s,!remote,this.creatureLife?.visibleKin);
   this.migrationCues?.update(s,this.settings.reducedMotion?0:t);
   if (s.stage === 0) syncCellWater(this.worldGroup!, this.settings, t);
   setCellMembrane(model, s.stage < 2 && p.genome.version===1 && this.settings.quality !== 'low');
@@ -229,7 +265,7 @@ export class GameRenderer {
   const interaction=control==='body'&&!guidedCell&&!this.photograph&&!this.trackingPath&&!this.race?(selection?feedTarget(s,selection):primaryInteraction([feedTarget(s),bondTarget(s),tendTarget(s)])):null;
   this.updateInteractionMarker(interaction,p.pos);
   this.cellPresentation.update(s,this.settings.reducedMotion,interaction,this.race ? null : guidedTarget);
-  const focus=vehicle?{...vehicle.pos,y:vehicle.pos.y-Math.min(1.7,Math.max(0,vehicle.pos.y-groundHeight(vehicle.pos.x,vehicle.pos.z,2))*.14)}:(commanding&&this.commandFocus?this.commandFocus:p.pos);
+  const focus=vehicle?{...vehicle.pos,y:vehicle.pos.y-Math.min(1.7,Math.max(0,vehicle.pos.y-groundHeight(vehicle.pos.x,vehicle.pos.z,2))*.14)}:(commanding&&this.commandFocus?this.commandFocus:s.player.pos);
   const safari=campaignState.stage===2&&control==='body'&&!remote;
   this.target.set(focus.x,focus.y+(safari?.55:.5),focus.z);this.focus.lerp(this.target,1-Math.exp(-dt*7));
   let portrait,portraitSubjects:CommandPickVolume[]|undefined;
@@ -241,6 +277,12 @@ export class GameRenderer {
    this.target.copy(portrait.focus);
    this.focus.copy(this.target);
   }
+  if(campaignState.stage===0&&!this.photograph){
+   this.camera=this.cellView.follow(p.pos,this.yaw,cellCameraZoom(s,this.zoom),this.orbit.aspect,dt,!this.cameraReady||this.settings.reducedMotion);
+   this.focus.copy(this.target);
+   this.cameraReady=true;
+  }else{
+  this.camera=this.orbit;
   const desired=portrait?compositionCamera(this.target,this.yaw,this.pitch,portrait.distance,s.world,1.3)
    :control==='command'?overheadCamera(this.target,this.yaw,THREE.MathUtils.clamp(this.zoom,18,60),s.world)
    :safari?coastalCamera(this.target,this.yaw,this.pitch,this.zoom,s.world)
@@ -248,11 +290,12 @@ export class GameRenderer {
   if(!this.cameraReady){this.camera.position.copy(this.cameraDestination);this.focus.copy(this.target);this.cameraReady=true;}
   else{const smoothed=smoothCameraOrbit(this.camera.position,this.cameraDestination,this.target,dt);this.camera.position.set(smoothed.x,smoothed.y,smoothed.z);}
   if(control!=='command'||portrait){const safe=keepCameraOutside(this.camera.position,this.target,s.world);this.camera.position.set(safe.x,safe.y,safe.z);}this.camera.lookAt(this.focus);
+  }
   this.updateOcclusion(dt);
   this.journey.update(s,this.settings.reducedMotion?0:s.world.time,dt);
   this.rootDispersal.update(s,this.settings.reducedMotion?0:s.world.time);
   this.course.update(this.scene,this.race,this.race ? currentRider(campaignState) : p.pos,t,this.settings.reducedMotion);
-  if(this.photograph){
+  if(this.photograph||shot){
    const cues:THREE.Object3D[]=[this.marker,this.foodCues.group,this.cellPresentation.group];
    this.scene.traverseVisible(node=>{
     const cover=node.userData.portraitCover;
@@ -261,7 +304,10 @@ export class GameRenderer {
    });
    const shown=cues.map(node=>node.visible);
    cues.forEach(node=>node.visible=false);
-   try{this.renderer.render(this.scene,this.camera);}
+   try{
+    if(shot)shot.draw(this.scene,this.camera,this.focus,model);
+    else this.renderer.render(this.scene,this.camera);
+   }
    finally{cues.forEach((node,i)=>node.visible=shown[i]);}
   }else this.renderer.render(this.scene,this.camera);
  }

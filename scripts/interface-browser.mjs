@@ -119,21 +119,25 @@ try {
   checks.push('New lineage: compact goal, keyboard disclosure, collapse, font scaling, pause and reload persistence');
   console.log(checks.at(-1));
 
-  // Looking back puts the first meal behind the enlarged prompt. Its arrow
-  // must still fit above the panel and the highlighted key must turn with us.
+  // A right drag cannot turn the cell's plane or remap the four keys.
+  // The target must still fit above the enlarged panel.
   await page.setViewportSize({ width: 1024, height: 640 });
   await page.mouse.move(812, 265);
   await page.mouse.down({ button: 'right' });
   await page.mouse.move(184, 265, { steps: 8 });
   await page.mouse.up({ button: 'right' });
-  await page.waitForFunction(() => document.querySelector('.swim-keys .suggested')?.textContent === 'S');
-  await page.locator('.cell-pointer.edge span').waitFor({ state: 'visible' });
+  await settled();
+  const camera = await page.evaluate(() => JSON.parse(window.render_game_to_text()).camera);
+  assert.equal(camera.projection, 'OrthographicCamera');
+  assert.equal(camera.yaw, 0);
+  assert.equal(await page.locator('.swim-keys .suggested').textContent(), 'W');
+  await page.locator('.cell-pointer span').waitFor({ state: 'visible' });
   const objective = await panel('organism-objective').boundingBox();
   for (const selector of ['span', 'svg']) {
     const box = await guide.locator(selector).boundingBox();
     assert.ok(box.y > 0 && box.y + box.height < objective.y, 'Target stays above the enlarged objective');
   }
-  checks.push('Rotating the camera turns the movement cue and preserves the target at 130% text');
+  checks.push('The fixed cell view keeps W pointing up and preserves the target at 130% text');
 
   for (const [file, ids, screenshot] of [
     ['tests/fixtures/evolution/spines-reef.save.json', ['organism-objective', 'organism-vitals'], 'reef-large'],

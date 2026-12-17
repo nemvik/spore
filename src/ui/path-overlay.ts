@@ -1,4 +1,4 @@
-import { Vector4, type PerspectiveCamera } from 'three';
+import { Vector4, type Camera } from 'three';
 import type { GameState } from '../game/types';
 import { activeField } from '../game/planet-travel';
 import { REEF_RATION_COST } from '../game/journey';
@@ -27,7 +27,7 @@ export class PathOverlay {
     delete root.dataset.guidance;
   }
 
-  update(root:HTMLElement,s:GameState,way:Wayfinder,yaw:number,focused:boolean) {
+  update(root:HTMLElement,s:GameState,way:Wayfinder,yaw:number,focused:boolean,assistDepth=false) {
     const field=activeField(s);
     this.reef=s.stage===1 && !field && !s.space?.location;
     const goal=way.visible;
@@ -67,7 +67,8 @@ export class PathOverlay {
     const dy=(s.space?.location||s.stage===1) ? target.y-pos.y : 0;
     const close=d<=goal.radius;
     const keys=horizontalDistance(pos,target)>1.5 ? swimKeys(pos,target,yaw) : [];
-    if(Math.abs(dy)>1.55)keys.push(dy>0?'Q':'C');
+    const automatic=assistDepth && this.reef && keys.length>0;
+    if(Math.abs(dy)>1.55&&!automatic)keys.push(dy>0?'Q':'C');
     const guide=goal.restoration;
     const moving=way.moving, ready=!!goal.key && !moving;
     const title=goal.ration!==undefined?'Odlákej lovce od pastvy':ready ? goal.hint : moving ? 'Vedení k cíli' : way.blocked ? 'Obejdi překážku' : goal.hint;
@@ -104,7 +105,7 @@ export class PathOverlay {
     this.pin.dataset.kind=goal.kind;
     this.pin.classList.toggle('near',close||ready);
     this.pin.querySelector('b')!.textContent=goal.ration!==undefined?'Lovec · '+Math.round(d)+' m':ready ? goal.key+' · '+goal.hint
-      : Math.round(d)+' m'+(Math.abs(dy)>1.55 ? dy>0?' · Q ↑':' · C ↓':'');
+      : Math.round(d)+' m'+(Math.abs(dy)>1.55 ? automatic ? dy>0?' · Auto ↑':' · Auto ↓' : dy>0?' · Q ↑':' · C ↓':'');
     if(inside && kind==='reef') {
       const titleEl=inside.querySelector('#journey-title')!;
       titleEl.textContent=title;
@@ -117,7 +118,7 @@ export class PathOverlay {
 
   /** Clamp before perspective division. Targets outside the safe central
    * corridor retain a bearing even when behind the player or beyond the fog. */
-  position(camera:PerspectiveCamera, way:Wayfinder) {
+  position(camera:Camera, way:Wayfinder) {
     const pin=this.pin, target=way.visible?.anchor??way.visible?.pos;
     if(!pin || !target || pin.hidden || !pin.isConnected)return;
     const v=this.point.set(target.x,target.y,target.z,1).applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix);

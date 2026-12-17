@@ -80,7 +80,7 @@ export class PlanetFieldRenderer {
     this.military.dispose(); this.life?.dispose();disposeObject(this.scene); this.scene.clear(); this.identity = null; this.cityIdentity = null; this.actor = null; this.markers = [];this.cityLayout='';this.lights=[];this.towers=[];this.life=undefined;
     this.posts=[];this.preview=undefined;this.square=undefined;this.blueprint='';
    }
-  render(renderer: THREE.WebGLRenderer, s: GameState, yaw: number, pitch: number, zoom: number, reducedMotion = false, quality: Detail = 'medium', plan:Plan|null=null, photo=false,site?:Vec3): void {
+  render(renderer: THREE.WebGLRenderer, s: GameState, yaw: number, pitch: number, zoom: number, reducedMotion = false, quality: Detail = 'medium', plan:Plan|null=null, photo=false,site?:Vec3,shot?:import('./passage').PassageShot): void {
     const field = activeField(s)!; const cell = planetAtlas(s.homePlanet!)!.cells[field.cellId];
     const current=cityAt(s),layout=JSON.stringify([quality,current?.economy?.buildings.map(b=>[b.id,b.kind,b.lot,b.appearance]),current?.economy?.residents.map(r=>r.id),current?.owner]);
     if (this.identity !== field || this.cityIdentity !== current || this.cityLayout!==layout) {
@@ -99,15 +99,21 @@ export class PlanetFieldRenderer {
         // Terrain-following square is traversable; only the circular hall is solid.
         this.scene.add(civicPlaza(p,ownerColor(s,city),s.seed,cell));
         const landmark=civicArchetype('hall',hall.radius,quality==='low');
-        landmark.position.set(hall.x,floor,hall.z); this.scene.add(landmark);
+        const civicCenter=new THREE.Group();
+        civicCenter.name='city-hall';
+        civicCenter.position.set(hall.x,floor,hall.z);
+        civicCenter.add(landmark);
+        this.scene.add(civicCenter);
         if (quality !== 'low') {
           this.windows = hallWindows();
           this.windows.position.set(hall.x,floor+3.1,hall.z);
           this.scene.add(this.windows);
         }
-        mesh(new THREE.CylinderGeometry(.12,.12,4,8),'#eddaa0',hall.x,floor+9,hall.z);
+        const mast=mesh(new THREE.CylinderGeometry(.12,.12,4,8),'#eddaa0',hall.x,floor+9,hall.z);
         const emblem = mesh(new THREE.OctahedronGeometry(.8),ownerColor(s,city),hall.x,floor+11,hall.z);
         emblem.material.emissive.copy(emblem.material.color); emblem.material.emissiveIntensity = .42;
+        civicCenter.attach(mast);
+        civicCenter.attach(emblem);
         for(const b of city.economy?.buildings??[]) {
           const q=cityLot(city,b.lot)!,y=fieldGround(s.seed,cell,q.x,q.z);
           const model=createBuilding(b.kind,b.appearance,(x,z)=>fieldGround(s.seed,cell,q.x+x,q.z+z)-y,quality==='low');model.position.set(q.x,y,q.z);this.scene.add(model);
@@ -202,6 +208,13 @@ export class PlanetFieldRenderer {
     const distance = this.preview&&this.previewFocus?Math.max(28,zoom):towerFocus?Math.max(20,zoom):battle?Math.max(25,zoom*1.5):nearCity&&city?.economy?Math.max(25,Math.min(100,65+(zoom-25)*1.6)):Math.max(nearCity?40:18,Math.min(45,zoom+14*approach));
     this.camera.position.set(focus.x + Math.sin(yaw) * distance * Math.cos(pitch), focus.y + Math.max(12, distance * Math.sin(pitch)), focus.z + Math.cos(yaw) * distance * Math.cos(pitch));
     if (this.windows) this.windows.visible = this.camera.position.distanceToSquared(this.windows.position) < 90*90;
-    this.camera.lookAt(focus.x, focus.y, focus.z); renderer.render(this.scene, this.camera);
+    this.camera.lookAt(focus.x, focus.y, focus.z);
+    if(shot){
+      // Keep the instanced windows in world space except while the hall rises.
+      const center=this.scene.getObjectByName('city-hall');
+      if(this.windows)center?.attach(this.windows);
+      try { shot.draw(this.scene,this.camera,focus,this.actor!); }
+      finally { if(this.windows)this.scene.attach(this.windows); }
+    }else renderer.render(this.scene, this.camera);
   }
 }

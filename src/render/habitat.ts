@@ -724,8 +724,13 @@ function landmark(world: World, mark: Landmark, data: HabitatData, parent: THREE
         reeds.push({ geometry: tube([new THREE.Vector3(side * (3.4 + i * 0.55), 0, i * 0.35), new THREE.Vector3(side * (3.5 - i * 0.15), 3.7, i * 0.25), new THREE.Vector3(side * 1.9, 6.3 - i * 0.5, 0), new THREE.Vector3(side * 0.65, 6.6 - i * 0.4, 0)], 0.15 + i * 0.015, 14) });
       }
     }
-    mesh(combine(reeds), structural, node);
+    const arch = combine(reeds);
     const crest = canopy(1.7, 0.2, 14); crest.rotateX(Math.PI / 2); crest.translate(0, 6.3, 0);
+    if (world.stage === 0) {
+      // The current lies in the swimming plane. Keep its centre clear overhead.
+      for (const shape of [arch, crest]) shape.translate(0, -3.1, 0).rotateX(-Math.PI / 2).translate(0, -.5, 0);
+    }
+    mesh(arch, structural, node);
     mesh(crest, material(tone, 0.3, 0.65), node);
     if (world.stage === 2) {
       const pool = new THREE.CircleGeometry(3.8, 36);
@@ -757,6 +762,7 @@ function landmark(world: World, mark: Landmark, data: HabitatData, parent: THREE
   heart.userData.guide=true;
   heart.scale.set(0.55, 1.5, 0.55);
   heart.position.y = mark.kind === 'gate' ? 4.8 : 1.4;
+  if (world.stage === 0 && mark.kind === 'gate') heart.position.z = -3.3;
   if (mark.kind === 'nest') {
     heart.position.z = -2.65;
     if (world.stage < 2) {

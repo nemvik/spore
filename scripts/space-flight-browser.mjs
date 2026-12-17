@@ -130,7 +130,7 @@ try {
       births: s.world.births, deaths: s.world.deaths, obstacles: s.world.obstacles.length});
     for (let cycle = 1; cycle <= 6; cycle++) {
       await openDock(); await nativeFrames(12); const before = await read(); intact(before);
-      await act('space-launch'); await until('Paired launch', value => value.space.location?.scale === 'surface');
+      await act('space-launch'); await until('Paired launch', value => value.mode === 'game' && value.space.location?.scale === 'surface');
       await nativeFrames(12); const flying = await read(); intact(flying);
       await page.keyboard.press('v'); await until('Paired dock', value => value.space.location === null);
       await nativeFrames(12); const docked = await read(); intact(docked);
@@ -192,7 +192,7 @@ try {
   check(`Construction paid exactly ${price} earned amber; editing library revision2 leaves the paid revision1 instance unchanged`);
 
   phase = 'launch'; await openDock(); await act('space-launch');
-  await until('Surface flight', value => value.space.location?.scale === 'surface');
+  await until('Surface flight', value => value.mode === 'game' && value.space.location?.scale === 'surface');
   assert.equal((await read()).planet.toolOn, false);
   launchedExport = await exported(); frozenPublic = homePublic(await read());
   const frozenHome = homeExport(launchedExport.value.state), homeHash = hash(JSON.stringify(frozenHome));

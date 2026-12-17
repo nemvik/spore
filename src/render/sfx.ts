@@ -18,7 +18,7 @@ export const SFX = {
   success:  [.58,  4, .24, true],  warning: [.85, 4, .23, false],
   boost:    [.56,  2, .21, false], beacon:  [.73, 3, .18, true],
   jump:     [1.05, 4, .30, true],  arrive:  [.65, 4, .24, true],
-  pulse:    [.12,  3, .22, false],
+  pulse:    [.12,  3, .22, false], surf:    [.8,  4, .27, false],
 } as const;
 export type SfxCue = keyof typeof SFX;
 export const SFX_RATE = 24000;
@@ -101,6 +101,10 @@ export function sfxSamples(cue: SfxCue): Float32Array {
     case 'swim':
       air(0, .43, 1600, 270, 1.3, .067); air(.069, .24, 380, 2200, .38, .052);
       bend(.033, .19, 128, 216, .24, .047); bend(.17, .062, 310, 590, .074); break;
+    case 'surf': // pressure gives way to a sheet of foam and falling droplets
+      air(0, 1.68, 285, 1360, 1.4, .48); air(.3, 1.22, 4500, 880, .76, .13);
+      bend(.04, .52, 94, 172, .12, .29); bend(.31, .12, 216, 521, .09);
+      bend(.62, .13, 506, 922, .06); bend(.79, .10, 610, 1160, .04); break;
     case 'eat':
       air(0, .115, 1850, 270, .8); bend(.007, .101, 237, 625, 1);
       bend(.054, .136, 506, 998, .4); bend(.10, .068, 906, 1610, .13); break;

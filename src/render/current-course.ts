@@ -110,7 +110,8 @@ export class CurrentCourse {
       node.position.copy(point);
       const normal = vertex.subVectors(point,from);
       normal.y *= run.track.spatial ? .7 : 0;
-      if (normal.lengthSq() > .001) node.quaternion.setFromUnitVectors(forward,normal.normalize());
+      if (run.track.kind === 'cell') node.rotation.set(-Math.PI/2,0,0);
+      else if (normal.lengthSq() > .001) node.quaternion.setFromUnitVectors(forward,normal.normalize());
       node.scale.setScalar(radius);
       node.material.uniforms.time.value=t;
       node.material.uniforms.heart.value=heart/radius;

@@ -38,7 +38,8 @@ export class CellOutflow {
         }`,
     });
     material.forceSinglePass = true;
-    this.lens = new THREE.Mesh(new THREE.PlaneGeometry(11, 12.5), material);
+    this.lens = new THREE.Mesh(new THREE.PlaneGeometry(11, 11), material);
+    this.lens.rotation.x = -Math.PI / 2;
     this.lens.name = 'earned-outflow';
     this.lens.raycast = () => {};
   }
@@ -48,9 +49,12 @@ export class CellOutflow {
     this.lens.visible = !!status.gate && !s.deathReason && s.player.health > 0 &&
       status.requirements.every(r => r.met);
     if (!this.lens.visible || !status.gate) return;
-    const { x, y, z } = status.gate.pos;
-    this.lens.position.set(x, y + 2.8, z - .35);
-    this.clock.value = reduced ? 0 : s.world.time;
-    this.inRange.value = Number(status.ready);
+    this.place(status.gate.pos, reduced ? 0 : s.world.time, status.ready);
+  }
+
+  place({ x, y, z }: THREE.Vector3Like, time: number, ready: boolean) {
+    this.lens.position.set(x, y - .28, z);
+    this.clock.value = time;
+    this.inRange.value = Number(ready);
   }
 }

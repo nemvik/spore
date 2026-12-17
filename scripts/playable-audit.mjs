@@ -84,7 +84,8 @@ try {
   // Lock the default composition: at this viewport the visible pink bloom is
   // directly ahead. One click must approach it and take exactly one bite.
   await hold(0);
-  await page.mouse.click(640, 230);
+  assert.equal(birth.camera.projection, 'OrthographicCamera');
+  await page.mouse.click(640, 156);
   const selected = (await read()).feedSelection;
   assert.equal(selected?.kind, 'food', 'Opening bloom must be clickable');
   assert.equal(selected.id, food.id);
@@ -156,7 +157,18 @@ try {
   const gate = await milestone('06-gate');
   assert.equal(gate.stage, 0);
   await page.keyboard.press('g');
+  const departure = await read();
+  assert.equal(departure.mode, 'passage');
+  assert.equal(departure.passage.kind, 'current');
+  await hold(2800, 'w', 'q');
+  const surface = await read();
+  assert.equal(surface.mode, 'passage');
+  assert.equal(surface.tick, gate.tick);
+  assert.deepEqual(surface.player, departure.player, 'Film input must not move or feed the saved player');
+  await action('skip-passage');
   const reef = await milestone('07-reef');
+  assert.equal(reef.tick, gate.tick);
+  assert.equal(reef.camera.reefAssist, true);
   assert.equal(reef.stage, 1);
   assert.equal(reef.lineageHistory.cellAdaptation.part, 'spines');
   assert.notDeepEqual(reef.world.landmarks, gate.world.landmarks);
@@ -180,16 +192,29 @@ try {
   await page.mouse.down({ button: 'right' });
   await page.mouse.move(x + 75, y + 30);
   await page.mouse.up({ button: 'right' });
+  const locked = await read();
+  assert.equal(locked.camera.yaw, minute.camera.yaw);
+  assert.equal(locked.camera.pitch, minute.camera.pitch);
+  // Free orbit is available when the swimmer opts out of the assisted view.
+  await page.keyboard.press('Escape');
+  await page.locator('[data-setting="reefAssist"]').uncheck();
+  await page.keyboard.press('Escape');
+  const manual = await milestone('08-manual', false);
+  assert.equal(manual.camera.reefAssist, false);
+  await page.mouse.move(x, y);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(x + 75, y + 30);
+  await page.mouse.up({ button: 'right' });
   await page.mouse.wheel(0, -160);
   await page.waitForFunction(old => JSON.parse(window.render_game_to_text()).camera.zoom < old, minute.camera.zoom);
   await hold(0); // Refresh the bearing, not the simulation.
   const moved = await milestone('09-look');
-  assert.notEqual(moved.camera.yaw, minute.camera.yaw);
-  assert.notEqual(moved.camera.pitch, minute.camera.pitch);
+  assert.notEqual(moved.camera.yaw, manual.camera.yaw);
+  assert.notEqual(moved.camera.pitch, manual.camera.pitch);
   assert.deepEqual(moved.player.pos, minute.player.pos, 'Rotating camera should not displace the player');
   const bearings = report.milestones.slice(-2).map(m => m.hud.bearing);
   assert.ok(bearings.every(Number.isFinite), 'Distant reef objective should have a direction arrow');
-  const angleError = bearings[1] - bearings[0] - (moved.camera.yaw - minute.camera.yaw);
+  const angleError = bearings[1] - bearings[0] - (moved.camera.yaw - manual.camera.yaw);
   assert.ok(Math.cos(angleError) > .999, 'Arrow follows yaw to within the displayed degree rounding');
 
   await action('save');
@@ -200,6 +225,7 @@ try {
   await saves.first().click();
   const restored = await milestone('10-resumed', false);
   assert.equal(restored.stage, 1);
+  assert.equal(restored.camera.reefAssist, false);
   assert.equal(restored.tick, minute.tick);
   assert.deepEqual(restored.player.genome, minute.player.genome);
   assert.deepEqual(restored.lineageHistory.cellAdaptation, minute.lineageHistory.cellAdaptation);

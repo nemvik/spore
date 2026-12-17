@@ -4,6 +4,7 @@
  * thereafter only DOM clicks, keyboard input and disclosed fixed time steps.
  * Original script: evidence/quality/legacy-reproduction/browser-test.original.mjs */
 import fs from 'node:fs/promises';
+import { skipPassage } from './ui-actions.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -100,9 +101,9 @@ try{
  await collectUntil(4);await editorAdd(['symbiote'],'Luma · zahradník');
  await collectUntil(16);await editorAdd(['proboscis','spines']);
  await discover();await collectUntil(24);await findPartner();
- await shot('02-microworld-adapted');assert((await read()).requirements.every(r=>r.met));await moveTo((await read()).world.landmarks[1].pos,5);await page.keyboard.press('KeyG');assert.equal((await read()).stage,1);await record('Entered reefs through earned gate');await shot('03-reefs');
+ await shot('02-microworld-adapted');assert((await read()).requirements.every(r=>r.met));await moveTo((await read()).world.landmarks[1].pos,5);await page.keyboard.press('KeyG');await skipPassage(page);assert.equal((await read()).stage,1);await record('Entered reefs through earned gate');await shot('03-reefs');
  await editorAdd(['gills','fins']);await collectUntil(24);await editorAdd(['lungs','legs']);await discover();await collectUntil(36);
- await shot('04-reefs-adapted');assert((await read()).requirements.every(r=>r.met));await moveTo((await read()).world.landmarks[1].pos,5);await page.keyboard.press('KeyG');assert.equal((await read()).stage,2);await record('Walked ashore with same evolved genome');await shot('05-shore');
+ await shot('04-reefs-adapted');assert((await read()).requirements.every(r=>r.met));await moveTo((await read()).world.landmarks[1].pos,5);await page.keyboard.press('KeyG');await skipPassage(page);assert.equal((await read()).stage,2);await record('Walked ashore with same evolved genome');await shot('05-shore');
  // Save/refresh round trip through user interface; original state and ecology must survive.
  await page.click('[data-action="save"]');const saved=await read();await page.reload();await page.waitForSelector('#start-btn');await page.click('[data-action="saves"]');await page.locator('[data-action^="load:"]').first().click();let restored=await read();assert.equal(restored.stage,2);assert.deepEqual(restored.player.genome,saved.player.genome);assert.deepEqual(restored.world.patches,saved.world.patches);await record('Save-refresh-load preserved genome and ecology');
  await page.keyboard.press('Escape');const paused=(await read()).tick;await page.evaluate(()=>advanceTime(5000));assert.equal((await read()).tick,paused);await page.setViewportSize({width:1024,height:768});await shot('06-pause-laptop');await page.click('[data-action="close"]');await page.setViewportSize({width:1600,height:1000});

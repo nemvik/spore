@@ -49,7 +49,7 @@ export class CreatureStagePresentation {
     this.duet.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.duet.geometry.addEventListener('dispose',()=>this.duet.dispose());
     this.group.add(this.duet,this.combat.group, ...this.companions, this.reaction, this.alpha); }
-  update(s: GameState, reducedMotion: boolean) {
+  update(s: GameState, reducedMotion: boolean, landing?: number) {
     const life = activeCreatureStage(s); this.group.visible = !!life;
     if (!life) return;
     this.combat.update(s, reducedMotion);
@@ -98,7 +98,22 @@ export class CreatureStagePresentation {
     const alpha = s.world.creatures.find(c => c.id === d?.alpha?.id && c.health > 0);
     this.alpha.visible = !!alpha; if (alpha) placeCue(this.alpha, alpha.pos.x, alpha.pos.z, .17);
     const home = d?.migration?.pos ?? s.world.landmarks[0].pos;
-    this.kin.forEach((k, i) => { const x = home.x + (i ? 3 : -3), z = home.z + 3; k.position.set(x, groundHeight(x, z, 2) + organismGroundClearance(s.player.genome) * .65, z); k.rotation.y = d?.migration?.heading ?? (i ? -.5 : .5); animateOrganism(k, reducedMotion ? 0 : s.world.time + i, d?.migration ? .7 : 0, 0, 2, 0, 0); });
+    this.kin.forEach((k, i) => {
+      // The family follows the player out of the surf. Arrive in the same
+      // two places and poses as at rest before handing control back.
+      const side = i ? 1 : -1;
+      const phase = landing === undefined ? 4 : landing - i * .23;
+      const walk = THREE.MathUtils.smoothstep(phase, .42, 3.12);
+      const turn = THREE.MathUtils.smoothstep(phase, 2.56, 3.42);
+      // Keep the near sibling outside the camera's arc until it can enter
+      // from the right without crossing between the lens and the player.
+      const x = home.x + side * (3 + (i ? 8.6 : 1.6) * (1 - walk));
+      const z = home.z + 3 + (i ? 1.25 : 7.8) * (1 - walk);
+      k.position.set(x, groundHeight(x, z, 2) + organismGroundClearance(s.player.genome) * .65, z);
+      k.rotation.y = d?.migration?.heading ?? -side * THREE.MathUtils.lerp(i ? 1.72 : 2.94, .5, turn);
+      const speed = d?.migration ? .7 : walk===1 ? 0 : 4 * Math.sin(walk * Math.PI);
+      animateOrganism(k, reducedMotion ? 0 : s.world.time + i + (landing === undefined ? 0 : landing - 3.7), speed, 0, 2, 0, 0);
+    });
     this.companions.forEach((r, i) => { const c = s.world.creatures.find(c => c.id === life.pack[i]); r.visible = !!c; if (c) placeCue(r, c.pos.x, c.pos.z, .13); });
     const e = life.encounter, cue = life.cue, target = s.world.creatures.find(c => c.id === (e?.target ?? cue?.target));
     this.duet.visible=!!(e&&target);

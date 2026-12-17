@@ -37,4 +37,4 @@ export interface GameState {
 export interface FeedSelection { kind: 'creature' | 'food'; id: number; stage: Stage; }
 export interface Input { slipstream?: 'outer' | 'heart'; homeBeacon?: boolean; x: number; z: number; vertical: number; sprint: boolean; feed: boolean; bond: boolean; tend: boolean; pulse: boolean; jump?: boolean; communicate?: boolean; speciesAction?: SpeciesAction; offer?: boolean; feedSelection?: FeedSelection | null; }
 export const EMPTY_INPUT: Input = { x: 0, z: 0, vertical: 0, sprint: false, feed: false, bond: false, tend: false, pulse: false };
-export interface Settings { master: number; ambience: number; effects: number; muted: boolean; quality: 'low'|'medium'|'high'; sensitivity: number; reducedMotion: boolean; }
+export interface Settings { master: number; ambience: number; effects: number; muted: boolean; quality: 'low'|'medium'|'high'; sensitivity: number; reducedMotion: boolean; reefAssist?: boolean; }

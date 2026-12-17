@@ -32,7 +32,9 @@ export async function playToTribe({page,shot,press,read,frame,record,action,stat
     if(cue.action==='editor'){
       await draft(['add:spines','confirm-editor']);
     }else if(cue.action==='gate'||cue.action==='tend'){
-      await press(cue.action==='gate'?'g':'t');await wait(220);
+      await press(cue.action==='gate'?'g':'t');
+      if(cue.action==='gate')await status('game');
+      await wait(220);
     }else{
       const keys=cue.action==='feed'?['Space']:cue.keys.map(k=>k.toLowerCase());
       for(const key of keys)await page.keyboard.down(key);
@@ -58,6 +60,7 @@ export async function playToTribe({page,shot,press,read,frame,record,action,stat
     while(Date.now()-started<360000){
       const s=await summary(),g=s.goal;
       if(s.mode==='won')break;
+      if(s.mode==='passage'){await release();await status('game');continue;}
       assert.equal(s.mode,'game');
       if(!coast&&s.stage===2){
         coast=true;

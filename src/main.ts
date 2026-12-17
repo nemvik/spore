@@ -109,6 +109,8 @@ import { fromGenome, toGenome, cloneBlueprint, initialVehicle, vehicleStats, quo
 import { activeMachines, buildMachine, issueMachineOrder, stopMachines, repairMachines, retireMachine, machineHome, machineEconomyStranded } from './game/machines';
 import { MACHINE_COPY } from './game/machine-copy.cs';
 import './ui/styles.css';
+import './ui/passage.css';
+import { Passage, passages, type PassageKind } from './render/passage';
 import { mainMenuMarkup, saveMenuMarkup } from './ui/menu';
 import { SAVE_ERRORS } from './game/errors.cs';
 import { dialogKeydown, focusDialog } from './ui/dialog';
@@ -190,7 +192,7 @@ const planning = new Planning();
 const fieldCamera = new FieldCamera();
 const bearings = new PathOverlay();
 const hudLayout=new HudLayout(localStore);hudLayout.attach(ui);
-let state:GameState=createGame(481516,false,true,true),mode:'menu'|'game'|'editor'|'lens'|'album'|'pause'|'journal'|'saves'|'help'|'death'|'won'|'library'|'culture'|'buildings'|'vehicles'|'ships'='menu';
+let state:GameState=createGame(481516,false,true,true),mode:'menu'|'game'|'passage'|'editor'|'lens'|'album'|'pause'|'journal'|'saves'|'help'|'death'|'won'|'library'|'culture'|'buildings'|'vehicles'|'ships'='menu';
 let shipStudio:ShipStudio|null=null,shipPreview:ShipPreview|null=null;
 let shipImportSerial=0;
 let saveImportSerial=0;
@@ -258,8 +260,8 @@ function currentFeedSelection(){if(control()!=='body'){feedSelection=null;return
 type EditorValueInput=HTMLInputElement|HTMLSelectElement;
 let editorValueEdit:{input:EditorValueInput;before:Blueprint|null}|null=null;
 let editorRangePointer:HTMLInputElement|null=null;
-const defaults:Settings={master:.65,ambience:.55,effects:.65,muted:false,quality:'medium',sensitivity:1,reducedMotion:false};
-let settings={...defaults};try{const raw=JSON.parse(localStore.getItem('lumavora:settings')||'{}');for(const key of ['master','ambience','effects','sensitivity'] as const)if(typeof raw[key]==='number'&&Number.isFinite(raw[key]))settings[key]=clamp(raw[key],key==='sensitivity'?.3:0,key==='sensitivity'?2:1);if(['low','medium','high'].includes(raw.quality))settings.quality=raw.quality;settings.muted=raw.muted===true;settings.reducedMotion=raw.reducedMotion===true;}catch{}
+const defaults:Settings={master:.65,ambience:.55,effects:.65,muted:false,quality:'medium',sensitivity:1,reducedMotion:false,reefAssist:true};
+let settings={...defaults};try{const raw=JSON.parse(localStore.getItem('lumavora:settings')||'{}');for(const key of ['master','ambience','effects','sensitivity'] as const)if(typeof raw[key]==='number'&&Number.isFinite(raw[key]))settings[key]=clamp(raw[key],key==='sensitivity'?.3:0,key==='sensitivity'?2:1);if(['low','medium','high'].includes(raw.quality))settings.quality=raw.quality;settings.muted=raw.muted===true;settings.reducedMotion=raw.reducedMotion===true;settings.reefAssist=raw.reefAssist!==false;}catch{}
 function syncDisplayPreferences() {
  ui.toggleAttribute('data-still', settings.reducedMotion);
  ui.toggleAttribute('data-low', settings.quality === 'low');
@@ -275,12 +277,12 @@ audio.pause(true);
 
 function syncSound() {
  const menu = mode === 'menu';
- const silent = document.hidden || (menu ? !titleMusic : !['game','editor','culture','buildings','ships','won','death'].includes(mode));
+ const silent = document.hidden || (menu ? !titleMusic : !['game','passage','editor','culture','buildings','ships','won','death'].includes(mode)||mode==='passage'&&filmBlurred);
  if (silent) audio.pause(true);
  if (!silent) {
   if (menu) audio.stage(0);
   else direction.enter(state);
-  audio.view(menu ? 'title' : mode === 'won' ? 'arrival' : mode === 'death' ? 'danger' : mode === 'game' ? 'explore' : 'workshop');
+  audio.view(menu ? 'title' : mode === 'won'||mode==='passage' ? 'arrival' : mode === 'death' ? 'danger' : mode === 'game' ? 'explore' : 'workshop');
   audio.pause(false);
  }
 }
@@ -296,7 +298,12 @@ let speciesCombat=false,pendingSpeciesAction:SpeciesAction|undefined,speciesMark
 let commandStart={x:0,y:0},buildChoice:TribeBuildChoice|null=null,tribeMarkup='',uiPointerHeld=false;
 const selectedMachines=()=>graphics.commandSelection.filter(u=>u.kind==='machine').map(u=>u.id);
 const selectedMembers=()=>graphics.commandSelection.filter(u=>u.kind==='member').map(u=>u.id);
-function resetCommands(){spaceSelected=null;spaceBand=1;planning.clear();challenge.close();wayfinder.reset();speciesSelectionNotice='';resetSeaOffer();resetTradeOffer();resetCommerceOffer();resetConversionOffer();chiefOpen=false;animalsOpen=false;speciesCombat=false;pendingSpeciesAction=undefined;planetMap=false;graphics.planetFocus=1;if(control()==='vehicle'){graphics.zoom=32;graphics.pitch=.78;}if(control()==='command')graphics.zoom=40;graphics.commandSelection=[];graphics.commandFocus=null;buildChoice=null;selectionBox.style.display='none';tribeMarkup='';}
+function reefAssisted(){return state.stage===1&&!state.journey.legacy&&!challenge.run&&settings.reefAssist!==false;}
+function fixedWaterView(){return state.stage===0&&!challenge.run||reefAssisted();}
+function alignWaterView(){
+ if(fixedWaterView()){graphics.yaw=0;graphics.pitch=state.stage===0?.55:1.12;}
+}
+function resetCommands(){spaceSelected=null;spaceBand=1;planning.clear();challenge.close();wayfinder.reset();if(state.stage<=2){graphics.yaw=0;graphics.pitch=.55;graphics.zoom=25;alignWaterView();}speciesSelectionNotice='';resetSeaOffer();resetTradeOffer();resetCommerceOffer();resetConversionOffer();chiefOpen=false;animalsOpen=false;speciesCombat=false;pendingSpeciesAction=undefined;planetMap=false;graphics.planetFocus=1;if(control()==='vehicle'){graphics.zoom=32;graphics.pitch=.78;}if(control()==='command')graphics.zoom=40;graphics.commandSelection=[];graphics.commandFocus=null;buildChoice=null;selectionBox.style.display='none';tribeMarkup='';}
 function selectCreature(selection:FeedSelection|null,notice='') {
  wayfinder.select();
  selectionWorld=state.world;feedSelection=selection;speciesSelectionNotice=notice;pendingSpeciesAction=undefined;
@@ -336,7 +343,7 @@ const glyphs:Record<AdaptationId|VehiclePartId|SeaPartId,string>={flagellum:'〰
 const categoryLabels:Record<Category|'all',string>={all:COPY.all,movement:COPY.movement,feeding:COPY.food,senses:COPY.senses,defense:COPY.defense,metabolism:COPY.environment,symbiosis:COPY.symbiosis};
 function brand(){return `<div class="brand"><span class="sigil">·</span><div>LUMAVORA<small>${COPY.brandSubtitle}</small></div></div>`;}
 function button(action:string,label:string,primary=false,extra=''){return `<button class="${primary?'primary':'secondary'}" data-action="${action}" ${extra}>${label}</button>`;}
-function settingsMarkup(){return `${hudLayout.settingsMarkup()}<div class="settings-row"><span>${COPY.quality}</span><select data-setting="quality"><option value="low" ${settings.quality==='low'?'selected':''}>${COPY.qualityLow}</option><option value="medium" ${settings.quality==='medium'?'selected':''}>${COPY.qualityMedium}</option><option value="high" ${settings.quality==='high'?'selected':''}>${COPY.qualityHigh}</option></select></div>${(['master','ambience','effects','sensitivity'] as const).map((s,i)=>`<label class="settings-row"><span>${[COPY.volumeMaster,COPY.volumeAmbience,COPY.volumeEffects,COPY.cameraSensitivity][i]}</span><input aria-label="${s}" data-setting="${s}" type="range" min="${s==='sensitivity'?.3:0}" max="${s==='sensitivity'?2:1}" step=".05" value="${settings[s]}"></label>`).join('')}<label class="row tiny"><input type="checkbox" data-setting="muted" ${settings.muted?'checked':''}>${COPY.mute}</label><label class="row tiny" style="margin-top:12px"><input type="checkbox" data-setting="reducedMotion" ${settings.reducedMotion?'checked':''}>${COPY.reducedMotion}</label>`;}
+function settingsMarkup(){return `${hudLayout.settingsMarkup()}<div class="settings-row"><span>${COPY.quality}</span><select data-setting="quality"><option value="low" ${settings.quality==='low'?'selected':''}>${COPY.qualityLow}</option><option value="medium" ${settings.quality==='medium'?'selected':''}>${COPY.qualityMedium}</option><option value="high" ${settings.quality==='high'?'selected':''}>${COPY.qualityHigh}</option></select></div>${(['master','ambience','effects','sensitivity'] as const).map((s,i)=>`<label class="settings-row"><span>${[COPY.volumeMaster,COPY.volumeAmbience,COPY.volumeEffects,COPY.cameraSensitivity][i]}</span><input aria-label="${s}" data-setting="${s}" type="range" min="${s==='sensitivity'?.3:0}" max="${s==='sensitivity'?2:1}" step=".05" value="${settings[s]}"></label>`).join('')}<label class="row tiny"><input type="checkbox" data-setting="muted" ${settings.muted?'checked':''}>${COPY.mute}</label><label class="row tiny" style="margin-top:12px"><input type="checkbox" data-setting="reducedMotion" ${settings.reducedMotion?'checked':''}>${COPY.reducedMotion}</label><label class="row tiny" style="margin-top:12px"><input type="checkbox" data-setting="reefAssist" ${settings.reefAssist!==false?'checked':''}>Útes · pohled shora a automatická hloubka při plavání k cíli</label>`;}
 addEventListener('pointermove',event=>{
  if(mode==='menu'&&!settings.reducedMotion)graphics.aimPortrait(event.clientX/innerWidth-.5,.5-event.clientY/innerHeight);
 });
@@ -366,7 +373,7 @@ function refreshDestinations(){
  if(busy){wayfinder.release();bearings.clear(ui);return;}
  const goal=wayfinder.refresh(state,{selection:currentFeedSelection(),specimen:spaceSelected,biome:graphics.planetFocus,fighting:speciesCombat});
  if(goal?.restoration&&wayfinder.visible)graphics.planetFocus=goal.restoration.focus;
- if(!uiPointerHeld||!goal)bearings.update(ui,state,wayfinder,graphics.yaw,hudLayout.cellGuideEnabled);
+ if(!uiPointerHeld||!goal)bearings.update(ui,state,wayfinder,graphics.yaw,hudLayout.cellGuideEnabled,reefAssisted());
 }
 function positionGuidance(){
  if(mode!=='game')return;
@@ -419,7 +426,7 @@ if(control()!=='body'){
   return;
  }
  document.getElementById('oxygen-wrap')!.hidden=state.stage!==1;document.getElementById('moisture-wrap')!.hidden=state.stage!==2;
- set('depth-status',state.stage===1?ECOLOGY_COPY.depth(Math.max(0,12-p.pos.y))+(state.journey.legacy?'':ECOLOGY_COPY.water(reefWater(state,p.pos).oxygenUse,has(p.genome,'gills'))):'');
+ set('depth-status',state.stage===1?(reefAssisted()&&wayfinder.visible&&(hudLayout.cellGuideEnabled||wayfinder.explicit)?'Auto · ':'')+ECOLOGY_COPY.depth(Math.max(0,12-p.pos.y))+(state.journey.legacy?'':ECOLOGY_COPY.water(reefWater(state,p.pos).oxygenUse,has(p.genome,'gills'))):'');
  if(activeCell(state))set('depth-status',`Růst ${cellTier(state)} / 3 · velikost ×${cellScale(state).toFixed(2).replace('.',',')}`);
  const breath=oxygenGuidance(state,oxygenReading?.world===state.world?oxygenReading.rate:0),oxygenHelp=document.getElementById('oxygen-help')!;oxygenHelp.hidden=!breath;if(breath){set('oxygen-value',`${Math.round(p.oxygen)} %`);oxygenHelp.innerHTML=`<strong>${breath.trend}</strong> · ${breath.reason}<br>${breath.help}`;document.getElementById('oxygen-wrap')!.classList.toggle('low-oxygen',breath.low);}
  const reefStatus=document.getElementById('reef-body-status')!,filterControl=reefFilterControl(state);reefStatus.hidden=!reefBodyEnabled(state);if(!reefStatus.hidden){reefStatus.textContent=reefOxygenTrend(state,oxygenReading?.world===state.world?oxygenReading.rate:0)+(filterControl?` · ${filterControl.active?'Filtr otevřený':'␣ držet · čistit vodu'}`:'');}
@@ -726,13 +733,82 @@ function libraryAction(command:string,id:string){
  }catch(error){modalError=(error as Error).message;}
  library();
 }
-function renderUI(){cellOverlay=null;ui.dataset.mode=mode;if(mode==='lens'||mode==='album'){void fieldCamera.show(ui,mode);}else if(mode==='menu')menu();else if(mode==='game')hud();else if(mode==='editor')editor();else if(mode==='library')library();else if(mode==='vehicles')vehicles();else if(mode==='buildings')buildingsUI();else if(mode==='ships')shipsUI();else if(mode==='culture')culturalUI();else if(mode==='pause')pause();else if(mode==='journal')journal();else if(mode==='saves')saves();else if(mode==='help')help();else if(mode==='death')death();else won();}
+let passage:Passage|null=null;
+let filmFrame:number|null=null;
+let filmBlurred=false;
+const filmKeys=new Set<string>();
+
+function passageUI(){
+ const {kind,still}=passage!.clock;
+ ui.innerHTML=`<section class="passage" aria-label="Přechod do další etapy">
+  <span role="status">${passages[kind].title}</span>
+  <button type="button" data-action="skip-passage" aria-keyshortcuts="Escape Space Enter">Přeskočit <kbd>Esc</kbd></button>
+ </section>`;
+ if(!still)ui.querySelector('button')!.focus({preventScroll:true});
+}
+
+function endPassage(){
+ const finished=passage;
+ passage=null;
+ filmFrame=null;
+ finished?.dispose();
+ switchMode('game');
+}
+
+function beginPassage(kind:PassageKind){
+ // The destination is already committed and saved. This view may be skipped,
+ // interrupted by a reload or lost with the graphics context at any point.
+ filmFrame=null;
+ filmBlurred=false;
+ graphics.race=null;
+ graphics.photograph=false;
+ graphics.trackingPath=false;
+ canvas.style.visibility='visible';
+ for(const key of keys)filmKeys.add(key);
+ filmKeys.add('KeyG');
+ challenge.close();
+ alignWaterView();
+ try{
+  const water=kind==='current'||kind==='surf';
+  const view=water&&!settings.reducedMotion?graphics.takeWaterView(state):undefined;
+  passage=new Passage(kind,graphics.renderer,settings,view);
+  switchMode('passage');
+ }catch(error){
+  console.warn('Přechod nelze zobrazit.',error);
+  endPassage();
+ }
+}
+
+function drawPassage(dt:number){
+ const film=passage;
+ if(!film)return;
+ try{
+  const {clock}=film;
+  clock.advance(dt,cue=>audio.play(cue));
+  if(clock.done){endPassage();return;}
+  const t=clock.seconds,left=clock.duration-t;
+  const panel=ui.querySelector<HTMLElement>('.passage')!;
+  const fade=(a:number)=>clamp(a,0,1);
+  panel.style.setProperty('--bars',String(clock.still?0:Math.min(fade(t*2),fade(left*2))));
+  panel.style.setProperty('--reveal',String(clock.still?0:Math.min(fade((clock.phase-.2)*2),fade((left-.35)*2))));
+  film.render(state,shot=>{
+   if(inSpace(state))spaceGraphics.render(graphics.renderer,state,graphics.yaw,graphics.pitch,graphics.zoom,settings.reducedMotion,aimedSpecimen(),settings.quality,!!shot,shot);
+   else if(activeField(state))fieldGraphics.render(graphics.renderer,state,graphics.yaw,graphics.pitch,graphics.zoom,settings.reducedMotion,settings.quality,null,!!shot,undefined,shot);
+   else graphics.render(state,dt,'game',undefined,null,undefined,shot);
+  });
+ }catch(error){
+  console.warn('Přechod byl přerušen.',error);
+  endPassage();
+ }
+}
+
+function renderUI(){cellOverlay=null;ui.dataset.mode=mode;if(mode==='passage')passageUI();else if(mode==='lens'||mode==='album'){void fieldCamera.show(ui,mode);}else if(mode==='menu')menu();else if(mode==='game')hud();else if(mode==='editor')editor();else if(mode==='library')library();else if(mode==='vehicles')vehicles();else if(mode==='buildings')buildingsUI();else if(mode==='ships')shipsUI();else if(mode==='culture')culturalUI();else if(mode==='pause')pause();else if(mode==='journal')journal();else if(mode==='saves')saves();else if(mode==='help')help();else if(mode==='death')death();else won();}
 let modalReturnAction:string|null=null;
 function switchMode(next:typeof mode){planning.tempo.stop();if((mode==='lens'||mode==='album')&&next!=='lens'&&next!=='album')fieldCamera.close(graphics);if(next!=='game')delete ui.dataset.planning;
  // A help page, pause or photo must not start executing prepared orders.
  // Loading another save is handled by Planning.update on roster change.
  if(next==='menu'||next==='death'||next==='won')planning.clear();
- wayfinder.release();bearings.clear(ui);if(next==='menu'||next==='death'||next==='won'||next==='editor')challenge.close();if(next!==mode)saveImportSerial++;if(next!==mode)shipImportSerial++;if(mode==='ships'&&next!=='ships'){shipPreview?.dispose();shipPreview=null;shipStudio=null;}if(next!==mode)vehicleImportSerial++;pendingSpeciesAction=undefined;pointerPump=false;uiPointerHeld=false;keys.clear();interactionInput.clear();foraging.clear();simulationClock.reset();movingPointer=false;draggingPart=false;selectionBox.style.display='none';if(mode==='editor'&&next!=='editor'){creatureTrial.clear();graphics.creaturePreview=null;}if(mode==='culture'&&next!=='culture'){culturalEditor=null;graphics.culturePreview=null;graphics.previewStage=null;}if(mode==='buildings'&&next!=='buildings'){buildingPreview?.dispose();buildingPreview=null;buildingStudio=null;}mode=next;syncSound();renderUI();if(next==='game'||next==='menu'){const target=modalReturnAction?ui.querySelector<HTMLElement>(`[data-action="${CSS.escape(modalReturnAction)}"]`):null;modalReturnAction=null;if(target?.getClientRects().length)target.focus({preventScroll:true});else if(next==='game')graphics.renderer.domElement.focus({preventScroll:true});}}
+ wayfinder.release();bearings.clear(ui);if(next==='menu'||next==='death'||next==='won'||next==='editor')challenge.close();if(next!==mode)saveImportSerial++;if(next!==mode)shipImportSerial++;if(mode==='ships'&&next!=='ships'){shipPreview?.dispose();shipPreview=null;shipStudio=null;}if(next!==mode)vehicleImportSerial++;pendingSpeciesAction=undefined;pointerPump=false;uiPointerHeld=false;keys.clear();interactionInput.clear();foraging.clear();simulationClock.reset();movingPointer=false;draggingPart=false;selectionBox.style.display='none';if(mode==='editor'&&next!=='editor'){creatureTrial.clear();graphics.creaturePreview=null;}if(mode==='culture'&&next!=='culture'){culturalEditor=null;graphics.culturePreview=null;graphics.previewStage=null;}if(mode==='buildings'&&next!=='buildings'){buildingPreview?.dispose();buildingPreview=null;buildingStudio=null;}mode=next;if(mode==='game')alignWaterView();syncSound();renderUI();if(next==='game'||next==='menu'){const target=modalReturnAction?ui.querySelector<HTMLElement>(`[data-action="${CSS.escape(modalReturnAction)}"]`):null;modalReturnAction=null;if(target?.getClientRects().length)target.focus({preventScroll:true});else if(next==='game')graphics.renderer.domElement.focus({preventScroll:true});}}
 function openModal(next:'pause'|'journal'|'saves'|'help'|'library'){if(mode==='editor')return;if(mode==='menu'||mode==='game'){returnMode=mode;modalReturnAction=(document.activeElement as HTMLElement|null)?.dataset.action??null;}modalError='';switchMode(next);}
 function startNew(){const value=Number((document.getElementById('seed') as HTMLInputElement|null)?.value??481516);if(!Number.isInteger(value)||value<0||value>4294967295)return;try{const library=readCreatureLibrary(localStore);state=createGame(value,false,true,true,true,true,true,buildNpcDesigns(library.entries,value),true,true,true);}catch(error){openModal('library');modalError=(error as Error).message;library();return;}enableMobilization(state,'birth');enableSpace(state);enableExpedition(state);enableBiosphere(state);enableForeignEcology(state);enableSpaceEconomy(state);enableSpaceEmpires(state);enableSpaceOutfit(state);enableSpaceExpansion(state);enableSpaceCombat(state);enableSpaceWars(state);enableSpaceEvents(state);enableSpaceDiscoveries(state);enableSpaceCore(state);makeCheckpoint(state);resetCommands();returnMode='game';graphics.yaw=0;graphics.zoom=25;autoSaveTick=0;persistState();switchMode('game');}
 function persistState(){const result=saveGame(state);if(!result.ok&&inSpace(state)){state.space!.notice=result.error??COPY.saveFailed;return result;}if(!result.ok){if(navigation(state)&&(activeField(state)||navigation(state)!.mode==='global'))navigation(state)!.notice=result.error??COPY.saveFailed;else announce(state,result.error??COPY.saveFailed);}return result;}
@@ -779,7 +855,7 @@ function focusSpecimen(id:string){
  audio.play('select');
  updateHud();
 }
-function action(a:string){planning.tempo.stop();if(mode==='editor'){finishEditorInput();finishCreatureGesture();}audio.start();const [command,...rest]=a.split(':');const arg=rest.join(':');
+function action(a:string){if(mode==='passage'){if(a==='skip-passage')endPassage();return;}planning.tempo.stop();if(mode==='editor'){finishEditorInput();finishCreatureGesture();}audio.start();const [command,...rest]=a.split(':');const arg=rest.join(':');
  if(command==='album'&&mode==='menu'||command==='lens'&&mode==='game'){
   if(fieldCamera.start(state,mode,graphics)){
    switchMode(command==='album'?'album':'lens');
@@ -844,6 +920,8 @@ function action(a:string){planning.tempo.stop();if(mode==='editor'){finishEditor
   } else {
    if(!challenge.open&&!currentTrack(state))return;
    challenge.toggle(state,arg==='retry');
+   if(state.stage===1&&challenge.run)graphics.pitch=.65;
+   alignWaterView();
    if(challenge.run){foraging.clear();planetMap=false;}
    audio.play('select');
   }
@@ -968,8 +1046,13 @@ function action(a:string){planning.tempo.stop();if(mode==='editor'){finishEditor
   }persistState();audio.play(tool==='scan'?'pulse':tool==='collect'?'discover':'tend');}updateHud();return;
  }
  if(command.startsWith('space-')&&mode==='game'){
+  const firstLaunch=command==='space-launch'&&state.space?.log.length===0;
   const changed=command==='space-launch'?launchShip(state):command==='space-up'?changeSpaceScale(state,'up'):command==='space-down'?changeSpaceScale(state,'down'):false;
-  if(changed){spaceSelected=null;persistState();audio.play(!inSpace(state)?'land':command==='space-launch'?'boost':'jump');graphics.yaw=0;graphics.pitch=.5;graphics.zoom=25;switchMode('game');}else updateHud();return;
+  if(changed){
+   spaceSelected=null;persistState();graphics.yaw=0;graphics.pitch=.5;graphics.zoom=25;
+   if(firstLaunch)beginPassage('launch');
+   else{audio.play(!inSpace(state)?'land':command==='space-launch'?'boost':'jump');switchMode('game');}
+  }else updateHud();return;
  }
  if(inSpace(state)&&mode==='game'&&!['pause','saves','save','export','close','menu','help','journal','load','delete'].includes(command))return;
  if(command==='vehicle-open'&&['menu','pause','game'].includes(mode)){if(mode==='menu'||mode==='game')returnMode=mode;modalError='';switchMode('vehicles');return;}
@@ -1055,7 +1138,12 @@ function action(a:string){planning.tempo.stop();if(mode==='editor'){finishEditor
  }
  if(command==='city-found'&&mode==='game'&&activeField(state)){
   const name=(document.getElementById('city-name') as HTMLInputElement|null)?.value??'';
-  if(foundCity(state,name)){audio.play('evolve');persistState();switchMode('game');}else updateHud();return;
+  const firstCity=!state.cities?.entries.some(c=>c.founded.source==='player');
+  if(foundCity(state,name)){
+   persistState();
+   if(firstCity)beginPassage('city');
+   else{audio.play('evolve');switchMode('game');}
+  }else updateHud();return;
  }
  if(command==='city-select'&&mode==='game'&&nav){resetSeaOffer();resetTradeOffer();resetCommerceOffer();resetConversionOffer();if(nav.mode!=='global')openAtlas(state);if(selectCity(state,arg))switchMode('game');return;}
  if(command==='city-enter'&&mode==='game'&&nav?.mode==='global'){if(enterCity(state,arg)){audio.play('evolve');feedSelection=null;graphics.yaw=0;graphics.pitch=.65;}switchMode('game');return;}
@@ -1142,7 +1230,7 @@ function action(a:string){planning.tempo.stop();if(mode==='editor'){finishEditor
   else if(command==='tribe-animal-release')commandResult(releaseDomesticAnimal(state,Number(arg)));
   else if(command==='tribe-home')graphics.focusCommand(tribeHome(tribe));
   else if((command==='tribe-focus'||command==='tribe-map')){const n=tribe.neighbours.find(n=>n.id===Number(arg));if(n)graphics.focusCommand(n.pos);}
-  else if(command==='tribe-next'){if(continueToMachinesEra(state)){resetCommands();persistState();audio.stage(state.stage);audio.play('evolve');switchMode('game');}else announce(state,TRIBE_COPY.notReady);}
+  else if(command==='tribe-next'){if(continueToMachinesEra(state)){resetCommands();persistState();audio.stage(state.stage);beginPassage('machines');}else announce(state,TRIBE_COPY.notReady);}
   else if(command==='tribe-music')commandResult(startMusic(state,ids,Number(arg)));
   else if(command==='tribe-music-answer')commandResult(answerMusic(state,arg as Instrument));
   else if(command==='tribe-music-cancel')commandResult(cancelMusic(state));
@@ -1157,7 +1245,7 @@ function action(a:string){planning.tempo.stop();if(mode==='editor'){finishEditor
  else if(command.startsWith('machine-')&&mode==='game'&&currentMachines()){
   const m=currentMachines()!,ids=selectedMachines(),append=keys.has('ShiftLeft')||keys.has('ShiftRight');
   if(command==='machine-editor'&&(arg==='tank'||arg==='air'))openVehicleEditor(arg);
-  else if(command==='machine-next'){if(continueToPlanetEra(state)){resetCommands();persistState();audio.stage(state.stage);audio.play('evolve');switchMode('game');}}
+  else if(command==='machine-next'){if(continueToPlanetEra(state)){resetCommands();persistState();audio.stage(state.stage);beginPassage('planet');}}
   else if(command==='machine-all')selectUnits(m.fleet.map(u=>({kind:'machine',id:u.id})));
   else if(command==='machine-select'){const id=Number(arg);if(m.fleet.some(u=>u.id===id))selectUnits([{kind:'machine',id}],append,true);}
   else if(command==='machine-home')graphics.focusCommand(machineHome(state));
@@ -1196,10 +1284,20 @@ function action(a:string){planning.tempo.stop();if(mode==='editor'){finishEditor
   renderUI();
  }
  else if(command==='recover'){state=recoverGeneration(state);resetCommands();autoSaveTick=state.tick;persistState();switchMode('game');}
- else if(command==='continue-era'||command==='found-tribe'){if(command==='continue-era'?continueToTribeEra(state):foundTribeFromPreview(state)){resetCommands();graphics.zoom=40;feedSelection=null;persistState();audio.stage(state.stage);returnMode='game';switchMode('game');}}
+ else if(command==='continue-era'||command==='found-tribe'){if(command==='continue-era'?continueToTribeEra(state):foundTribeFromPreview(state)){resetCommands();graphics.zoom=40;feedSelection=null;persistState();audio.stage(state.stage);returnMode='game';beginPassage('tribe');}}
  else if(command==='return-coast'){if(returnToCoast(state)){resetCommands();graphics.zoom=25;feedSelection=null;persistState();audio.stage(state.stage);returnMode='game';switchMode('game');}}
  else if(command==='sandbox'){if(currentPlanet())currentPlanet()!.sandbox=true;state.campaign.sandbox=true;persistState();switchMode('game');}
- else if(command==='gate'&&mode==='game'&&control()==='body'){const previous=state.stage;if(tryTransition(state)){persistState();audio.stage(state.stage);audio.play('evolve');switchMode(state.campaign.won?'won':'game');}else if(state.stage!==previous)switchMode('game');}
+ else if(command==='gate'&&mode==='game'&&control()==='body'){
+  const previous=state.stage;
+  if(tryTransition(state)){
+   persistState();audio.stage(state.stage);
+   if(previous!==state.stage){
+    resetCommands();
+    feedSelection=null;
+    beginPassage(previous===0?'current':'surf');
+   }else{audio.play('evolve');switchMode(state.campaign.won?'won':'game');}
+  }else if(state.stage!==previous)switchMode('game');
+ }
  else if(['feed','bond','tend','pulse','offer','jump','communicate'].includes(command)&&mode==='game'&&control()==='body'){if((command==='jump'||command==='communicate')&&!creatureLand()&&!(command==='communicate'&&activeCreatureStage(state)))return;if(command==='communicate'&&activeCreatureStage(state)){speciesCombat=false;pendingSpeciesAction=undefined;updateHud();}const code={feed:'Space',bond:'KeyR',tend:'KeyT',pulse:'KeyX',offer:'KeyE',jump:'KeyQ',communicate:'KeyV'}[command as 'feed'|'bond'|'tend'|'pulse'|'offer'|'jump'|'communicate'];interactionInput.keyDown(code);interactionInput.keyUp(code);}
 }
 ui.addEventListener('pointerdown',e=>{const button=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-action="feed"]');if(e.button===0&&mode==='game'&&button&&!button.disabled&&reefBodyEnabled(state)&&has(state.player.genome,'filter'))pointerPump=true;});
@@ -1247,7 +1345,8 @@ ui.addEventListener('change',async e=>{const input=e.target as HTMLInputElement|
   return;
  }
  if(input.id==='import-save'&&mode==='saves'){const file=(input as HTMLInputElement).files?.[0];if(!file)return;const serial=++saveImportSerial,session=state;const current=()=>mode==='saves'&&serial===saveImportSerial&&state===session;try{if(file.size>8*1024*1024)throw new Error(COPY.importTooLarge);const text=await file.text();if(!current())return;const imported=parseGame(text);enableMobilization(imported);enableSpace(imported);enableExpedition(imported);enableBiosphere(imported);enableForeignEcology(imported);enableSpaceEconomy(imported);enableLineageHistory(imported);enableSpaceEmpires(imported);enableSpaceOutfit(imported);enableSpaceExpansion(imported);enableSpaceCombat(imported);enableSpaceWars(imported);enableSpaceEvents(imported);enableSpaceDiscoveries(imported);enableSpaceCore(imported);enableNeighbourSocieties(imported);imported.id=`line-${imported.seed}-${Date.now()}`;if(imported.checkpoint){const checkpoint=JSON.parse(imported.checkpoint);checkpoint.id=imported.id;imported.checkpoint=JSON.stringify(checkpoint);}const result=saveGame(imported);if(!result.ok)throw new Error(result.error===SAVE_ERRORS.writeFailed?COPY.importStorageFull:result.error);state=imported;resetCommands();autoSaveTick=state.tick;returnMode='game';switchMode(state.deathReason?'death':(awaitingOrganismVictory(state)||awaitingPlanetVictory(state))?'won':'game');}catch(error){if(!current())return;modalError=(error as Error).message;saves();}return;}
- if(input.dataset.setting){const key=input.dataset.setting as keyof Settings;const value=input.type==='checkbox'?(input as HTMLInputElement).checked:key==='quality'?input.value:Number(input.value);settings={...settings,[key]:value};try{localStore.setItem('lumavora:settings',JSON.stringify(settings));}catch{}audio.update(settings);graphics.setQuality(settings);syncDisplayPreferences();return;}
+ if(input.dataset.setting){const key=input.dataset.setting as keyof Settings;const value=input.type==='checkbox'?(input as HTMLInputElement).checked:key==='quality'?input.value:Number(input.value);settings={...settings,[key]:value};try{localStore.setItem('lumavora:settings',JSON.stringify(settings));}catch{}if(key==='reefAssist'&&state.stage===1&&!challenge.run){graphics.pitch=.55;alignWaterView();}
+ audio.update(settings);graphics.setQuality(settings);syncDisplayPreferences();return;}
  if(mode==='editor'&&(input.dataset.genome||input.dataset.part||input.dataset.spine||input.dataset.creature)){applyEditorInput(input);if(input.type!=='range'&&input.type!=='number')finishEditorInput();}
 });
 // Keep fields alive through native blur/change and group one drag or focused keyboard edit into one undo.
@@ -1257,14 +1356,23 @@ ui.addEventListener('focusout',e=>{if(editorValueEdit?.input===e.target)finishEd
 function finishEditorRange(){if(editorRangePointer&&editorValueEdit?.input===editorRangePointer)finishEditorInput();editorRangePointer=null;}
 addEventListener('pointerup',finishEditorRange);addEventListener('lostpointercapture',e=>{if(editorRangePointer&&e.target===editorRangePointer){finishEditorInput(true);editorRangePointer=null;editor();}});addEventListener('pointercancel',()=>{if(editorRangePointer){finishEditorInput(true);editorRangePointer=null;editor();}});
 function inputState():Input{const interaction=interactionInput.consume(),selection=currentFeedSelection(),creature=activeCreatureStage(state),biting=!!creature&&selection?.kind==='creature',speciesAction=pendingSpeciesAction??(biting&&speciesCombat&&(interaction.feed||pointerPump)?'bite':undefined);pendingSpeciesAction=undefined;if(control()==='command')return {...EMPTY_INPUT};const x=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),z=(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-(keys.has('KeyW')||keys.has('ArrowUp')?1:0);const assisted=foraging.swimming;
- const command=foraging.input(state,{...(inSpace(state)&&keys.has('KeyB')?{homeBeacon:true}:{}),x:x*Math.cos(graphics.yaw)+z*Math.sin(graphics.yaw),z:z*Math.cos(graphics.yaw)-x*Math.sin(graphics.yaw),vertical:creatureLand()?0:(keys.has('KeyQ')?1:0)-(keys.has('KeyC')?1:0),sprint:keys.has('ShiftLeft')||keys.has('ShiftRight'),...interaction,...(speciesAction?{speciesAction}:{}),pulse:interaction.pulse&&!(creature&&has(state.player.genome,'toxin')&&!speciesCombat),feed:(interaction.feed||pointerPump)&&!biting,feedSelection:selection});
+ const command=foraging.input(state,{...(inSpace(state)&&keys.has('KeyB')?{homeBeacon:true}:{}),x:x*Math.cos(graphics.yaw)+z*Math.sin(graphics.yaw),z:z*Math.cos(graphics.yaw)-x*Math.sin(graphics.yaw),vertical:state.stage===0||creatureLand()?0:(keys.has('KeyQ')?1:0)-(keys.has('KeyC')?1:0),sprint:keys.has('ShiftLeft')||keys.has('ShiftRight'),...interaction,...(speciesAction?{speciesAction}:{}),pulse:interaction.pulse&&!(creature&&has(state.player.genome,'toxin')&&!speciesCombat),feed:(interaction.feed||pointerPump)&&!biting,feedSelection:selection});
  // Retire only explicit auto-bite selections. A manual selection stays pinned.
  if(assisted&&command.feed&&!interaction.feed&&!pointerPump)feedSelection=null;
  const thrust=challenge.validate(state)?.thrust;
  if(thrust)command.slipstream=thrust;
- return challenge.run?command:wayfinder.input(state,command,hudLayout.cellGuideEnabled);
+ return challenge.run?command:wayfinder.input(state,command,hudLayout.cellGuideEnabled,reefAssisted());
 }
 addEventListener('keydown',e=>{
+ if(mode==='passage'){
+  if(e.ctrlKey||e.altKey||e.metaKey)return;
+  filmKeys.add(e.code);
+  e.preventDefault();
+  if(!e.repeat&&['Escape','Space','Enter'].includes(e.code))endPassage();
+  return;
+ }
+ if(filmKeys.has(e.code)&&e.repeat){e.preventDefault();return;}
+ filmKeys.delete(e.code);
  if(!e.repeat)planning.tempo.stop();
  if(mode==='game'&&!e.altKey&&!e.ctrlKey&&!e.metaKey){
   const element=e.target as Element;
@@ -1361,7 +1469,11 @@ addEventListener('keydown',e=>{
  if(mode==='game'&&currentTribe()){if((e.ctrlKey||e.metaKey)&&e.code==='KeyA'){e.preventDefault();action('tribe-all');return;}if(e.code==='Backspace'){e.preventDefault();action('tribe-home');return;}if(e.code==='KeyH'){action('tribe-home');return;}if(e.code==='KeyT'){action('tribe-ability');return;}if(e.code==='KeyG'){action('tribe-next');return;}}
  if (cellOverlay && ['KeyW','KeyA','KeyS','KeyD'].includes(e.code) && ui.contains(document.activeElement)) canvas.focus({preventScroll:true});
  if(e.code==='Tab'&&mode==='game'){action('editor');return;}if(e.code==='KeyJ'&&mode==='game'){action('journal');return;}if(e.code==='KeyG'&&mode==='game'){action('gate');return;}if(mode==='game'){keys.add(e.code);if(!['KeyQ','KeyV'].includes(e.code)||creatureLand()||e.code==='KeyV'&&activeCreatureStage(state))interactionInput.keyDown(e.code);}
-});addEventListener('keyup',e=>{planning.tempo.stop(e.code);if(e.code==='KeyK'||(['Space','Enter'].includes(e.code)&&!keys.has('KeyK')))wayfinder.release();keys.delete(e.code);interactionInput.keyUp(e.code);});addEventListener('blur',()=>{planning.tempo.stop();pointerPump=false;uiPointerHeld=false;pendingSpeciesAction=undefined;keys.clear();interactionInput.clear();foraging.clear();simulationClock.reset();creatureTrial.suspend();if(mode==='editor'){finishCreatureGesture(true);finishEditorInput();editor();}if(mode==='game')openModal('pause');});document.addEventListener('visibilitychange',()=>{pointerPump=false;uiPointerHeld=false;pendingSpeciesAction=undefined;keys.clear();interactionInput.clear();foraging.clear();simulationClock.reset();creatureTrial.suspend();syncSound();if(document.hidden&&mode==='game')openModal('pause');});addEventListener('resize',()=>graphics.resize());
+});addEventListener('keyup',e=>{filmKeys.delete(e.code);planning.tempo.stop(e.code);if(e.code==='KeyK'||(['Space','Enter'].includes(e.code)&&!keys.has('KeyK')))wayfinder.release();keys.delete(e.code);interactionInput.keyUp(e.code);});addEventListener('blur',()=>{planning.tempo.stop();pointerPump=false;uiPointerHeld=false;pendingSpeciesAction=undefined;keys.clear();interactionInput.clear();foraging.clear();simulationClock.reset();creatureTrial.suspend();if(mode==='editor'){finishCreatureGesture(true);finishEditorInput();editor();}if(mode==='game')openModal('pause');});document.addEventListener('visibilitychange',()=>{pointerPump=false;uiPointerHeld=false;pendingSpeciesAction=undefined;keys.clear();interactionInput.clear();foraging.clear();simulationClock.reset();creatureTrial.suspend();syncSound();if(document.hidden&&mode==='game')openModal('pause');});addEventListener('resize',()=>graphics.resize());
+addEventListener('blur',()=>{if(passage){filmFrame=null;filmBlurred=true;syncSound();}});
+addEventListener('focus',()=>{if(passage){filmFrame=null;filmBlurred=false;syncSound();}});
+document.addEventListener('visibilitychange',()=>filmFrame=null);
+addEventListener('resize',()=>filmFrame=null);
 let shipDrag:{x:number;y:number;button:number;distance:number}|null=null;
 ui.addEventListener('contextmenu',e=>{if(mode==='ships')e.preventDefault();});
 ui.addEventListener('pointerdown',e=>{if(mode==='ships'&&(e.target as HTMLElement).id==='ship-viewport'){shipDrag={x:e.clientX,y:e.clientY,button:e.button,distance:0};(e.target as HTMLElement).setPointerCapture(e.pointerId);}});
@@ -1376,12 +1488,13 @@ ui.addEventListener('pointermove',e=>{const d=buildingDrag,p=buildingPreview;if(
 ui.addEventListener('pointerup',e=>{const d=buildingDrag;buildingDrag=null;const view=document.getElementById('building-viewport');if(d&&d.button===0&&d.distance<5&&buildingPreview&&buildingStudio?.edit&&view){buildingStudio.edit.selected=buildingPreview.pick(e.clientX,e.clientY,view.getBoundingClientRect());buildingsUI();}});
 ui.addEventListener('pointercancel',()=>{buildingDrag=null;});
 ui.addEventListener('wheel',e=>{if((e.target as HTMLElement).id==='building-viewport'&&buildingPreview){e.preventDefault();buildingPreview.zoom=clamp(buildingPreview.zoom+e.deltaY*.01,8,23);}},{passive:false});
-const canvas=graphics.renderer.domElement;canvas.tabIndex=0;canvas.setAttribute('aria-label','Náhled tvora a konstrukční madla');canvas.addEventListener('contextmenu',e=>e.preventDefault());canvas.addEventListener('wheel',e=>{e.preventDefault();if(mode==='lens'){action(e.deltaY<0?'photo:in':'photo:out');return;}if(mode==='editor')graphics.editorZoom=clamp(graphics.editorZoom+e.deltaY*.008,5,22);else graphics.zoom=clamp(graphics.zoom+e.deltaY*.015,control()==='command'?18:13,control()==='command'?60:45);},{passive:false});
+const canvas=graphics.renderer.domElement;canvas.tabIndex=0;canvas.setAttribute('aria-label','Náhled tvora a konstrukční madla');canvas.addEventListener('contextmenu',e=>e.preventDefault());canvas.addEventListener('wheel',e=>{e.preventDefault();if(mode==='passage')return;if(mode==='lens'){action(e.deltaY<0?'photo:in':'photo:out');return;}if(mode==='editor')graphics.editorZoom=clamp(graphics.editorZoom+e.deltaY*.008,5,22);else graphics.zoom=clamp(graphics.zoom+e.deltaY*.015,control()==='command'?18:13,control()==='command'?60:45);},{passive:false});
 canvas.addEventListener('pointerdown',e=>{
+ if(mode==='passage')return;
  if(mode==='game'&&roster(state))closeCommandMenus(ui);
  if(mode==='editor')finishEditorInput();movingPointer=true;draggingPart=false;pointerButton=e.button;pointerTravel=0;lastPointer={x:e.clientX,y:e.clientY};commandStart={...lastPointer};canvas.setPointerCapture(e.pointerId);if(mode==='editor'&&e.button===0&&!graphics.hideHandles){const handle=skeletonMode&&creatureView==='build'?graphics.pickCreatureHandle(e.clientX,e.clientY):null;if(handle){creatureEdit.selection=handle.selection;creaturePanel=handle.selection.kind==='spine'?'body':'parts';selected='partId' in handle.selection?handle.selection.partId:null;const drag=graphics.beginCreatureDrag(e.clientX,e.clientY,handle);if(drag){beginCreatureEdit(creatureEdit);creatureGesture={handle,drag,source:cloneGenome(creatureEdit.draft)};}editor();canvas.focus();return;}const picked=graphics.pickPart(e.clientX,e.clientY);if(picked){selected=picked;editingBody=false;draggingPart=true;if(draft.kind==='organism'){creatureEdit.selection={kind:'part',partId:picked};beginCreatureEdit(creatureEdit);}else{undo.push(cloneBlueprint(draft));if(undo.length>40)undo.shift();redo=[];}editor();}}});
 canvas.addEventListener('pointerleave',()=>planning.leave());
-canvas.addEventListener('pointermove',e=>{if(!movingPointer){if(mode==='game'&&(planning.active||buildChoice))planning.aim(e.clientX,e.clientY);return;}planning.leave();const dx=e.clientX-lastPointer.x,dy=e.clientY-lastPointer.y;pointerTravel+=Math.hypot(dx,dy);lastPointer={x:e.clientX,y:e.clientY};if(mode==='lens'){graphics.yaw-=dx*.005*settings.sensitivity;graphics.pitch=clamp(graphics.pitch+dy*.004,.12,1.15);return;}if(mode==='editor'){if(pointerButton===2||graphics.hideHandles){graphics.editorYaw-=dx*.008*settings.sensitivity;graphics.editorPitch=clamp(graphics.editorPitch+dy*.006,-.15,.9);}else if(pointerButton===0&&creatureGesture){moveCreatureHandle(e.clientX,e.clientY);}else if(pointerButton===0&&draggingPart&&selected&&!(skeletonMode&&creatureView==='try'&&draft.kind==='organism'&&draft.version===2)){const part=draft.parts.find(p=>p.id===selected);if(part){const point=graphics.attachmentAt(e.clientX,e.clientY);if(point){if(pointerTravel>=3){part.axial=point.axial;part.angle=point.angle;syncCreatureDraft();editorValuesDirty=true;}}}}}else if(mode==='game'&&control()==='command'&&pointerButton===0&&!buildChoice){selectionBox.style.display=pointerTravel>=6?'block':'none';Object.assign(selectionBox.style,{left:Math.min(commandStart.x,e.clientX)+'px',top:Math.min(commandStart.y,e.clientY)+'px',width:Math.abs(commandStart.x-e.clientX)+'px',height:Math.abs(commandStart.y-e.clientY)+'px'});}else if(mode==='game'&&pointerButton===2){graphics.yaw-=dx*.005*settings.sensitivity;graphics.pitch=clamp(graphics.pitch+dy*.004,.25,.95);}});
+canvas.addEventListener('pointermove',e=>{if(!movingPointer){if(mode==='game'&&(planning.active||buildChoice))planning.aim(e.clientX,e.clientY);return;}planning.leave();const dx=e.clientX-lastPointer.x,dy=e.clientY-lastPointer.y;pointerTravel+=Math.hypot(dx,dy);lastPointer={x:e.clientX,y:e.clientY};if(mode==='lens'){graphics.yaw-=dx*.005*settings.sensitivity;graphics.pitch=clamp(graphics.pitch+dy*.004,.12,1.15);return;}if(mode==='editor'){if(pointerButton===2||graphics.hideHandles){graphics.editorYaw-=dx*.008*settings.sensitivity;graphics.editorPitch=clamp(graphics.editorPitch+dy*.006,-.15,.9);}else if(pointerButton===0&&creatureGesture){moveCreatureHandle(e.clientX,e.clientY);}else if(pointerButton===0&&draggingPart&&selected&&!(skeletonMode&&creatureView==='try'&&draft.kind==='organism'&&draft.version===2)){const part=draft.parts.find(p=>p.id===selected);if(part){const point=graphics.attachmentAt(e.clientX,e.clientY);if(point){if(pointerTravel>=3){part.axial=point.axial;part.angle=point.angle;syncCreatureDraft();editorValuesDirty=true;}}}}}else if(mode==='game'&&control()==='command'&&pointerButton===0&&!buildChoice){selectionBox.style.display=pointerTravel>=6?'block':'none';Object.assign(selectionBox.style,{left:Math.min(commandStart.x,e.clientX)+'px',top:Math.min(commandStart.y,e.clientY)+'px',width:Math.abs(commandStart.x-e.clientX)+'px',height:Math.abs(commandStart.y-e.clientY)+'px'});}else if(mode==='game'&&pointerButton===2&&!fixedWaterView()){graphics.yaw-=dx*.005*settings.sensitivity;graphics.pitch=clamp(graphics.pitch+dy*.004,.25,.95);}});
 function finishPointer(e:PointerEvent){const wasMoving=movingPointer,wasDraggingPart=draggingPart,wasCreature=!!creatureGesture;if(wasCreature||wasDraggingPart)finishCreatureGesture(e.type!=='pointerup');movingPointer=false;draggingPart=false;selectionBox.style.display='none';
  if(wasMoving&&mode==='editor'){
   if(graphics.hideHandles)return;
@@ -1438,6 +1551,17 @@ function tick(input:Input) {
 function playStep(input:Input){if(inSpace(state)){const wasInTransit=!!state.space!.leg,from={...state.space!.location!.pos},couldBoost=state.space!.ship!.energy>1,beforeAction=state.space!.expedition?.nextAction??0,shipHealth=state.space!.ship!.health,beforeEvent=state.space!.events?.nextAction??0;step(state,input);direction.flight(state,input,wasInTransit,from,couldBoost);const incident=state.space!.events?.actions.find(row=>row.serial>=beforeEvent&&(row.kind==='quarantine'||row.kind==='pirate'));if(incident){persistState();audio.play('warning');}if(state.space!.ship!.health<shipHealth)audio.play(state.space!.ship!.health===0?'death':'hurt');else if(shipHealth===0&&state.space!.ship!.health>0){persistState();audio.play('success');}const expedition=state.space!.expedition;if(expedition?.version===2&&expedition.biosphere.version===2&&state.space!.elapsed-(ecologyAudioTimes.get(expedition)??-1)>=.6){const events=expedition.actions.filter(row=>row.serial>=beforeAction&&(row.kind==='birth'||row.kind==='death'));if(events.length){audio.play(events.some(row=>row.kind==='death')?'hurt':'tend');ecologyAudioTimes.set(expedition,state.space!.elapsed);}}if(++fieldAutosaveFrames>=1800){persistState();fieldAutosaveFrames=0;}return;}if(navigation(state)?.mode==='global')return;if(inCommerce(state)||atSea(state)||activeField(state)){const towers=cityAt(state)?.economy?.buildings.filter(b=>b.kind==='tower').map(b=>({id:b.id,cooldown:b.defense!.cooldown}))??[];step(state,input);if(towers.some(t=>(cityAt(state)?.economy?.buildings.find(b=>b.id===t.id)?.defense?.cooldown??0)>t.cooldown))audio.play('strike');if(++fieldAutosaveFrames>=1800){persistState();fieldAutosaveFrames=0;}return;}chiefObserver.observe(state);domesticationObserver.observe(state);musicObserver.observe(state);if(state.player.genome.version===2)worldVoice.observe(state.player.genome,state.player.creatureActions?.communicationSerial??0);const before={tier:cellTier(state),speciesCue:state.creatureStage?.cue,meals:state.player.meals,bonds:state.player.bonds.length,health:state.player.health,oxygen:state.player.oxygen,discovered:state.campaign.discoveries.length,parts:(activeCell(state)??discoveryState(state))?.parts.length??0,restored:state.world.patches.reduce((n,p)=>n+p.restored,0),cooldown:state.player.cooldown,recharge:state.player.abilityRecharge};step(state,input);direction.body(state,input);audio.voice(chiefObserver.observe(state));audio.voice(domesticationObserver.observe(state));audio.voice(musicObserver.observe(state));if(state.creatureStage?.cue&&state.creatureStage.cue!==before.speciesCue){const cue=state.creatureStage.cue;if(COMBAT_ACTIONS.some(a=>a===cue.action))audio.play(cue.action as typeof COMBAT_ACTIONS[number]);else audio.play(cue.success?'signal':'reject');}if(state.player.genome.version===2)audio.voice(worldVoice.observe(state.player.genome,state.player.creatureActions?.communicationSerial??0));if(state.stage===1){if(before.oxygen>=24&&state.player.oxygen<24)audio.play('warning');const measured=(state.player.oxygen-before.oxygen)*60;oxygenReading={world:state.world,rate:state.player.oxygen>=99.95&&measured>=0?0:oxygenReading?.world===state.world?oxygenReading.rate*.8+measured*.2:measured};}if(state.player.meals>before.meals)audio.play(cellTier(state)>before.tier?'growth':'eat',sitePan(state,graphics.yaw));if(state.player.bonds.length>before.bonds)audio.play('bond');if(state.player.health<before.health-1)audio.play('hurt');if(state.campaign.discoveries.length>before.discovered||((activeCell(state)??discoveryState(state))?.parts.length??0)>before.parts)audio.play('discover');if(state.world.patches.reduce((n,p)=>n+p.restored,0)>before.restored)audio.play('tend');if(input.pulse&&(state.journey.legacy?before.cooldown<=0&&state.player.cooldown>0:state.player.abilityRecharge>before.recharge))audio.play('pulse');if(state.deathReason){audio.play('death');switchMode('death');}else if(awaitingOrganismVictory(state)||awaitingPlanetVictory(state)){persistState();audio.play('evolve');switchMode('won');}if(state.tick-autoSaveTick>=1800){persistState();autoSaveTick=state.tick;}}
 let previous=performance.now(),uiTime=0;const frameTimes:number[]=[];
 function frame(now:number){const elapsed=(now-previous)/1000;previous=now;const dt=Math.min(.05,elapsed);const speciesCue=state.creatureStage?.cue,speciesEncounter=state.creatureStage?.encounter;
+ if(passage){
+  if(!document.hidden&&!filmBlurred&&(!manualTime||filmFrame===null)){
+   // Use elapsed foreground time, independent of the physics tick cap.
+   // Bound a shader compile or other stall so it cannot skip the whole reveal.
+   const stamp=performance.now();
+   const delta=filmFrame===null?0:clamp((stamp-filmFrame)/1000,0,.5);
+   drawPassage(delta);
+   if(passage)filmFrame=filmFrame===null?performance.now():stamp;
+  }
+  if(passage){requestAnimationFrame(frame);return;}
+ }
  const cellWaiting = cellOverlay && state.player.cooldown > 0;
  const steps=simulationClock.advance(now,mode==='game'&&!manualTime&&!planning.active);
  for(let i=0;i<steps&&mode==='game';i++){
@@ -1483,9 +1607,9 @@ function frame(now:number){const elapsed=(now-previous)/1000;previous=now;const 
  if(mode==='game'&&elapsed<.5){frameTimes.push(elapsed*1000);if(frameTimes.length>12000)frameTimes.shift();}
  requestAnimationFrame(frame);
 }
-(window as unknown as Record<string,unknown>).render_game_to_text=()=>JSON.stringify({...summary(activeField(state)?{...state,world:campaignWorld(state)}:state),mode,space:state.space,spaceCamera:inSpace(state)?spaceGraphics.cameraState():null,starRoute:inSpace(state)?plottedCourse(state):null,spaceSelected:inSpace(state)?aimedSpecimen():null,spaceTargets:inSpace(state)?foreignSpecimenTargets(state).map(t=>({id:t.life.id,key:t.life.taxonKey,pos:t.life.pos,distance:t.distance,scanned:t.scanned})):[],shipStudio:mode==='ships'&&shipStudio?{draft:shipStudio.draft,selected:shipStudio.selected,entries:shipStudio.entries,undo:shipStudio.undo.length,redo:shipStudio.redo.length}:null,mobilization:state.mobilization,civilization:state.civilization,commerce:state.commerce,commerceCamera:inCommerce(state)?commerceGraphics.cameraState():null,maritime:state.maritime,seaCamera:atSea(state)?seaGraphics.cameraState():null,military:state.military,fieldCamera:activeField(state)?fieldGraphics.cameraState():null,buildingStudio:mode==='buildings'&&buildingStudio?{kind:buildingStudio.kind,entries:buildingStudio.entries,edit:buildingStudio.edit,targets:buildingPreview&&document.getElementById('building-viewport')?buildingPreview.targets(document.getElementById('building-viewport')!.getBoundingClientRect()):[],camera:buildingPreview?{yaw:buildingPreview.yaw,pitch:buildingPreview.pitch,zoom:buildingPreview.zoom}:null}:null,navigation:navigation(state)?{mode:navigation(state)!.mode,selectedCell:navigation(state)!.selectedCell,camera:navigation(state)!.camera,visits:navigation(state)!.visits,field:activeField(state),notice:navigation(state)!.notice}:null,cultureEditor:mode==='culture'&&culturalEditor?{draft:culturalEditor.draft,ids:culturalEditor.ids,dirty:culturalEditor.dirty}:null,library:mode==='library'?libraryEntries.map(c=>({id:c.id,name:c.genome.name,revision:c.revision})):null,libraryEditing:!!libraryEditing,vehicleLibrary:mode==='vehicles'?vehicleEntries:null,vehicleEditing:!!vehicleEditing,speciesCombat,creatureThreats:activeCreatureStage(state)?state.journey.hunters.filter(h=>h.stage===2).map(h=>({id:h.id,phase:h.phase,remaining:h.time,aim:h.aim,target:state.world.creatures.find(c=>c.id===h.id)?.target??null})):[],speciesTarget:activeCreatureStage(state)?state.world.creatures.find(c=>c.health>0&&c.id===(currentFeedSelection()?.kind==='creature'?currentFeedSelection()!.id:state.creatureStage?.encounter?.target))??null:null,speciesTargets:activeCreatureStage(state)?state.world.creatures.filter(c=>state.creatureStage!.nests.some(n=>n.residents.includes(c.id))).map(c=>({id:c.id,species:c.species,screen:graphics.worldLabelPosition(c.pos)})):[],planetMap,planetBiome:graphics.planetFocus,planetTargets:currentPlanet()?planetSampleTargets(state):[],feedSelection:currentFeedSelection(),cargo:state.journey.cargo,path:mode==='game'&&!challenge.run&&wayfinder.visible?{...wayfinder.visible,moving:wayfinder.moving,blocked:wayfinder.blocked,controls:'L · další cíl, drž K · vést'}:null,currents:challenge.summary(state),cellPrompt:cellOverlay?.prompt??null,journeyGuide:inSpace(state)||activeField(state)?null:cellGuide(state)??journeyGuide(state),oxygenGuidance:oxygenGuidance(state,oxygenReading?.world===state.world?oxygenReading.rate:0),controlModel:control(),album:fieldCamera.summary(),tactics:planning.summary(state),commandSelection:graphics.commandSelection,commandTargets:control()==='command'?graphics.commandScreenTargets(state):[],buildChoice,feedTarget:control()==='body'&&!activeField(state)?feedTarget(state,currentFeedSelection()):null,coordinateSystem:'right-handed: +X east, +Y up, +Z south; controls camera-relative; world [-78,78]',camera:{yaw:graphics.yaw,pitch:graphics.pitch,zoom:graphics.zoom,effectiveZoom:state.stage===2?coastalCameraZoom(graphics.zoom):cellCameraZoom(state,graphics.zoom),bodyScale:cellScale(state),position:{x:graphics.camera.position.x,y:graphics.camera.position.y,z:graphics.camera.position.z}},creatureCapabilities:state.player.genome.version===2?creatureCapabilities(state.player.genome):null,editor:mode==='editor'?{projection:graphics.editorProjection(),capabilities:draft.kind==='organism'?creaturePreview().capabilities:null,draft:draft.kind==='organism'?toGenome(draft):draft,selected,selectedSpine:editingBody&&draft.kind==='organism'?selectedSpine:null,sections:draft.kind==='organism'?graphics.editorSectionTargets():[],creatureSelection:creatureEdit.selection,handles:skeletonMode?graphics.creatureHandleTargets():[],panel:skeletonMode?creaturePanel:null,view:creatureView,preview:graphics.previewMode,trial:creatureTrial.preview,trialWalking:creatureTrial.walking,history:{undo:historyUndo().length,redo:historyRedo().length,pending:!!creatureEdit.before},cost:editorQuote(draft).cost}:null,render:graphics.metrics()});
+(window as unknown as Record<string,unknown>).render_game_to_text=()=>JSON.stringify({...summary(activeField(state)?{...state,world:campaignWorld(state)}:state),mode,passage:passage?.clock.summary()??null,space:state.space,spaceCamera:inSpace(state)?spaceGraphics.cameraState():null,starRoute:inSpace(state)?plottedCourse(state):null,spaceSelected:inSpace(state)?aimedSpecimen():null,spaceTargets:inSpace(state)?foreignSpecimenTargets(state).map(t=>({id:t.life.id,key:t.life.taxonKey,pos:t.life.pos,distance:t.distance,scanned:t.scanned})):[],shipStudio:mode==='ships'&&shipStudio?{draft:shipStudio.draft,selected:shipStudio.selected,entries:shipStudio.entries,undo:shipStudio.undo.length,redo:shipStudio.redo.length}:null,mobilization:state.mobilization,civilization:state.civilization,commerce:state.commerce,commerceCamera:inCommerce(state)?commerceGraphics.cameraState():null,maritime:state.maritime,seaCamera:atSea(state)?seaGraphics.cameraState():null,military:state.military,fieldCamera:activeField(state)?fieldGraphics.cameraState():null,buildingStudio:mode==='buildings'&&buildingStudio?{kind:buildingStudio.kind,entries:buildingStudio.entries,edit:buildingStudio.edit,targets:buildingPreview&&document.getElementById('building-viewport')?buildingPreview.targets(document.getElementById('building-viewport')!.getBoundingClientRect()):[],camera:buildingPreview?{yaw:buildingPreview.yaw,pitch:buildingPreview.pitch,zoom:buildingPreview.zoom}:null}:null,navigation:navigation(state)?{mode:navigation(state)!.mode,selectedCell:navigation(state)!.selectedCell,camera:navigation(state)!.camera,visits:navigation(state)!.visits,field:activeField(state),notice:navigation(state)!.notice}:null,cultureEditor:mode==='culture'&&culturalEditor?{draft:culturalEditor.draft,ids:culturalEditor.ids,dirty:culturalEditor.dirty}:null,library:mode==='library'?libraryEntries.map(c=>({id:c.id,name:c.genome.name,revision:c.revision})):null,libraryEditing:!!libraryEditing,vehicleLibrary:mode==='vehicles'?vehicleEntries:null,vehicleEditing:!!vehicleEditing,speciesCombat,creatureThreats:activeCreatureStage(state)?state.journey.hunters.filter(h=>h.stage===2).map(h=>({id:h.id,phase:h.phase,remaining:h.time,aim:h.aim,target:state.world.creatures.find(c=>c.id===h.id)?.target??null})):[],speciesTarget:activeCreatureStage(state)?state.world.creatures.find(c=>c.health>0&&c.id===(currentFeedSelection()?.kind==='creature'?currentFeedSelection()!.id:state.creatureStage?.encounter?.target))??null:null,speciesTargets:activeCreatureStage(state)?state.world.creatures.filter(c=>state.creatureStage!.nests.some(n=>n.residents.includes(c.id))).map(c=>({id:c.id,species:c.species,screen:graphics.worldLabelPosition(c.pos)})):[],planetMap,planetBiome:graphics.planetFocus,planetTargets:currentPlanet()?planetSampleTargets(state):[],feedSelection:currentFeedSelection(),cargo:state.journey.cargo,path:mode==='game'&&!challenge.run&&wayfinder.visible?{...wayfinder.visible,moving:wayfinder.moving,blocked:wayfinder.blocked,controls:'L · další cíl, drž K · vést'}:null,currents:challenge.summary(state),cellPrompt:cellOverlay?.prompt??null,journeyGuide:inSpace(state)||activeField(state)?null:cellGuide(state)??journeyGuide(state),oxygenGuidance:oxygenGuidance(state,oxygenReading?.world===state.world?oxygenReading.rate:0),controlModel:control(),album:fieldCamera.summary(),tactics:planning.summary(state),commandSelection:graphics.commandSelection,commandTargets:control()==='command'?graphics.commandScreenTargets(state):[],buildChoice,feedTarget:control()==='body'&&!activeField(state)?feedTarget(state,currentFeedSelection()):null,coordinateSystem:'right-handed: +X east, +Y up, +Z south; controls camera-relative; world [-78,78]',camera:{projection:graphics.camera.type,reefAssist:reefAssisted(),yaw:graphics.yaw,pitch:graphics.pitch,zoom:graphics.zoom,effectiveZoom:state.stage===2?coastalCameraZoom(graphics.zoom):cellCameraZoom(state,graphics.zoom),bodyScale:cellScale(state),position:{x:graphics.camera.position.x,y:graphics.camera.position.y,z:graphics.camera.position.z}},creatureCapabilities:state.player.genome.version===2?creatureCapabilities(state.player.genome):null,editor:mode==='editor'?{projection:graphics.editorProjection(),capabilities:draft.kind==='organism'?creaturePreview().capabilities:null,draft:draft.kind==='organism'?toGenome(draft):draft,selected,selectedSpine:editingBody&&draft.kind==='organism'?selectedSpine:null,sections:draft.kind==='organism'?graphics.editorSectionTargets():[],creatureSelection:creatureEdit.selection,handles:skeletonMode?graphics.creatureHandleTargets():[],panel:skeletonMode?creaturePanel:null,view:creatureView,preview:graphics.previewMode,trial:creatureTrial.preview,trialWalking:creatureTrial.walking,history:{undo:historyUndo().length,redo:historyRedo().length,pending:!!creatureEdit.before},cost:editorQuote(draft).cost}:null,render:graphics.metrics()});
 (window as unknown as Record<string,unknown>).lumavora_metrics=()=>({samples:[...frameTimes],...graphics.metrics(),width:innerWidth,height:innerHeight,quality:settings.quality,stage:state.stage});
-if(import.meta.env.DEV)(window as unknown as Record<string,unknown>).advanceTime=async(ms:number)=>{const frames=Math.min(36000,Math.max(0,Math.round(ms/(1000/60))));for(let i=0;i<frames;i++)tick(inputState());updateHud();graphics.render(state,1/60,mode==='editor'?'editor':mode==='menu'?'menu':'game',mode==='editor'?(draft.kind==='organism'?creaturePreview().genome:draft):undefined,currentFeedSelection(),cellOverlay?.prompt?.target);positionGuidance();};
+if(import.meta.env.DEV)(window as unknown as Record<string,unknown>).advanceTime=async(ms:number)=>{if(passage){drawPassage(ms/1000);return;}const frames=Math.min(36000,Math.max(0,Math.round(ms/(1000/60))));for(let i=0;i<frames;i++)tick(inputState());updateHud();graphics.render(state,1/60,mode==='editor'?'editor':mode==='menu'?'menu':'game',mode==='editor'?(draft.kind==='organism'?creaturePreview().genome:draft):undefined,currentFeedSelection(),cellOverlay?.prompt?.target);positionGuidance();};
 renderUI();requestAnimationFrame(frame);
 
 ui.addEventListener('click',event=>{const cell=(event.target as Element).closest('[data-cell]')?.getAttribute('data-cell');if(cell!==null&&cell!==undefined&&mode==='game'&&navigation(state)?.mode==='global')action('atlas-select:'+cell);});

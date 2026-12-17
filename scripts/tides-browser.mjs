@@ -539,6 +539,7 @@ async function ship(){
 async function restore(fromFixture=true){
   if(fromFixture)await load('civilization/native-conversion-before-space');
   await press('g');await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).stage===5);
+  await status('game');
   const start=Date.now(), clicks=[];
   let reported=false;
   while(Date.now()-start<210000){

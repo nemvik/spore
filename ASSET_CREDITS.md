@@ -9,6 +9,7 @@ LUMAVORA používá původní procedurální obsah vytvořený pro tento repozit
 | Hráčův organismus, adaptace a nehráčské druhy | `src/render/organism.ts`: vlastní procedurální geometrie, materiály a animace odvozené z genomu či popisu druhu. |
 | Terén, rostliny, korály, diatomy, průduchy a pozemní vegetace | `src/render/habitat.ts`: vlastní seedované tvary, radiální membrány, trubicové větvení, barevný terén a instancované částice. |
 | Kolébky, průchody a prameny | `src/render/habitat.ts`: vlastní geometrie a animace reagující na stav světa. |
+| Přechody mezi etapami | `src/render/passage.ts`, `passage-departure.ts` a `passage-water.ts` vedou kameru živou scénou. Vír, vlny, bubliny a mraky počítají vlastní shadery. |
 | Kontaktní stíny | `src/render/contact-shadows.ts`: vlastní radiální textura vytvořená lokálním Canvas2D a instancované roviny. |
 | Potrava a herní efekty | `src/render/renderer.ts`: lokálně sestavované geometrie a materiály. |
 | Hudba | [Paměť přílivu](docs/spore/SOUNDTRACK.md): původní partitura a syntéza nástrojů v `src/render/music-score.ts` a `music-voices.ts`. |

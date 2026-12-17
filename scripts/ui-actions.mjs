@@ -25,4 +25,17 @@ export async function clickUiAction(page, name) {
   const target = await visible.count() ? visible.first() : page.locator(selector).first();
   await revealDetailsFor(target);
   await target.click();
+  // Campaign drivers may send movement, open the editor or export immediately
+  // after a milestone. Use the same skip control as a player in that case.
+  if (['gate', 'continue-era', 'found-tribe', 'tribe-next', 'machine-next', 'city-found', 'space-launch'].includes(name)) {
+    await skipPassage(page);
+  }
+}
+
+export async function skipPassage(page) {
+  const skip = page.locator('[data-action="skip-passage"]');
+  if (await skip.count()) {
+    await skip.click();
+    await page.locator('#ui[data-mode="game"]').waitFor({ state: 'attached' });
+  }
 }

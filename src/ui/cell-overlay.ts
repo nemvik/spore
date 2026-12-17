@@ -1,4 +1,4 @@
-import { Vector4, type PerspectiveCamera } from 'three';
+import { Vector4, type Camera } from 'three';
 import { getAdaptation } from '../game/adaptation-catalog';
 import { activeCell } from '../game/cell-growth';
 import { has } from '../game/genome';
@@ -76,7 +76,7 @@ export class CellOverlay {
   }
 
   /** Project after the camera has moved. A target behind the lens still gets an edge arrow. */
-  position(camera: PerspectiveCamera, s: GameState) {
+  position(camera: Camera, s: GameState) {
     if (!this.prompt?.target && this.player.hidden) return;
     const width = innerWidth, height = innerHeight;
     const bottom = this.objective.getBoundingClientRect().top;

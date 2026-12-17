@@ -104,7 +104,7 @@ export class CurrentChallenge {
       radius:run.track.radius, heart:run.track.heart, pos:currentRider(s), elapsed:run.elapsed, boost:run.boost,
       streak:run.streak, hearts:run.hearts, best:this.best?{time:this.best.time,hearts:this.best.hearts}:null,
       splitMs:run.splitDelta, replay:!!run.opponent&&run.showReplay&&!this.still, result:run.result, outcome:this.outcome,
-      controls:'WASD · Q/C výška · K natočit kameru · P konec'+(run.opponent&&!this.still?' · L stopa rekordu':'') };
+      controls:'WASD · '+(run.track.spatial?'Q/C výška · ':'')+'K natočit kameru · P konec'+(run.opponent&&!this.still?' · L stopa rekordu':'') };
   }
 
   face(s:GameState) {

@@ -2,7 +2,7 @@
 
 **Změň své tělo. Změň způsob života. Sleduj, jak se tím mění svět.**
 
-LUMAVORA je singleplayerová 3D evoluční hra pro desktopový prohlížeč. Začínáš jako drobný tvor a provedeš jeho linii šesti etapami až k samostatně žijící planetě. Genom propojuje podobu organismu, pohyb, potravu, obranu i symbiózu; později jej dědí členové kmene. Z jeho osady vyrostou stroje a expedice obnovující klima.
+LUMAVORA je evoluční hra pro jednoho hráče v desktopovém prohlížeči. Začínáš jako buňka ve 2D pohledu shora. Mezi útesy poznáš hloubku a na souši se ti otevře plný 3D svět. Během šesti etap dovedeš svou linii až k samostatně žijící planetě. Genom určuje podobu organismu, pohyb, potravu, obranu i symbiózu. Zdědí ho i členové kmene, kteří založí osadu, postaví stroje a vydají se obnovit klima.
 
 Hra běží lokálně bez účtu, backendu, placených API a runtime CDN. Grafika i zvuk vznikají procedurálně ze zdrojového kódu. Původ obsahu a licence knihoven uvádí [ASSET_CREDITS.md](ASSET_CREDITS.md).
 
@@ -30,11 +30,17 @@ Build vznikne v `dist/`. Hru servíruj přes HTTP; neotvírej `index.html` pomoc
 
 ## První kroky v mikrosvětě
 
-Uprostřed obrazovky najdi popisek **Tvoje buňka**. Plav ke **zlatému kroužku** pomocí kláves zvýrazněných dole. Když otočíš kameru, klávesy se přizpůsobí a k cíli mimo záběr tě navede šipka.
+Mikrosvět sleduješ kolmo shora. Buňka plave v jedné rovině a **W** míří k hornímu okraji obrazovky. Uprostřed najdi popisek **Tvoje buňka**. Plav ke **zlatému kroužku** pomocí kláves zvýrazněných dole. S růstem buňky se pohled plynule oddaluje. K cíli mimo záběr tě navede šipka.
 
 Až bude jídlo na dosah, podrž **mezerník**. Můžeš také kliknout na blízkou potravu, buňka k ní sama doplave a jednou se nají. Po dvou soustech tě průvodce dovede ke schránce (**T**) a do kolébky (**Tab**). Klávesu **T** můžeš stisknout už při dojídání. V editoru přidej zvýrazněnou část a potvrď generaci. Po celkem sedmi soustech můžeš do útesů severním odtokem (**G**).
 
 Volba **Celé rozhraní** zobrazí mapu, statistiky a všechny akce. Tlačítkem **Průvodce** se vrátíš k jednomu kroku. Prohlížeč si volbu pamatuje. Průvodce pokračuje podle stavu uložené linie. V útesu najdeš u úkolu směr i potřebnou klávesu, na pobřeží tě značka dovede k sousedům. Klávesové zkratky fungují v obou režimech. **F1** otevře nápovědu.
+
+## Z vody na souš
+
+Na útesu se kamera nakloní. Když plaveš pomocí **WASD** ke značce, tvor se přizpůsobuje hloubce cíle. Stále ho ovlivňují proudy, překážky a zásoba kyslíku. Ručně můžeš kdykoli vystoupat přes **Q** nebo se ponořit přes **C**. V pauze lze asistenci vypnout a otáčet kamerou. Závod v proudech má vlastní ovládání. Na souši se otevře plný 3D pohled s volnou kamerou.
+
+Po úspěšném průchodu branou se uloží nová etapa. Vír tě vezme do útesů a přes hladinu uvidíš první kroky svého tvora na břehu. Krátké záběry provázejí i založení kmene, přechod ke strojům a terraformaci, první město a první vzlet. Čas ve světě během záběru stojí. Tlačítko **Přeskočit**, **Esc**, **Enter** nebo **mezerník** tě ihned vrátí k ovládání. Při omezení pohybu uvidíš jen krátké prolnutí.
 
 ## Proudy předků
 
@@ -132,7 +138,7 @@ Následující tabulka platí pro první tři etapy; ovládání kmene, strojů 
 | Vstup | Akce |
 | --- | --- |
 | **WASD / šipky** | Pohyb organismu |
-| **Q / C** | Stoupání / klesání pod vodou |
+| **Q / C** | Ruční stoupání a klesání na útesu |
 | **Shift** | Sprint se zvýšenou spotřebou energie |
 | **Mezerník** | Krmení; s dravou čelistí také útok |
 | **Levé tlačítko myši** | Vybrat konkrétní potravu či tvora pro mezerník; kliknutí do prázdna vrátí výběr nejbližšího cíle |
@@ -146,14 +152,14 @@ Následující tabulka platí pro první tři etapy; ovládání kmene, strojů 
 | **J** | Deník, niky a druhy |
 | **Esc** | Pauza |
 | **F** | Celá obrazovka |
-| **Pravé tlačítko myši + tažení** | Otáčení kamery nebo organismu v editoru |
+| **Pravé tlačítko myši + tažení** | Otáčení kamery na souši a při vypnuté asistenci na útesu, otáčení tvora v editoru |
 | **Kolečko myši** | Přiblížení a oddálení |
 
 Nedaleký mateřský porost má vlastní malý popisek ve světě. T se u něj objeví jako připravené až při skutečném dosahu; mimo něj může T vzít obyčejnou potravu. Neúspěšné sázení výslovně oznámí, že vzorek stále neseš. Vybraný cíl myší platí pro mezerník; samostatná řádka T ukazuje aktuální péči.
 
 Boční panely sbalíš kliknutím na jejich záhlaví. Hlavní cíl ukazuje nejbližší krok; úplné podmínky buněčné a útesové fáze jsou pod **Podrobnosti**. Tvorové vedení zůstává viditelné. Pauza nabízí **Velikost textu** 100, 115 nebo 130 %. Velikost i sbalení panelů si prohlížeč pamatuje napříč liniemi a načtením hry.
 
-Pauza zpřístupňuje nastavení kvality, citlivosti kamery, omezení pohybu, celkové hlasitosti, hudby, efektů a vypnutí zvuku. Hudba má původní melodii, akordový doprovod, bas a jemný rytmus; podle etapy mění tempo a aranžmá. Vzniká lokálně přes Web Audio a při pauze se zastaví. Primárním ovládáním je klávesnice a myš; responzivní rozhraní samo o sobě nedokládá podporu telefonu.
+Pauza zpřístupňuje nastavení kvality, citlivosti kamery, asistence v útesu, omezení pohybu, celkové hlasitosti, hudby, efektů a vypnutí zvuku. Hudba má původní melodii, akordový doprovod, bas a jemný rytmus; podle etapy mění tempo a aranžmá. Vzniká lokálně přes Web Audio a při pauze se zastaví. Primárním ovládáním je klávesnice a myš; responzivní rozhraní samo o sobě nedokládá podporu telefonu.
 
 ## Editor a první adaptace
 

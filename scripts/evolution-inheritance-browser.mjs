@@ -93,7 +93,9 @@ try {
  await eatUntil(7);let s=await read();assert.ok(s.requirements.every(r=>r.met));assert.ok(s.journeyGuide.title.includes('otevřený'));
  await walkTo(s.world.landmarks.find(l=>l.kind==='gate').pos,6);
  const ready=await exportSave('cell-ready');await action('close');
- await page.keyboard.press('g');await page.waitForTimeout(200);s=await read();assert.equal(s.stage,1);
+ await page.keyboard.press('g');
+ await page.locator('#ui[data-mode="game"] .actions').waitFor();
+ s=await read();assert.equal(s.stage,1);
  assert.equal(s.cellPrompt,null);
  assert.ok(await page.locator('.actions').isVisible());
  results.push({name:'Fresh growth, discovery, explicit choice, paid body, and reef transition',tick:s.tick,seconds:s.tick/60});
